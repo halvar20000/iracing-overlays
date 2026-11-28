@@ -191,6 +191,17 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**November 28, 2026 (replay PC .73 showed SCENIC on every replay):** watched
+the rig's /cameras every 0.15 s during a click: paused -> camera Scenic 0.5 s
+later -> live again (the jump never landed). replay_5s_of_car switched the
+camera 0.3 s after the seek, while iRacing was still seeking. NEW
+`wait_land` (only the /replay/remote route; it blocks): wait until
+SessionNum / SessionTime are there (+-3 s, 4 s, one more seek), THEN camera +
+play; never landed = back to live + camera on the previous car + error
+"replay jump did not land" (stream PC shows nothing). remote_replay POST
+timeout >= REPLAY_TIMEOUT_S 12 (3 s would have meant "unreachable" + a local
+replay). test_replay_land.py. BOTH PCs need Update & restart (5000).
+
 **November 28, 2026 (quali delta 5014: pole TEAM in team events, IEC):** the
 right block shows the team of the pole lap above the pole driver's surname
 (`ref_team`, WeekendInfo.TeamRacing 1 and TeamName != UserName, a trailing

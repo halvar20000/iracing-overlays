@@ -3151,7 +3151,8 @@ class TelemetryPoller:
                          buildup_seconds: float = 5.0,
                          return_car: str | None = None,
                          return_group: int | None = None,
-                         on_return=None):
+                         on_return=None,
+                         wait_land: bool = False):
         """
         Show a replay of an incident: switch camera to `car_number`, seek the
         replay playhead to BEFORE the incident, play at 1x, then auto-return
@@ -3233,6 +3234,23 @@ class TelemetryPoller:
 
             # Let iRacing process the seek before we read back state.
             time.sleep(0.30)
+            if wait_land and not self._wait_landed(sess_num, target_time_s, target_time_ms):
+                # 2026-11-28, replay PC: the camera command sent while iRacing
+                # was still seeking showed SCENIC and the jump never landed
+                # (back at live). Nothing on stream - back to live + a camera.
+                self.ir.replay_search(irsdk.RpySrchMode.to_end)
+                self.ir.replay_set_play_speed(1, False)
+                back = return_car or original_car_number
+                if back:
+                    self.ir.cam_switch_num(str(back), self._safe_cam_group(), 0)
+                self._reassert_ui_hide()
+                self._own_replay_until = time.time()
+                self._manual_override_until = 0.0
+                print(f"[replay] #{car_number}: jump to {target_time_s:.1f}s (session "
+                      f"{sess_num}) did not land - back to live")
+                return False, (f"replay jump did not land (wanted session {sess_num} "
+                               f"{target_time_s:.0f}s, iRacing at {self.ir['SessionNum']} "
+                               f"{float(self.ir['SessionTime'] or 0):.0f}s)")
             after_seek_frame = self.ir["ReplayFrameNum"]
             after_seek_sess_t = self.ir["SessionTime"]
 
@@ -3315,6 +3333,29 @@ class TelemetryPoller:
             return True, "ok"
         except Exception as e:
             return False, str(e)
+
+    LAND_WAIT_S = 4.0     # per try
+    LAND_TOL_S = 3.0
+
+    def _wait_landed(self, sess_num, target_s, target_ms) -> bool:
+        """Wait until iRacing's replay playhead is really at (session, time),
+        one more seek if not (same rule as highlight_runner.PollerReplay.seek).
+        Only when asked (the replay PC route): it blocks the caller."""
+        for attempt in range(2):
+            if attempt:
+                self.ir.replay_search_session_time(sess_num, target_ms)
+            waited = 0.0
+            while waited < self.LAND_WAIT_S:
+                try:
+                    sn, st = self.ir["SessionNum"], self.ir["SessionTime"]
+                except Exception:
+                    sn = st = None
+                if sn == sess_num and st is not None and abs(float(st) - target_s) <= self.LAND_TOL_S:
+                    time.sleep(0.3)              # frames at the new playhead loaded
+                    return True
+                time.sleep(0.25)
+                waited += 0.25
+        return False
 
     def go_live(self):
         """Jump the replay playhead to the latest frame (= live playback)."""
@@ -7299,7 +7340,8 @@ def replay_remote():
         session_num=int(sess) if sess is not None else None,
         rewind_seconds=num("replay_seconds", 10.0),
         buildup_seconds=num("buildup_seconds", 5.0),
-        on_return=lambda: poller.remote_state.done(seq))
+        on_return=lambda: poller.remote_state.done(seq),
+        wait_land=True)
     if not ok:
         poller.remote_state.done(seq)
     print(f"[replay-pc] request from {request.remote_addr}: #{car} -> {msg}")

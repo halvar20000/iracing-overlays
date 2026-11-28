@@ -50,6 +50,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 CONFIG_FILE = HERE / "replay_pc_config.json"
+REPLAY_TIMEOUT_S = 12.0   # POST /replay/remote waits for the rig's jump to land
+
 DEFAULTS = {"url": "", "scene": "Replay", "source": "", "back_scene": "", "fallback_local": True,
             "timeout_s": 3.0, "extra_s": 20.0, "poll_s": 0.5, "follow": True,
             "transition": "", "hide_sources": []}
@@ -154,7 +156,9 @@ class RemoteReplay:
                 "session_num": session_num, "buildup_seconds": float(buildup_seconds),
                 "replay_seconds": float(replay_seconds)}
         try:
-            res = self._http("POST", cfg["url"] + "/replay/remote", body, float(cfg["timeout_s"]))
+            # the rig answers once its replay has LANDED (up to ~9 s, 2026-11-28)
+            res = self._http("POST", cfg["url"] + "/replay/remote", body,
+                             max(float(cfg["timeout_s"]), REPLAY_TIMEOUT_S))
         except Exception as e:
             self.last = {"ok": False, "error": f"unreachable: {e}", "car": str(car_number),
                          "at": time.time()}
