@@ -191,6 +191,19 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 1, 2026 (prep: Combined Cup R8 Snetterton 200, AI stream while
+Thomas DRIVES on his rig):** stream PC spectates with the second account
+(REGIE / commentary / Abspann as usual); replay PC .73 unused tomorrow
+(replay_pc_config url to be emptied). Format: session 19:00 Paris, 56 min
+practice, 10 min Lone Quali, 20 min HEAT 1 + 20 min FEATURE (invert 10) -
+iRacing sends both as SessionType Race ("HEAT 1" / "FEATURE"), the show counts
+them as race 1 / 2 (interim after the heat: Okayama 26.08. log = 6.5 min from
+heat flag to feature gridding). CLS startsAt for the Combined Cup is 19:00Z =
+20:00 Paris, one hour after the real session start (only dates are used).
+STREAM_START cas-combined-cup 19:40 -> 19:45. NEW show_notes/snetterton-
+stream-notes-de.md (format incl.), zoom_videos/snetterton_200.mp4 (copy by
+hand). The Nov 22 race-day league detection had never been pushed - pushed.
+
 **November 28, 2026 (replay PC .73 showed SCENIC on every replay):** watched
 the rig's /cameras every 0.15 s during a click: paused -> camera Scenic 0.5 s
 later -> live again (the jump never landed). replay_5s_of_car switched the

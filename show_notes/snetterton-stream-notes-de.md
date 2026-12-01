@@ -1,9 +1,21 @@
 # Snetterton Circuit – Stream-Notizen
 
 **CAS Combined Cup · 11. Saison · Lauf 8 · Ray FF1600 · zwei Rennen**
-Mittwoch, 2. Dezember 2026, Rennstart 20:00 Uhr (Stream ab 19:40)
+Mittwoch, 2. Dezember 2026, Session ab 19:00 Uhr, KI-Stream ab 19:45
 Strecke in iRacing: Snetterton 200
 Thomas fährt heute selbst mit. Der Stream läuft mit der KI-Moderation über einen Zuschauer-Account.
+
+## Ablauf heute
+
+| | |
+|---|---|
+| Training | 56 Minuten, 19:00 bis 19:56 Uhr |
+| Qualifying | 10 Minuten Lone Quali: jeder Fahrer allein auf der Strecke, 3 Runden |
+| Heat Race | 20 Minuten, die Startaufstellung kommt aus dem Qualifying |
+| Feature Race | 20 Minuten, die ersten 10 aus dem Heat Race starten in umgekehrter Reihenfolge |
+
+- Das Feature Race mit „Invert 10“ ist der Clou des Abends: Der Sieger des Heat Race startet von Platz 10, der Zehnte von der Pole. Die Schnellsten müssen sich durch das Feld nach vorn kämpfen.
+- Beim Lone Quali fährt jeder allein, ohne Verkehr und ohne Windschatten. Das ist die reine Zeitenjagd.
 
 ## Quick Facts
 
