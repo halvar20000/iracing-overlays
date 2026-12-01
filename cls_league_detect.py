@@ -37,6 +37,20 @@ answers None and the caller keeps its configured league — it never
 guesses. A season with no linked ids at all (SFL 9th today) can never
 be detected; that is what the manual override stays for.
 
+Race day first (2026-11-22)
+--------------------------
+PCCD's pre-season race (19.11., VIR, a non-championship round 9 of the
+6th season) showed IEC on the grid / results pages: the field was full
+of guests, the 5th season (27 drivers) is COMPLETED and no longer
+listed, the 6th had 23 linked drivers - and IEC's 102-driver roster is
+a magnet for any mixed field. So the CLS calendar decides first: a
+season with a round starting within RACE_DAY_BEFORE_S before /
+RACE_DAY_AFTER_S after now (round-info `rounds[].startsAt`, every
+round incl. non-championship ones) wins when at least MIN_RACE_DAY
+of its drivers are in the session - no 50 % share needed. Several
+seasons racing then: most drivers. No race on the calendar = the
+roster rule above. SFL (8 linked drivers) works on its race day too.
+
 Offline start: the last good roster map is cached to
 cls_league_cache.json, so detection still works when the stream PC has
 no internet at race start. urllib only — no new dependency.
@@ -59,8 +73,25 @@ DEFAULT_API = "https://league.simracing-hub.com"
 # be a bug nobody could read off the screen.
 MIN_MATCHES     = 3
 MIN_MATCH_SHARE = 0.5
+# Race day: a season with a round starting in [now - AFTER, now + BEFORE]
+# wins with this many of its drivers in the session (stream from ~1 h
+# before the start, races of up to 6 h, practice sessions earlier).
+RACE_DAY_BEFORE_S = 8 * 3600
+RACE_DAY_AFTER_S  = 8 * 3600
+MIN_RACE_DAY      = 2
 REFRESH_SECONDS = 300    # rosters change between rounds, not during one
 RETRY_SECONDS   = 30
+
+
+def _epoch(iso) -> float | None:
+    """'2026-11-19T19:00:00.000Z' -> epoch seconds, else None."""
+    if not iso:
+        return None
+    try:
+        from datetime import datetime
+        return datetime.fromisoformat(str(iso).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
 
 
 class LeagueDetector:
@@ -89,7 +120,7 @@ class LeagueDetector:
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
 
-    def detect(self, user_ids) -> dict | None:
+    def detect(self, user_ids, now: float | None = None) -> dict | None:
         """Best (league, season) for a session's driver customer IDs.
 
         Returns None when the field does not identify a season well
@@ -120,6 +151,17 @@ class LeagueDetector:
         if not scored:
             return None
 
+        # Race day first: the CLS calendar says which series runs now.
+        t = time.time() if now is None else now
+        today = [(h, s) for h, s in scored
+                 if h >= MIN_RACE_DAY and any(
+                     -RACE_DAY_AFTER_S <= st - t <= RACE_DAY_BEFORE_S
+                     for st in s.get("race_times") or ())]
+        if today:
+            today.sort(key=lambda x: x[0], reverse=True)
+            hits, best = today[0]
+            return self._result(best, hits, ids, scored, "race_day")
+
         # Most drivers wins. Ties break on the season that is further
         # along — a brand-new season sharing a league's roster must never
         # outrank the one actually being raced (PCCD 6th vs 5th).
@@ -129,7 +171,11 @@ class LeagueDetector:
         if hits < MIN_MATCHES or hits < MIN_MATCH_SHARE * len(ids):
             return None
 
-        runner_up = scored[1][0] if len(scored) > 1 else 0
+        return self._result(best, hits, ids, scored, "roster")
+
+    @staticmethod
+    def _result(best, hits, ids, scored, by) -> dict:
+        runner_up = max([h for h, s in scored if s is not best] or [0])
         return {
             "league_slug":   best["slug"],
             "league_name":   best.get("league_name"),
@@ -141,6 +187,7 @@ class LeagueDetector:
             # A field that matches two seasons almost equally is worth
             # showing on the config page rather than hiding.
             "ambiguous":     runner_up >= hits,
+            "by":            by,        # race_day = CLS calendar, roster = count
         }
 
     def status(self) -> dict:
@@ -206,6 +253,16 @@ class LeagueDetector:
                         ids.add(int(row.get("iracingMemberId")))
                     except (TypeError, ValueError):
                         continue
+                race_times = []
+                try:
+                    info = self._get_json("/api/overlay/round-info",
+                                          {"league": slug, "season": sid})
+                    for r in info.get("rounds") or []:
+                        st = _epoch(r.get("startsAt"))
+                        if st is not None:
+                            race_times.append(st)
+                except Exception as e:
+                    print(f"[league-detect] round-info {slug}: {e}")
                 meta = body.get("season") or season
                 seasons.append({
                     "slug":             slug,
@@ -214,6 +271,7 @@ class LeagueDetector:
                     "season_name":      meta.get("name") or season.get("name"),
                     "completed_rounds": meta.get("completedRounds"),
                     "total_rounds":     meta.get("totalRounds"),
+                    "race_times":       race_times,
                     "ids":              ids,
                 })
         if not seasons:

@@ -138,13 +138,55 @@ try:
 finally:
     D.CACHE_PATH = old
 
+print("\n[race day: the CLS calendar decides first]")
+from datetime import datetime, timezone
+VIR = datetime(2026, 11, 19, 19, 0, tzinfo=timezone.utc).timestamp()
+SFL_DAY = datetime(2026, 11, 25, 19, 0, tzinfo=timezone.utc).timestamp()
+IEC102 = set(range(5000, 5095)) | set(range(6000, 6007))       # 102
+PCC6 = set(range(6000, 6007)) | set(range(7000, 7016))          # 23, 7 also IEC
+SFL8 = {6000, 6001, 6002, 6003, 8000, 8001, 8002, 8003}         # 8, 4 also IEC
+RD = [
+    {"slug": "cas-iec", "season_id": "iec4", "completed_rounds": 3,
+     "ids": IEC102, "race_times": [VIR + 9 * 86400]},
+    {"slug": "cas-pccd", "season_id": "pccd6", "completed_rounds": 0,
+     "ids": PCC6, "race_times": [VIR]},
+    {"slug": "cas-sfl-cup", "season_id": "sfl9", "completed_rounds": 0,
+     "ids": SFL8, "race_times": [SFL_DAY]},
+]
+rd = detector(RD)
+# Thursday 19.11.: guests + all 7 PCCD drivers who also race IEC + 2 more
+# IEC drivers as guests + 3 PCCD-only drivers. IEC has MORE drivers here.
+field = sorted(set(range(6000, 6007)) | {5000, 5001, 5002, 5003}
+               | {7000, 7001, 7002} | set(range(90000, 90006)))
+old = rd.detect(field, now=VIR + 30 * 86400)          # no race that day
+check("no race day: IEC's big roster wins (the 19.11. bug)",
+      old and old["league_slug"], "cas-iec")
+r = rd.detect(field, now=VIR - 1800)                  # 19:30 practice
+check("PCCD race day -> cas-pccd", r and r["league_slug"], "cas-pccd")
+check("  by the calendar", r and r["by"], "race_day")
+check("  still after a 3 h race", (rd.detect(field, now=VIR + 3 * 3600) or {}).get("league_slug"), "cas-pccd")
+check("  stream from 2 h before", (rd.detect(field, now=VIR - 2 * 3600) or {}).get("league_slug"), "cas-pccd")
+# SFL night: 6 of its 8 drivers + guests; 4 of them are IEC drivers too.
+sfl_field = sorted({6000, 6001, 6002, 6003, 8000, 8001} | set(range(91000, 91010)))
+r = rd.detect(sfl_field, now=SFL_DAY)
+check("SFL race day -> cas-sfl-cup (below the 50 % share)",
+      r and r["league_slug"], "cas-sfl-cup")
+check("SFL field on another day: nothing / IEC never with < 50 %",
+      rd.detect(sfl_field, now=SFL_DAY + 5 * 86400), None)
+check("one race-day driver is not enough",
+      (rd.detect([7000] + list(range(5000, 5010)), now=VIR) or {}).get("league_slug"), "cas-iec")
+check("no race_times key (old cache) = roster rule",
+      detector([{**x, "race_times": None} for x in RD]).detect(field, now=VIR)["league_slug"], "cas-iec")
+
 if "--live" in sys.argv:
     print("\n[live CLS API]")
     live = D.LeagueDetector()
     live._fetch()
     st = live.status()
     check("seasons fetched", len(st["seasons"]) >= 6, True)
-    wct = live.rows_for("cas-gt3-wct", None)
+    w = max((s for s in st["seasons"] if s["league_slug"] == "cas-gt3-wct"),
+            key=lambda s: s["drivers"])
+    wct = live.rows_for("cas-gt3-wct", w["season_id"])
     check("WCT roster non-empty", len(wct) >= 20, True)
     r = live.detect(sorted(wct)[:20])
     check("real WCT ids -> cas-gt3-wct", r and r["league_slug"], "cas-gt3-wct")
@@ -155,6 +197,17 @@ if "--live" in sys.argv:
     r = live.detect(sorted(ids)[:18])
     check("real PCCD ids -> cas-pccd", r and r["league_slug"], "cas-pccd")
     check("  and the populated season", r and r["season_id"], p5["season_id"])
+    # The 19.11. case with the real rosters: 6th-season PCCD drivers who
+    # also race IEC plus guests, at the pre-season race's start time.
+    pccd = [x for x in live._seasons if x["slug"] == "cas-pccd"][0]
+    iec = [x for x in live._seasons if x["slug"] == "cas-iec"][0]
+    check("PCCD season has race times from round-info", len(pccd["race_times"]) >= 8, True)
+    both = sorted(pccd["ids"] & iec["ids"])
+    guests = sorted(iec["ids"] - pccd["ids"])[:len(both) + 1]
+    from datetime import datetime, timezone
+    vir = datetime(2026, 11, 19, 19, 0, tzinfo=timezone.utc).timestamp()
+    r = live.detect(both + guests, now=vir)
+    check("real 19.11. field -> cas-pccd", r and r["league_slug"], "cas-pccd")
 
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

@@ -333,6 +333,22 @@ test_qualidelta 35/35 (7 of the new fail on the old code). NOT tried in
 iRacing. Also: Misano notes file was deleted in the Unraid working copy only
 (restored from HEAD). Restart 5014.
 
+**November 22, 2026 (league detection: race day first — PCCD pre-race showed
+IEC):** Thursday 19.11. (PCCD "Pre-Race Porsche CUP Season", VIR, non-
+championship round 9 of the 6th season) the grid / results pages carried
+the IEC logo. The roster rule picks the season with the most drivers in the
+session; the 5th PCCD season (27) is COMPLETED and no longer listed, the 6th
+has 23 linked drivers, IEC 102 - a field of guests + PCCD drivers who also
+race IEC tips to IEC (or below 50 % = the old league stays). Now
+`cls_league_detect` also reads round-info `rounds[].startsAt` per season
+(`race_times`, cached) and `detect(ids, now=)` takes a season with a round
+starting within 8 h either side of now FIRST when >= MIN_RACE_DAY 2 of its
+drivers are in the session (no share needed; several = most drivers);
+result `by` race_day / roster. Same for SFL (only 8 linked drivers). Feeds
+5010 /api/roundinfo -> 5001 grid logo, 5002 / 5010 boards, iCAS league.
+test_league_detect.py 39 (--live incl. the real 19.11. rosters; the old
+live WCT check took the empty 15th season - fixed). Restart 5010.
+
 **November 16, 2026 (race logger 1.5.0 — real contact / spin / slow-down, for
 Johann):** Johann: a +2 was always logged as a spin (iRacing gives 0x / 2x / 4x
 for contacts), 0x wall touches were missing, the furled black flag (slow down)

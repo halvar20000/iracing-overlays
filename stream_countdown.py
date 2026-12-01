@@ -18,7 +18,7 @@ moves on to the next stream by itself.  Served by the session-info server
 Page options: ?league=cas-gt3-wct[,cas-iec]  only these leagues
               ?source=cls|twitch               only one calendar
               ?offset=-40   count to 40 min BEFORE the stream start (pre-race)
-              ?to=2026-11-17T19:30   fixed target (local time), no calendar
+              ?to=2026-11-17T19:30 | ?to=19:00 (today)  fixed target (local time), no calendar
               ?title=…  ?end=…  (text at zero)  ?live=30 (min the end text
               stays before the next event)  ?info=0 (no event line)
               ?days=0 (no TAGE box)  ?zoom=  ?debug=1 / H  ?demo=1
@@ -335,7 +335,13 @@ if (Q.get('debug') === '1') document.body.classList.add('debug');
 document.addEventListener('keydown', e => { if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('debug'); });
 
 let events = [], skew = 0, lastData = null;
-const fixed = Q.has('to') ? new Date(Q.get('to')).getTime() / 1000 : null;   // local time
+function parseTo(v) {                       // "2026-11-19T19:00" or just "19:00" (today, local time)
+  const m = /^(\d{1,2})[:.](\d{2})$/.exec((v || '').trim());
+  if (m) { const d = new Date(); d.setHours(+m[1], +m[2], 0, 0); return d.getTime() / 1000; }
+  const t = new Date(v).getTime() / 1000;
+  return isNaN(t) ? null : t;
+}
+const fixed = Q.has('to') ? parseTo(Q.get('to')) : null;   // local time
 
 function pick(now) {
   if (fixed && !isNaN(fixed)) return {t: fixed, title: '', target: fixed + OFFSET};
