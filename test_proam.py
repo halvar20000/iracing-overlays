@@ -47,12 +47,52 @@ check("no / bad id (pace car -1) -> None", r.lookup_field(-1, True) is None
 r._cfg["mode"] = "on";  check("mode on -> always", r.active_for([900]))
 r._cfg["mode"] = "off"; check("mode off -> never", not r.active_for([100, 101, 102]))
 
+# 2026-12-01 WCT R11 Sebring: no season set -> CLS gave the NEWEST season
+# (15th, in registration, 2 PRO) and the field showed black. Now the ACTIVE one.
+import cls_proam, io
+def fake_api(leagues, asked):
+    def urlopen(req, timeout=10):
+        url = req.full_url if hasattr(req, "full_url") else req
+        asked.append(url)
+        if "/api/overlay/leagues" in url:
+            body = {"leagues": leagues}
+        else:
+            sid = urllib.parse.parse_qs(urllib.parse.urlparse(url).query).get("season", [""])[0]
+            body = {"ok": True, "season": {"name": sid or "NEWEST"},
+                    "standings": [{"iracingMemberId": 1, "proAmClass": "PRO"}]}
+        return io.BytesIO(json.dumps(body).encode())
+    return urlopen
+import urllib.parse, urllib.request, json
+real = urllib.request.urlopen
+WCT = [{"slug": "cas-gt3-wct", "seasons": [{"id": "s15", "status": "OPEN_REGISTRATION"},
+                                          {"id": "s14", "status": "ACTIVE"}]}]
+asked = []; urllib.request.urlopen = fake_api(WCT, asked)
+try:
+    r2 = ProAmRoster(); r2._fetch()
+    check("no season set -> the ACTIVE season (14th), not the newest",
+          r2.status().get("season") == "s14" or r2._season == "s14")
+    n = len(asked); r2._fetch()
+    check("active season cached (no second leagues call)",
+          sum("/leagues" in u for u in asked[n:]) == 0)
+    r3 = ProAmRoster(); r3._cfg["season_id"] = "pinned"; asked.clear(); r3._fetch()
+    check("configured season wins, no lookup", r3._season == "pinned"
+          and not any("/leagues" in u for u in asked))
+    two = [{"slug": "cas-gt3-wct", "seasons": [{"id": "a", "status": "ACTIVE"},
+                                              {"id": "b", "status": "ACTIVE"}]}]
+    urllib.request.urlopen = fake_api(two, [])
+    r4 = ProAmRoster(); r4._fetch()
+    check("two ACTIVE seasons -> CLS decides (no season param)", r4._season == "NEWEST")
+finally:
+    urllib.request.urlopen = real
+
 if "--live" in sys.argv:
     r = ProAmRoster(); r._cfg["mode"] = "auto"
     r._fetch()
     st = r.status()
     print("live:", st)
     check("live roster has PRO and AM drivers", st["pro"] > 0 and st["am"] > 0)
+    check("live: the ACTIVE WCT season, not the one in registration",
+          "15th" not in (r._season or ""))
 
 print(f"\n{ok}/{ok + fail} passed")
 sys.exit(1 if fail else 0)

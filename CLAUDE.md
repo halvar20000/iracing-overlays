@@ -191,6 +191,16 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 2, 2026 (WCT R11 Sebring 01.12.: most drivers BLACK = not rated,
+PRO results page showed 2 drivers):** cls_proam asked CLS without a season ->
+the NEWEST WCT season = the 15th, still in registration (13 drivers: 2 PRO /
+10 AM); everyone else in the field was UNRATED (tower bars, 5002 /wct,
+trackmap dots, driver card, battle 5015, iCAS PRO-behind). Same trap as the
+24.11. championship fix. `ProAmRoster._active_season()`: no season_id = the
+league's single ACTIVE season from /api/overlay/leagues (cached ACTIVE_TTL_S
+600; none / several ACTIVE = CLS decides as before). Live: 14th, 17 PRO / 22
+AM. test_proam 20/20 (--live). Update & restart (every overlay using Pro/Am).
+
 **December 1, 2026 (prep: Combined Cup R8 Snetterton 200, AI stream while
 Thomas DRIVES on his rig):** stream PC spectates with the second account
 (REGIE / commentary / Abspann as usual); replay PC .73 unused tomorrow

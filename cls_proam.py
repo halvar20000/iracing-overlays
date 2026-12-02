@@ -57,6 +57,7 @@ DEFAULT_CONFIG = {
 MIN_MATCHES     = 3     # auto mode: never switch on for one or two stray drivers
 MIN_MATCH_SHARE = 0.5   # auto mode: share of the field that must be on the roster
 RETRY_SECONDS   = 30    # after a failed fetch
+ACTIVE_TTL_S    = 600   # how long the league's ACTIVE season id is trusted
 UNRATED         = "UNRATED"   # WCT field, but CLS has no PRO / AM for him
 
 
@@ -78,6 +79,7 @@ class ProAmRoster:
         self._lock = threading.Lock()
         self._classes: dict[int, str] = {}
         self._season = ""
+        self._active = None          # (slug, fetched_at, season id | None)
         self._last_ok = 0.0
         self._error: str | None = None
         self._countries: dict[int, str] = {}
@@ -241,6 +243,30 @@ class ProAmRoster:
         with urllib.request.urlopen(req, timeout=10) as r:
             return json.loads(r.read().decode("utf-8"))
 
+    def _active_season(self, slug: str) -> str | None:
+        """The league's single ACTIVE season (cached ACTIVE_TTL_S). Without a
+        season CLS answers with the NEWEST one - on 2026-12-01 (WCT R11
+        Sebring) that was the 15th, still in registration with 13 drivers
+        (2 PRO): everyone else of the field showed as not rated (black).
+        None / several ACTIVE = leave it to CLS as before."""
+        hit = self._active
+        if hit and hit[0] == slug and time.time() - hit[1] < ACTIVE_TTL_S:
+            return hit[2]
+        try:
+            leagues = self._get_json("/api/overlay/leagues").get("leagues") or []
+        except Exception as e:
+            print(f"[proam] active season lookup failed: {type(e).__name__}: {e}")
+            return hit[2] if hit and hit[0] == slug else None
+        sid = None
+        for lg in leagues:
+            if lg.get("slug") == slug:
+                act = [x for x in lg.get("seasons") or []
+                       if str(x.get("status") or "").upper() == "ACTIVE"]
+                sid = act[0].get("id") if len(act) == 1 else None
+                break
+        self._active = (slug, time.time(), sid)
+        return sid
+
     def _fetch_countries(self) -> None:
         """Registration country of every driver in every league's current
         season(s) — the fallback for drivers without an iRacing flair."""
@@ -301,8 +327,9 @@ class ProAmRoster:
     def _fetch(self) -> None:
         cfg = self._cfg
         params = {"league": cfg.get("league_slug") or "cas-gt3-wct"}
-        if cfg.get("season_id"):
-            params["season"] = cfg["season_id"]
+        sid = cfg.get("season_id") or self._active_season(params["league"])
+        if sid:
+            params["season"] = sid
         url = (f"{(cfg.get('api_base') or DEFAULT_CONFIG['api_base']).rstrip('/')}"
                f"/api/overlay/standings?{urllib.parse.urlencode(params)}")
         req = urllib.request.Request(url, headers={"User-Agent": "iracing-overlays"})
