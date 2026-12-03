@@ -205,6 +205,13 @@ automatic); a stale picked job is dropped; /show + /abspann show a red warning
 when the chosen video was not made today. test_avatar_picks.py 15/15 (7 fail on
 the old code). NEW `STREAM_CHECKLISTE.md` (German) = every pre-stream step,
 add each new lesson there. Restart 5000.
+SAME DAY (PCCD Summit Point, replay PC .73 over an Elgato capture card now,
+not NDI): every replay from the stream PC = "replay jump did not land" + .73's
+paused picture. Measured on .73: the seek WORKS, but in a LIVE session
+SessionTime keeps the live clock during a replay (only a replay FILE shows the
+replay time) - the Nov 28 wait_land check could never pass. `_replay_at()`:
+ReplaySessionTime, else SessionTime - ReplayFrameNumEnd/60, else SessionTime.
+test_replay_land live case. BOTH PCs Update & restart 5000.
 
 **December 2, 2026 (WCT R11 Sebring 01.12.: most drivers BLACK = not rated,
 PRO results page showed 2 drivers):** cls_proam asked CLS without a season ->
