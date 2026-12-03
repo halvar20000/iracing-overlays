@@ -5,14 +5,17 @@ sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(_
 import iracing_dashboard as d
 d.irsdk.RpySrchMode = types.SimpleNamespace(to_end=1)
 class IR:
-    def __init__(s, lands, lag=1.0):
+    def __init__(s, lands, lag=1.0, live=False):
         s.v = {"SessionNum": 3, "SessionTime": 4870.0, "CamCarIdx": 1, "ReplayFrameNum": 1000,
                "IsReplayPlaying": False, "ReplayFrameNumEnd": 1, "CamCameraState": 0,
                "DriverInfo": {"Drivers": [{"CarIdx": 1, "CarNumber": "26"}, {"CarIdx": 2, "CarNumber": "173"}]}}
-        s.lands, s.lag, s.calls, s.seek_at = lands, lag, [], None
+        s.lands, s.lag, s.calls, s.seek_at, s.live = lands, lag, [], None, live
     def __getitem__(s, k):
         if s.seek_at and s.lands and time.time() - s.seek_at > s.lag:
-            s.v["SessionTime"] = s.target
+            if s.live:   # LIVE session (2026-12-03): SessionTime stays the live clock
+                s.v["ReplayFrameNumEnd"] = int((s.v["SessionTime"] - s.target) * 60)
+            else:
+                s.v["SessionTime"] = s.target
         return s.v.get(k)
     def replay_set_play_speed(s, *a): s.calls.append(("speed",) + a)
     def replay_search_session_time(s, n, ms):
@@ -41,4 +44,11 @@ r = p.replay_5s_of_car("173", t_session=4710.75, session_num=3, rewind_seconds=0
 print("no wait (local path unchanged):", r, round(time.time()-t,1))
 assert r[0] and time.time()-t < 2
 time.sleep(2)
+# 2026-12-03 replay PC .73: in a LIVE session SessionTime keeps the live clock,
+# only ReplayFrameNumEnd (frames behind live) moves - this failed on the old code
+p.ir = IR(True, 0.5, live=True); t = time.time()
+r = p.replay_5s_of_car("173", t_session=4850.0, session_num=3, rewind_seconds=0.1, buildup_seconds=8, wait_land=True)
+print("live session landed:", r, round(time.time()-t,1))
+assert r[0] and ("to_end",) not in p.ir.calls
+time.sleep(1)
 print("ALL OK")

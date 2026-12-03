@@ -3346,15 +3346,39 @@ class TelemetryPoller:
                 self.ir.replay_search_session_time(sess_num, target_ms)
             waited = 0.0
             while waited < self.LAND_WAIT_S:
-                try:
-                    sn, st = self.ir["SessionNum"], self.ir["SessionTime"]
-                except Exception:
-                    sn = st = None
-                if sn == sess_num and st is not None and abs(float(st) - target_s) <= self.LAND_TOL_S:
+                if self._replay_at(sess_num, target_s):
                     time.sleep(0.3)              # frames at the new playhead loaded
                     return True
                 time.sleep(0.25)
                 waited += 0.25
+        return False
+
+    def _replay_at(self, sess_num, target_s) -> bool:
+        """Is the replay playhead at (session, time)? 2026-12-03, replay PC
+        .73 in a LIVE session: SessionTime keeps the LIVE clock during a
+        replay (only a recorded replay file shows the replay time there), so
+        every jump looked "not landed". Checked in this order:
+        ReplaySessionNum / ReplaySessionTime, the frames behind live
+        (ReplayFrameNumEnd / 60 = SessionTime - target), SessionTime."""
+        ir = self.ir
+        tol = self.LAND_TOL_S
+
+        def val(k):
+            try:
+                return ir[k]
+            except Exception:
+                return None
+        rsn, rst = val("ReplaySessionNum"), val("ReplaySessionTime")
+        if rsn is not None and rst is not None and int(rsn) == int(sess_num) \
+                and abs(float(rst) - target_s) <= tol:
+            return True
+        sn, st, end = val("SessionNum"), val("SessionTime"), val("ReplayFrameNumEnd")
+        if sn is not None and int(sn) == int(sess_num) and st is not None:
+            if abs(float(st) - target_s) <= tol:
+                return True
+            # live session: the playhead is (end / 60) s behind the live clock
+            if end is not None and end > 60 and abs((float(st) - end / 60.0) - target_s) <= tol:
+                return True
         return False
 
     def go_live(self):
