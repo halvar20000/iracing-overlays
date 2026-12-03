@@ -1,0 +1,96 @@
+# Checkliste KI-Stream (Stream-PC)
+
+Vor jedem KI-Stream von oben nach unten abhaken. Alles hier ist schon einmal
+schiefgegangen. Stand: 03.12.2026 (nach Combined Cup Snetterton).
+
+## A. Einmal einrichten (danach nur noch prüfen)
+
+**OBS-Quellen, Szene Moderator**
+
+- [ ] **`commentary_voice`** (Stimme): Haken bei **„Control audio via OBS“**.
+      Ohne den Haken geht die Stimme in die Windows-Lautsprecher statt in den
+      Stream (Snetterton: nach Gabis Begrüßung war nichts mehr zu hören).
+- [ ] Mixer → Zahnrad → Erweiterte Audioeigenschaften → `commentary_voice` →
+      Audioüberwachung **„Monitor and Output“**.
+- [ ] **Nur EINE Stimmen-Quelle.** Zwei Stimmen-Seiten (z. B. „AI Commentary_Voice“)
+      stören sich gegenseitig. Löschen. `Commentary` (Textzeile) darf bleiben.
+- [ ] `Gabi Ruhe` + `Gabi`: beide ausgeblendet, Schleife bei `Gabi` aus. Alte
+      Test-Quellen (`Gabi_willkommen`) löschen.
+- [ ] `Streckenvideo`: Medienquelle, ausgeblendet, „Wiedergabe neu starten, wenn
+      Quelle aktiv wird“ aus. Liegt in der Liste **über** Tabelle, Streckenführung
+      und Gabi Ruhe.
+- [ ] `Streckenort` **entfernt** (der Anflug ist schon im Streckenvideo).
+- [ ] `Letztes Rennen`, `Tabelle`, `Ergebnis` (results_solid), `Meisterschaft`
+      (champ_solid): seitlich neben Gabi, nicht über der Bildmitte.
+
+**OBS-Quellen, Szene iRacing**
+
+- [ ] `commentary_voice` = **dieselbe** Quelle wie in Moderator
+      („+“ → Browser → „Bestehende hinzufügen“).
+- [ ] `Wetter` (weather.html), `Duell` (catch.html, 1100 × 150),
+      `Fahrer des Tages` (dotd.html): ausgeblendet, die REGIE blendet sie ein.
+
+**Intro / Outro**
+
+- [ ] Songquelle in Intro (und Outro) **eingeblendet**, „Wiedergabe neu starten,
+      wenn Quelle aktiv wird“ an.
+- [ ] Outro-Szene gewünscht? ⚙ Einstellungen → show_config → „Szene am Ende“.
+
+## B. Vor jedem Stream (am Renntag)
+
+**Launcher**
+
+- [ ] „Update & restart“, falls das Banner da ist.
+- [ ] Laufen: 5000, 5002, 5005, 5010, 5011, 5015, 5016 (+ was in den Szenen liegt).
+
+**Einstellungen (⚙ Einstellungen)**
+
+- [ ] show_config → **Startzeit** der Moderation (z. B. 19:45).
+- [ ] show_config → **Rennen pro Runde**, wenn es 2 Rennen gibt:
+      `{"<liga-slug>": 2}`.
+- [ ] show_config → „Minuten vor der Startzeit vorbereiten“ = **20** (nicht mehr,
+      sonst wird das Skript stündlich neu geschrieben = neue Gabi-Videos).
+- [ ] replay_pc_config → **url leer**, wenn der Replay-PC nicht mitläuft.
+- [ ] Nach dem Speichern 5000 neu starten.
+
+**Meisterschaft (http://localhost:5010)**
+
+- [ ] **Liga + Saison des heutigen Rennens** eingestellt, Modus manual.
+      (Snetterton: stand noch auf IEC → Gabi hätte IEC-Tabellen gezeigt.)
+
+**OBS**
+
+- [ ] **Makro „Stream starten“ mindestens 15 Min. VOR der Startzeit der
+      Moderation** (Moderation 19:45 → Makro 19:30). Startet der Stream erst zur
+      Startzeit, schaltet die Moderation sofort um und das Intro ist nur 1–2 s
+      zu sehen (Snetterton).
+- [ ] `Streckenvideo`: Video der **heutigen** Strecke drin.
+- [ ] `Streckenführung`: Plan der **heutigen** Strecke drin.
+
+**iRacing auf dem Stream-PC**
+
+- [ ] Vor dem Skript als Zuschauer (Watch) in der Session.
+
+**Skript + Gabi (http://localhost:5000/show)**
+
+- [ ] „OBS prüfen“: alle Haken (optional fehlende sind ok).
+- [ ] **Einmal** „Skript neu schreiben“ (wenn iRacing in der Session ist), lesen:
+      richtige Liga, richtiges letztes Rennen, richtige Tabelle, kein Tippfehler.
+- [ ] **„💾 Skript speichern“.** Danach Begrüßung / Übergabe nicht mehr ändern
+      (jede Änderung = neues bezahltes Video).
+- [ ] GABI-VIDEOS auf „automatisch“. **Kein altes Video auswählen**, außer es
+      ist sicher von heute (die Liste zeigt auch Videos anderer Rennen).
+- [ ] Nach 5–10 Min. Seite neu laden: Begrüßung + Übergabe „🎬 Video fertig“.
+      „Fehler“ = meist sync.so-Credits leer → aufladen, Text minimal ändern,
+      speichern.
+
+**Stimme testen (nicht mit der Moderation – die läuft sonst abends nicht mehr)**
+
+- [ ] http://localhost:5000/ask → Frage tippen → ▶ Abspielen →
+      im OBS-Mixer schlägt **`commentary_voice`** aus und du hörst sie.
+
+## C. Nach dem Strecken-Abschnitt (während des Streams)
+
+- [ ] Kam kein Video: auf `/show` im Log nachsehen („Kein Streckenvideo …“ /
+      „Video … läuft“) und den Eintrag notieren – nach einem Neustart von 5000
+      ist er weg.
