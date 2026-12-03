@@ -111,6 +111,7 @@ class AvatarRenderer:
         self.out_dir = Path(out_dir) if out_dir else OUT_DIR
         self.jobs: dict = {}            # (kind, seg) -> {text, state, file, error, at}
         self.max_per_day = MAX_PER_DAY
+        self.today = lambda: time.strftime("%Y-%m-%d")   # local day; a pick holds for it only
         self._q: list = []
         self._lock = threading.Lock()
         self._worker = None
@@ -134,15 +135,32 @@ class AvatarRenderer:
 
     # -- videos chosen by hand on /show (Thomas 2026-11-19: no credits left, the
     # videos are all there already) -------------------------------------------
+    # A pick holds for the DAY it was made only (2026-12-03): a pick from the
+    # 19.11. was still active at the Combined Cup Snetterton stream on 02.12. —
+    # the Abspann ordered no goodbye and would have played the old one, and the
+    # greeting showed an old video as "ready". Stored {"file", "day"}; an entry
+    # of another day (or the old plain-name format) counts as automatic.
     def _picks_file(self) -> Path:
         return self.out_dir / "picks.json"
 
-    def picks(self) -> dict:
+    def _raw_picks(self) -> dict:
         try:
             d = json.loads(self._picks_file().read_text(encoding="utf-8"))
             return d if isinstance(d, dict) else {}
         except (OSError, ValueError):
             return {}
+
+    def picks(self) -> dict:
+        """{"kind:seg": file name} of TODAY's picks."""
+        today = self.today()
+        return {k: v["file"] for k, v in self._raw_picks().items()
+                if isinstance(v, dict) and v.get("file") and v.get("day") == today}
+
+    def _forget_stale_pick(self, key):
+        """A job adopted from a pick that has expired since: no longer valid."""
+        j = self.jobs.get(key)
+        if j and j.get("picked") and self.picks().get(f"{key[0]}:{key[1]}") is None:
+            self.jobs.pop(key, None)
 
     def picked(self, kind: str, seg: str) -> Path | None:
         name = self.picks().get(f"{kind}:{seg}")
@@ -160,9 +178,11 @@ class AvatarRenderer:
         name = Path(name or "").name
         if name and not (self.out_dir / name).is_file():
             return f"{name} nicht in {self.out_dir}"
-        d = self.picks()
+        today = self.today()
+        d = {k: v for k, v in self._raw_picks().items()          # expired ones are dropped
+             if isinstance(v, dict) and v.get("day") == today}
         if name:
-            d[f"{kind}:{seg}"] = name
+            d[f"{kind}:{seg}"] = {"file": name, "day": today}
         else:
             d.pop(f"{kind}:{seg}", None)
         try:
@@ -277,6 +297,7 @@ class AvatarRenderer:
         key = (kind, seg)
         chosen = self.picked(kind, seg)
         with self._lock:
+            self._forget_stale_pick(key)
             if chosen is not None:                # chosen by hand: that one, never an order
                 self.jobs[key] = {"text": text, "state": "ready", "file": str(chosen), "error": "",
                                   "at": time.time(), "saved": True, "picked": True}
@@ -305,6 +326,8 @@ class AvatarRenderer:
         if chosen is not None:
             return chosen
         text = (text or "").strip()
+        with self._lock:
+            self._forget_stale_pick((kind, seg))
         j = self.jobs.get((kind, seg))
         if j and j["state"] == "ready" and j["text"] == text and j["file"] and Path(j["file"]).exists():
             return Path(j["file"])
@@ -317,6 +340,9 @@ class AvatarRenderer:
         return None
 
     def status(self, kind: str) -> dict:
+        with self._lock:
+            for key in [k for k in self.jobs if k[0] == kind]:
+                self._forget_stale_pick(key)
         st = {seg: {"state": j["state"], "error": j["error"], "file": Path(j["file"]).name if j["file"] else None,
                     "saved": bool(j.get("saved"))}
               for (k, seg), j in list(self.jobs.items()) if k == kind}

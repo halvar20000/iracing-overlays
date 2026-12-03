@@ -78,8 +78,12 @@ schiefgegangen. Stand: 03.12.2026 (nach Combined Cup Snetterton).
       richtige Liga, richtiges letztes Rennen, richtige Tabelle, kein Tippfehler.
 - [ ] **„💾 Skript speichern“.** Danach Begrüßung / Übergabe nicht mehr ändern
       (jede Änderung = neues bezahltes Video).
-- [ ] GABI-VIDEOS auf „automatisch“. **Kein altes Video auswählen**, außer es
-      ist sicher von heute (die Liste zeigt auch Videos anderer Rennen).
+- [ ] GABI-VIDEOS auf `/show` **und** `/abspann` auf „automatisch“. **Kein altes
+      Video auswählen**, außer es ist sicher von heute (die Liste zeigt auch
+      Videos anderer Rennen; ein Video von einem anderen Tag ist rot markiert).
+      Eine Auswahl gilt nur am selben Tag, am nächsten Renntag steht wieder
+      alles auf „automatisch“ (seit 03.12.; vorher galt sie für immer – darum
+      bekam der Abspann in Snetterton kein neues Abschiedsvideo).
 - [ ] Nach 5–10 Min. Seite neu laden: Begrüßung + Übergabe „🎬 Video fertig“.
       „Fehler“ = meist sync.so-Credits leer → aufladen, Text minimal ändern,
       speichern.

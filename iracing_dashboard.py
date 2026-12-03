@@ -6134,7 +6134,8 @@ SHOW_HTML = r"""<!DOCTYPE html>
   </div>
   <div class="seg" id="avbox" style="display:none"><b>Gabi-Videos</b>
     <div class="dim" style="font-size:13px">Schon gemachte Videos aus avatar/out – kostet nichts. Ein gewähltes
-      Video läuft immer, egal was im Text steht; „automatisch“ = nach dem Text (dann evtl. neu bestellt).</div>
+      Video läuft immer, egal was im Text steht; „automatisch“ = nach dem Text (dann evtl. neu bestellt).
+      Eine Auswahl gilt nur für heute, ab morgen ist wieder „automatisch“ eingestellt.</div>
     <div id="avrows"></div></div>
   <div id="script"></div>
   <div class="seg" id="pointsbox" style="display:none"><b>Talking Points</b>
@@ -6266,7 +6267,8 @@ function drawAvatar(d) {
         rows.innerHTML = segs.map(s => '<div style="margin:6px 0;font-size:14px">' + esc(NAMES[s] || s) + ': ' +
             '<select data-avseg="' + s + '" style="max-width:70%;background:#1b1d24;color:#e8e8ee;border:1px solid #3a3d48;' +
             'border-radius:4px;padding:3px 6px"><option value="">automatisch (nach dem Text)</option></select> ' +
-            '<a data-avprev="' + s + '" target="_blank" style="display:none">▶ ansehen</a></div>').join('');
+            '<a data-avprev="' + s + '" target="_blank" style="display:none">▶ ansehen</a>' +
+            '<div data-avwarn="' + s + '" class="err" style="display:none;font-size:13px;margin-top:3px"></div></div>').join('');
         rows.querySelectorAll('select[data-avseg]').forEach(fillAvatarPick);
     }
 }
@@ -6283,7 +6285,21 @@ async function fillAvatarPick(sel) {
         sel.appendChild(o);
     }
     sel.value = d.pick || '';
-    const showPrev = () => { prev.style.display = sel.value ? 'inline' : 'none'; prev.href = '/avatar/video/' + sel.value; };
+    // a chosen video NOT made today is probably from another race (02.12.: the
+    // Abspann still had a goodbye of the 19.11. chosen) — say so in red
+    const warn = document.querySelector('div[data-avwarn="' + seg + '"]');
+    const made = {};
+    for (const v of d.videos || []) made[v.file] = v;
+    const showWarn = () => {
+        const v = made[sel.value];
+        const day = v ? new Date(v.at * 1000) : null;
+        const old = day && day.toDateString() !== new Date().toDateString();
+        warn.style.display = old ? 'block' : 'none';
+        if (old) warn.textContent = '⚠ Ausgewählt ist ein Video vom ' + day.toLocaleDateString('de-DE') +
+            (v.topic ? ' (' + v.topic + ')' : '') + ' – passt es zu heute? Sonst „automatisch“ wählen.' +
+            ' Die Auswahl gilt nur heute.';
+    };
+    const showPrev = () => { prev.style.display = sel.value ? 'inline' : 'none'; prev.href = '/avatar/video/' + sel.value; showWarn(); };
     showPrev();
     sel.addEventListener('change', async () => {
         showPrev();

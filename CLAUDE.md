@@ -191,6 +191,21 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 3, 2026 (Combined Cup Snetterton post-mortem: intro 1-2 s, no voice
+after Gabi's greeting, no track video, no goodbye video):** (1) intro: the OBS
+macro started the stream AT start_at 19:45, so the auto start fired at once -
+the macro must stream before start_at. (2) silence: commentary_voice had
+"Control audio via OBS" OFF (sound went to the Windows speakers, not the mix);
+a second voice source "AI Commentary_Voice" also in the iRacing scene. (3)
+track video: cause unknown (no show_notes/videos on the stream PC; logs gone
+after a restart). (4) goodbye: a hand PICK of the 19.11. was still active in the
+Abspann (picks were stored for ever) -> no order. avatar_sync picks now
+{"file", "day"}, valid on the day they were made only (old plain-name format =
+automatic); a stale picked job is dropped; /show + /abspann show a red warning
+when the chosen video was not made today. test_avatar_picks.py 15/15 (7 fail on
+the old code). NEW `STREAM_CHECKLISTE.md` (German) = every pre-stream step,
+add each new lesson there. Restart 5000.
+
 **December 2, 2026 (WCT R11 Sebring 01.12.: most drivers BLACK = not rated,
 PRO results page showed 2 drivers):** cls_proam asked CLS without a season ->
 the NEWEST WCT season = the 15th, still in registration (13 drivers: 2 PRO /
