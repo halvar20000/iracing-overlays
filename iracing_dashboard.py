@@ -6370,13 +6370,26 @@ def show_check():
             items.append({"what": "Szene", "name": name, "found": name in scenes})
         mod = cfg["scenes"].get("moderator")
         srcs = poller.show_obs.scene_items(mod) if mod in scenes else {}
+        # page sources may live on the table scene only (the show takes them
+        # from there) - 2026-12-06, Moderator cleaned up
+        tscene, tsrcs = None, {}
+        try:
+            if (cfg.get("tables") or {}).get("show_ai") is not False and getattr(poller, "tables", None):
+                tscene = poller.tables.cfg().get("scene")
+                tsrcs = poller.show_obs.scene_items(tscene) if tscene in scenes else {}
+        except Exception:
+            tscene, tsrcs = None, {}
         srcs_cfg = dict(cfg.get("sources") or {})
         for slug, name in (cfg.get("schedule_sources") or {}).items():
             srcs_cfg[f"schedule:{slug}"] = name                 # season schedule picture per league
         for key, name in srcs_cfg.items():
             if name:
                 real = show_runner.match_name(name, srcs)
-                items.append({"what": f"Quelle in {mod}", "name": real or name, "found": bool(real),
+                where = mod
+                if not real and key in show_runner.SEGMENT_SOURCES.values() and tsrcs:
+                    real = show_runner.match_name(name, tsrcs)
+                    where = tscene if real else mod
+                items.append({"what": f"Quelle in {where}", "name": real or name, "found": bool(real),
                               "optional": key in show_runner.CLASS_SOURCE_FALLBACK or key.startswith("schedule:")
                                           or key in ("track_location", "track_layout", "results", "standings_after", "avatar_idle"),
                               "near": [] if real else [h for h in srcs if h and any(

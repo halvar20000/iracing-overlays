@@ -292,5 +292,17 @@ check("T10 pages never put on the Moderator scene",
               for rt, rd in fo.calls if rt == "SetSceneItemEnabled"))
 check("T10 hand-over to iRacing at the end", fo.current == "iRacing")
 
+# 11. (2026-12-06) Moderator cleaned up: the PRO / AM pages live on "Tabellen"
+#     ONLY - the class segment must still use its own source, not fall back
+#     to the plain page + pin
+r._items = {"Gabi Ruhe", "Streckenvideo"}            # nothing of the pages left in Moderator
+fo.scenes["Tabellen"]["Letztes Rennen PRO"] = False
+fo.ids[("Tabellen", "Letztes Rennen PRO")] = max(fo.ids.values()) + 1
+check("T11 class source on Tabellen only -> used", r._src_key("last_race_pro") == "last_race_pro")
+check("T11 class source nowhere -> plain page", r._src_key("last_race_am") == "last_race")
+c["tables"]["show_ai"] = False
+check("T11 show_ai off -> Moderator rule as before", r._src_key("last_race_pro") == "last_race")
+c["tables"].pop("show_ai")
+
 print(f"\n{'ALL PASS' if not FAILS else str(len(FAILS)) + ' FAILED'}")
 raise SystemExit(1 if FAILS else 0)

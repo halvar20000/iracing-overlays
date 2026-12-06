@@ -213,6 +213,21 @@ replay time) - the Nov 28 wait_land check could never pass. `_replay_at()`:
 ReplaySessionTime, else SessionTime - ReplayFrameNumEnd/60, else SessionTime.
 test_replay_land live case. BOTH PCs Update & restart 5000.
 
+**December 6, 2026 (OBS cleaned up over the websocket, Thomas's OK after his
+export):** 28 scene items removed (Moderator 40 -> 22: the page sources now
+live on "Tabellen" only; duplicates Ergebnis / Discord / Werbung audio;
+Gabi_willkommen; AI Commentary_Voice; Catch_UP / Final Result / Qualifying
+Grid = copies of Duell / Results_WCT / Startaufstellung; empty group) and 14
+browser sources repointed from Y:/Projects/... to the local install
+C:/Users/halvar100/iRacing-Overlays/obs_loaders/. KEPT in Moderator:
+Streckenführung (show track segment), Ergebnis + Meisterschaft (highlight
+reel), Titelkarte. Backup of every item + setting before: scratchpad
+obs_backup_before_cleanup.json. Code: ShowRunner._src_key took a PRO / AM
+source only when it sat in Moderator, else the plain page + pin - now a
+source on the table scene counts too; /show/check ("OBS prüfen") also looks
+on the table scene for page sources. test_table_scene T11 (fails on the old
+code). Restart 5000.
+
 **December 2, 2026 (WCT R11 Sebring 01.12.: most drivers BLACK = not rated,
 PRO results page showed 2 drivers):** cls_proam asked CLS without a season ->
 the NEWEST WCT season = the 15th, still in registration (13 drivers: 2 PRO /

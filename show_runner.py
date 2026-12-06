@@ -1596,12 +1596,15 @@ class ShowRunner:
 
     def _src_key(self, sid):
         """Source key for a segment: a class segment uses its own source when it
-        exists in the Moderator scene, else the plain one (pinned to the class)."""
+        exists in the Moderator scene or on the table scene (2026-12-06: Thomas
+        cleaned the page sources out of Moderator, they live on "Tabellen"),
+        else the plain one (pinned to the class)."""
         key = SEGMENT_SOURCES.get(sid)
         fb = CLASS_SOURCE_FALLBACK.get(key)
         if fb:
             name = self._name(key)
-            if not name or (self._items is not None and name not in self._items):
+            if not name or (self._items is not None and name not in self._items
+                            and not self._table_name(key)):
                 return fb
         return key
 
