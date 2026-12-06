@@ -12,6 +12,14 @@ schiefgegangen. Stand: 03.12.2026 (nach Combined Cup Snetterton).
       Stream (Snetterton: nach Gabis Begrüßung war nichts mehr zu hören).
 - [ ] Mixer → Zahnrad → Erweiterte Audioeigenschaften → `commentary_voice` →
       Audioüberwachung **„Monitor and Output“**.
+- [ ] `commentary_voice` im Mixer **nicht stummgeschaltet** – auch beim
+      Human-Stream (sonst ist „Frag Claude“ nicht zu hören; sie gibt nur Ton aus,
+      wenn etwas gesprochen wird). Stand 06.12. war sie stumm.
+- [ ] `iRacingSound` (Szene iRacing): Audioüberwachung **„Output only“**
+      (Monitor aus). „Monitor and Output“ = du hörst iRacing doppelt / mit Echo.
+- [ ] OBS-**Profile** („AI Streaming“ / „Human Streaming“) ändern nur Stream-
+      und Aufnahme-Einstellungen. Quellen, Mixer und Ton gehören zur
+      Szenensammlung „Unbenannt“, die beide Profile teilen.
 - [ ] **Nur EINE Stimmen-Quelle.** Zwei Stimmen-Seiten (z. B. „AI Commentary_Voice“)
       stören sich gegenseitig. Löschen. `Commentary` (Textzeile) darf bleiben.
 - [ ] `Gabi Ruhe` + `Gabi`: beide ausgeblendet, Schleife bei `Gabi` aus. Alte
