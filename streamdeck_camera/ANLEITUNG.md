@@ -42,7 +42,7 @@ sind egal: „TV 1“ findet „TV1“, „Pit“ findet „Pit Lane“.
 ```
 npm install
 npm run build     # bin/plugin.js + koffi (nur die Windows-Dateien)
-npm test          # 38 Tests, inkl. Ende-zu-Ende mit nachgebautem iRacing-Speicher
+npm test          # 43 Tests, inkl. Ende-zu-Ende mit nachgebautem iRacing-Speicher
 npm run pack      # dist/com.halvar.ircam.streamDeckPlugin
 ```
 

@@ -82,7 +82,18 @@ function match(name) {
   if (!w) return null;
   return groups.find((g) => g.toLowerCase() === name.trim().toLowerCase())
       || groups.find((g) => squash(g) === w)
-      || groups.filter((g) => squash(g).includes(w)).sort((a, b) => a.length - b.length)[0] || null;
+      || groups.filter((g) => containsWhole(squash(g), w)).sort((a, b) => a.length - b.length)[0] || null;
+}
+// same rule as the plugin (src/irsdk.js): never cut through a number ("Turn 1" is not "Turn 10")
+function containsWhole(text, part) {
+  const digit = (c) => c >= "0" && c <= "9";
+  for (let i = text.indexOf(part); i >= 0; i = text.indexOf(part, i + 1)) {
+    const before = text[i - 1], after = text[i + part.length];
+    if (digit(part[0]) && before && digit(before)) continue;
+    if (digit(part[part.length - 1]) && after && digit(after)) continue;
+    return true;
+  }
+  return false;
 }
 
 function render() {

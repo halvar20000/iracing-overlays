@@ -207,6 +207,10 @@ koffi.node into bin/node_modules/koffi. Test hook env IRCAM_TEST_MEM /
 IRCAM_TEST_OUT. npm test 38/38 (incl. e2e: built plugin + fake Stream Deck +
 fake memory file), streamdeck validate OK, dist/com.halvar.ircam.streamDeckPlugin
 (860 KB). NOT tried on Windows / with real iRacing.
+v1.0.1 (same day, Andreas asked about FCP cameras - they work, the groups are
+read from the session): a contained name never cuts through a number
+(`containsWhole`) - "Turn 1" on a track without it no longer hits "Turn 10";
+same rule in the settings window. npm test 43/43.
 
 **December 3, 2026 (Combined Cup Snetterton post-mortem: intro 1-2 s, no voice
 after Gabi's greeting, no track video, no goodbye video):** (1) intro: the OBS

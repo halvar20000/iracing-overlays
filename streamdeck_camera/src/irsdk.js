@@ -153,8 +153,21 @@ export function resolveGroup(name, groups) {
 	const sq = squash(want);
 	g = groups.find((x) => squash(x.name) === sq);
 	if (g) return g;
-	const hits = groups.filter((x) => squash(x.name).includes(sq)).sort((a, b) => a.name.length - b.name.length);
+	const hits = groups.filter((x) => containsWhole(squash(x.name), sq)).sort((a, b) => a.name.length - b.name.length);
 	return hits[0] || null;
+}
+
+/** `part` inside `text`, but never cutting through a number:
+ *  "turn1" is in "turn1exit", NOT in "turn10" / "turn21" (FCP: Turn 1 .. Turn 14). */
+export function containsWhole(text, part) {
+	const digit = (c) => c >= "0" && c <= "9";
+	for (let i = text.indexOf(part); i >= 0; i = text.indexOf(part, i + 1)) {
+		const before = text[i - 1], after = text[i + part.length];
+		if (digit(part[0]) && before && digit(before)) continue;
+		if (digit(part[part.length - 1]) && after && digit(after)) continue;
+		return true;
+	}
+	return false;
 }
 
 /** iRacing's padded car number ("007" != "7"), same as pyirsdk _pad_car_num. */

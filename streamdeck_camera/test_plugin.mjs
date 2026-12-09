@@ -116,6 +116,13 @@ const DRIVERS = [[0, "0", "Pace Car"], [3, "007", "Bond J"], [5, "12", "Kuebler 
 	const fcp = parseCameraGroups(yamlFor([[1, "Nose"], [7, "TV 1"], [8, "Far Chase"], [9, "Chase"]], DRIVERS));
 	check("custom camera file: 'TV1' finds 'TV 1', 'Chase' prefers Chase over Far Chase",
 		resolveGroup("TV1", fcp)?.num === 7 && resolveGroup("Chase", fcp)?.num === 9);
+	// FCP camera files: Turn 1 .. Turn 14, Drone T1 .. — a missing number must not hit a longer one
+	const fcpTurns = parseCameraGroups(yamlFor([[1, "TV1"], [20, "Turn 2"], [28, "Turn 10"], [29, "Turn 11"], [30, "Turn 12"], [40, "Drone T1"], [41, "Drone T10"], [50, "Chase"]], DRIVERS));
+	check("FCP: 'Turn 1' missing -> NOT Turn 10 / 11 / 12", resolveGroup("Turn 1", fcpTurns) === null);
+	check("FCP: 'Turn 2' exact, 'turn10' finds Turn 10", resolveGroup("Turn 2", fcpTurns)?.num === 20 && resolveGroup("turn10", fcpTurns)?.num === 28);
+	check("FCP: 'Drone T1' exact, not Drone T10", resolveGroup("drone t1", fcpTurns)?.num === 40);
+	check("FCP: 'T10' finds Drone T10, 'Drone' finds Drone T1 (shortest)", resolveGroup("T10", fcpTurns)?.num === 41 && resolveGroup("Drone", fcpTurns)?.num === 40);
+	check("'V1' still finds TV1 (part of a name)", resolveGroup("V1", fcpTurns)?.num === 1);
 }
 
 // --- 3. car number padding + message packing ----------------------------------
