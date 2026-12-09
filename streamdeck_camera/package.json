@@ -1,0 +1,22 @@
+{
+  "name": "iracing-kamera",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Stream Deck plugin: switch iRacing camera groups by NAME, straight through the iRacing SDK",
+  "type": "module",
+  "scripts": {
+    "build": "rollup -c && node copy_native.mjs",
+    "test": "node test_plugin.mjs",
+    "pack": "npm run build && streamdeck pack com.halvar.ircam.sdPlugin --output dist --force"
+  },
+  "dependencies": {
+    "@elgato/streamdeck": "3.0.2",
+    "koffi": "2.12.1"
+  },
+  "devDependencies": {
+    "@elgato/cli": "1.10.2",
+    "@rollup/plugin-commonjs": "28.0.6",
+    "@rollup/plugin-node-resolve": "16.0.1",
+    "rollup": "4.45.1"
+  }
+}

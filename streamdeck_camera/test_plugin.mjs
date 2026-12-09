@@ -1,0 +1,265 @@
+// Tests for the iRacing Kamera plugin: memory parsing, name -> group, the
+// broadcast message, and end-to-end the BUILT plugin (bin/plugin.js) against
+// a fake Stream Deck app + a fake iRacing memory file.  Run: npm test
+// (after npm run build for the end-to-end part).
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { WebSocketServer } from "ws";
+import {
+	HEADER_LEN, MSG, VAR_HEADER_LEN, broadcastParams, padCarNum, parseCameraGroups,
+	parseCarNumbers, resolveGroup,
+} from "./src/irsdk.js";
+import { CameraControl } from "./src/camera.js";
+
+let ok = 0, fail = 0;
+function check(name, cond, info = "") {
+	if (cond) ok++; else fail++;
+	console.log(cond ? "[PASS]" : "[FAIL]", name, cond ? "" : info);
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function waitFor(fn, ms = 4000) {
+	const end = Date.now() + ms;
+	while (Date.now() < end) { if (fn()) return true; await sleep(40); }
+	return !!fn();
+}
+
+// --- a fake iRacing memory file, laid out like irsdk_header -------------------
+function yamlFor(groups, drivers) {
+	return [
+		"---",
+		"WeekendInfo:",
+		" TrackName: snetterton 200",
+		"CameraInfo:",
+		" Groups:",
+		...groups.flatMap(([num, name]) => [
+			` - GroupNum: ${num}`,
+			`   GroupName: ${name}`,
+			"   Cameras:",
+			"   - CameraNum: 1",
+			`     CameraName: CamA`,
+		]),
+		"DriverInfo:",
+		" DriverCarIdx: 0",
+		" Drivers:",
+		...drivers.flatMap(([idx, number, name]) => [` - CarIdx: ${idx}`, `   UserName: ${name}`, `   CarNumber: "${number}"`, `   CarNumberRaw: ${parseInt(number, 10)}`]),
+		"",
+		"...",
+	].join("\n");
+}
+
+function buildMem({ groups, drivers, camGroup = 1, camCar = 0, camState = 0x0008, status = 1, sessionUpdate = 1 }) {
+	const vars = [["CamCarIdx", 2], ["CamGroupNumber", 2], ["CamCameraState", 3], ["SessionTime", 5]];
+	const yaml = Buffer.from(yamlFor(groups, drivers), "latin1");
+	const varHeaderOffset = HEADER_LEN;
+	const sessionInfoOffset = varHeaderOffset + vars.length * VAR_HEADER_LEN;
+	const bufLen = 64;
+	const buf0 = sessionInfoOffset + yaml.length + 16;
+	const total = buf0 + 3 * bufLen;
+	const b = Buffer.alloc(total);
+	const hdr = [2, status, 60, sessionUpdate, yaml.length, sessionInfoOffset, vars.length, varHeaderOffset, 3, bufLen];
+	hdr.forEach((v, k) => b.writeInt32LE(v, k * 4));
+	// three buffers; the NEWEST (tickCount 30) is the middle one
+	[[10, 0], [30, 1], [20, 2]].forEach(([tick, slot], k) => {
+		b.writeInt32LE(tick, 48 + k * 16);
+		b.writeInt32LE(buf0 + slot * bufLen, 52 + k * 16);
+	});
+	vars.forEach(([name, type], k) => {
+		const o = varHeaderOffset + k * VAR_HEADER_LEN;
+		b.writeInt32LE(type, o); b.writeInt32LE(k * 8, o + 4); b.writeInt32LE(1, o + 8);
+		b.write(name, o + 16, "latin1");
+	});
+	yaml.copy(b, sessionInfoOffset);
+	for (let slot = 0; slot < 3; slot++) {
+		const base = buf0 + slot * bufLen;
+		const stale = slot !== 1;               // old buffers carry other values
+		b.writeInt32LE(stale ? 99 : camCar, base + 0);
+		b.writeInt32LE(stale ? 99 : camGroup, base + 8);
+		b.writeInt32LE(stale ? 0 : camState, base + 16);
+	}
+	return b;
+}
+
+const fakeMemory = (getBuf) => {
+	const m = { opens: 0, closes: 0 };
+	m.open = () => { m.opens++; return !!getBuf(); };
+	m.view = (len) => { const b = getBuf(); return b && b.length >= len ? b.subarray(0, len) : null; };
+	m.close = () => { m.closes++; };
+	return m;
+};
+
+const SNET = [[1, "Nose"], [2, "Gearbox"], [3, "Roll Bar"], [9, "TV1"], [10, "TV2"], [11, "TV3"], [12, "Blimp"], [13, "Chase"], [14, "Pit Lane"], [15, "Gyro"], [16, "Scenic"]];
+const DRIVERS = [[0, "0", "Pace Car"], [3, "007", "Bond J"], [5, "12", "Kuebler B"]];
+
+// --- 1. parsing ---------------------------------------------------------------
+{
+	const y = yamlFor(SNET, DRIVERS);
+	const g = parseCameraGroups(y);
+	check("camera groups parsed in order", g.length === SNET.length && g[3].name === "TV1" && g[3].num === 9 && g[8].name === "Pit Lane");
+	check("camera names do not pick up CameraName lines", !g.some((x) => x.name === "CamA"));
+	const cars = parseCarNumbers(y);
+	check("car numbers keep leading zeros", cars.get(3) === "007" && cars.get(5) === "12");
+	check("no CameraInfo -> no groups", parseCameraGroups("---\nWeekendInfo:\n x: 1\n") .length === 0);
+	const q = parseCameraGroups("CameraInfo:\n Groups:\n - GroupNum: 4\n   GroupName: 'TV 1'\n   IsScenic: false\nDriverInfo:\n");
+	check("quoted group name", q.length === 1 && q[0].name === "TV 1");
+}
+
+// --- 2. name -> group -----------------------------------------------------------
+{
+	const g = parseCameraGroups(yamlFor(SNET, DRIVERS));
+	check("exact name, any case", resolveGroup("tv1", g)?.num === 9 && resolveGroup("BLIMP", g)?.num === 12);
+	check("blanks ignored: 'TV 1' finds TV1", resolveGroup("TV 1", g)?.num === 9);
+	check("'Pit' finds Pit Lane", resolveGroup("pit", g)?.name === "Pit Lane");
+	check("unknown name -> null", resolveGroup("Drone T1", g) === null && resolveGroup("", g) === null);
+	const fcp = parseCameraGroups(yamlFor([[1, "Nose"], [7, "TV 1"], [8, "Far Chase"], [9, "Chase"]], DRIVERS));
+	check("custom camera file: 'TV1' finds 'TV 1', 'Chase' prefers Chase over Far Chase",
+		resolveGroup("TV1", fcp)?.num === 7 && resolveGroup("Chase", fcp)?.num === 9);
+}
+
+// --- 3. car number padding + message packing ----------------------------------
+{
+	check("padCarNum like pyirsdk", padCarNum("7") === 7 && padCarNum("10") === 10 && padCarNum("007") === 3007
+		&& padCarNum("012") === 3012 && padCarNum("0") === 0 && padCarNum("07") === 2007 && padCarNum("x") === null);
+	const [w, l] = broadcastParams(MSG.CamSwitchNum, 3007, 9, 0);
+	check("broadcast params = MAKELONG(msg, car), MAKELONG(group, camera)", w === ((3007 << 16) | 1) >>> 0 && l === 9);
+}
+
+// --- 4. CameraControl against fake memory ----------------------------------------
+{
+	let mem = buildMem({ groups: SNET, drivers: DRIVERS, camGroup: 12, camCar: 3, camState: 0x0008 });
+	const sent = [];
+	let t = 0;
+	const fm = fakeMemory(() => mem);
+	const c = new CameraControl(fm, (w, l) => { sent.push([w, l]); return true; }, () => t);
+	let s = c.poll();
+	check("connected, groups read", s.connected && s.groups.length === SNET.length);
+	check("current group read from the NEWEST telemetry buffer", s.current?.name === "Blimp", JSON.stringify(s.current));
+	check("isActive by name", c.isActive("blimp") && !c.isActive("TV1"));
+
+	let r = c.switchTo("TV1");
+	check("switch: CamSwitchNum with the camera car's padded number (#007) and group 9",
+		r.ok && sent.length === 1 && sent[0][0] === (((3007 << 16) | MSG.CamSwitchNum) >>> 0) && sent[0][1] === 9, JSON.stringify(sent));
+	check("auto shot off -> no CamSetState sent", sent.length === 1);
+	check("lit at once after the press", c.isActive("TV1"));
+
+	sent.length = 0;
+	mem = buildMem({ groups: SNET, drivers: DRIVERS, camGroup: 9, camCar: 5, camState: 0x0018 | 0x0004 });
+	c.poll();
+	r = c.switchTo("gyro");
+	check("most exciting on: CamSetState first, auto shot + cam tool cleared, UI hidden kept",
+		sent.length === 2 && sent[0][0] === (((0x0008 << 16) | MSG.CamSetState) >>> 0), JSON.stringify(sent));
+	check("then the switch (car #12, group Gyro 15)", sent[1][0] === (((12 << 16) | 1) >>> 0) && sent[1][1] === 15);
+
+	sent.length = 0;
+	r = c.switchTo("Drone T1");
+	check("group not on this track: refused, nothing sent", !r.ok && sent.length === 0 && /Strecke/.test(r.reason));
+
+	sent.length = 0;
+	mem = buildMem({ groups: SNET, drivers: DRIVERS, camGroup: 9, camCar: -1 });
+	c.poll();
+	c.switchTo("TV2");
+	check("no car on camera: CamSwitchPos(1 = leader, group)", sent.length === 1 && sent[0][0] === (((1 << 16) | MSG.CamSwitchPos) >>> 0) && sent[0][1] === 10);
+
+	// a sim update / other camera file renumbers the groups: same key, new number
+	sent.length = 0;
+	mem = buildMem({ groups: [[1, "Nose"], [4, "TV1"], [5, "TV2"], [20, "Blimp"]], drivers: DRIVERS, camGroup: 1, camCar: 3, sessionUpdate: 2 });
+	c.poll();
+	c.switchTo("Blimp");
+	check("groups renumbered: the key still finds Blimp by name (now 20)", sent[0]?.[1] === 20, JSON.stringify(sent));
+
+	// half-written session string (no CameraInfo yet) keeps the old list
+	mem = buildMem({ groups: [], drivers: DRIVERS, camGroup: 4, sessionUpdate: 3 });
+	s = c.poll();
+	check("session info without camera groups: last list kept", s.groups.length === 4 && s.current?.name === "TV1");
+
+	// iRacing quits: status 0 -> disconnected, file closed, reopened after 2 s only
+	mem = buildMem({ groups: SNET, drivers: DRIVERS, status: 0 });
+	s = c.poll();
+	check("status not connected -> disconnected + closed", !s.connected && fm.closes >= 1);
+	r = c.switchTo("TV1");
+	check("press while disconnected: refused", !r.ok && /nicht verbunden/.test(r.reason));
+	const opens = fm.opens;
+	t += 500; c.poll();
+	check("no reopen within 2 s", fm.opens === opens);
+	mem = buildMem({ groups: SNET, drivers: DRIVERS, camGroup: 10 });
+	t += 2000; s = c.poll();
+	check("reopened after 2 s, connected again", s.connected && s.current?.name === "TV2");
+
+	// no iRacing at all
+	const none = new CameraControl(fakeMemory(() => null), () => true, () => 0);
+	check("no memory file: not connected, never throws", none.poll().connected === false);
+	const broken = new CameraControl({ open: () => true, view: () => { throw new Error("boom"); }, close() {} }, () => true, () => 0);
+	check("read error: caught, reported, not connected", broken.poll().connected === false && broken.lastError === "boom");
+}
+
+// --- 5. end to end: the built plugin + fake Stream Deck app + fake iRacing ---------
+const dir = fileURLToPath(new URL("./com.halvar.ircam.sdPlugin/", import.meta.url));
+if (!existsSync(join(dir, "bin/plugin.js"))) {
+	console.log("[SKIP] end-to-end: run npm run build first");
+} else {
+	const tmp = mkdtempSync(join(tmpdir(), "ircam-"));
+	const memFile = join(tmp, "mem.bin"), outFile = join(tmp, "out.jsonl");
+	writeFileSync(memFile, buildMem({ groups: SNET, drivers: DRIVERS, camGroup: 12, camCar: 5 }));
+	writeFileSync(outFile, "");
+	const port = 48700;
+	const sd = new WebSocketServer({ port });
+	const titles = new Map(), states = new Map(), alerts = [], toPI = [];
+	let registered = 0, sock = null;
+	sd.on("connection", (ws) => {
+		sock = ws;
+		ws.on("message", (raw) => {
+			const m = JSON.parse(raw.toString());
+			if (m.event === "registerPlugin") registered++;
+			if (m.event === "setTitle") titles.set(m.context, m.payload.title);
+			if (m.event === "setState") states.set(m.context, m.payload.state);
+			if (m.event === "showAlert") alerts.push(m.context);
+			if (m.event === "sendToPropertyInspector") toPI.push(m.payload);
+		});
+	});
+	const info = {
+		application: { font: "", language: "de", platform: "windows", platformVersion: "10", version: "7.6.0" },
+		plugin: { uuid: "com.halvar.ircam", version: "1.0.0.0" }, devicePixelRatio: 2, colors: {},
+		devices: [{ id: "DEV", name: "Stream Deck", size: { columns: 5, rows: 3 }, type: 0 }],
+	};
+	let stderr = "";
+	const p = spawn(process.execPath, ["bin/plugin.js", "-port", String(port), "-pluginUUID", "com.halvar.ircam", "-registerEvent", "registerPlugin", "-info", JSON.stringify(info)],
+		{ cwd: dir, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, IRCAM_TEST_MEM: memFile, IRCAM_TEST_OUT: outFile } });
+	p.stderr.on("data", (d) => (stderr += d));
+	try {
+		check("e2e: plugin registers", await waitFor(() => registered === 1), stderr.slice(0, 400));
+		const key = (ctx, group) => ({ action: "com.halvar.ircam.group", context: ctx, device: "DEV",
+			payload: { controller: "Keypad", coordinates: { column: 0, row: 0 }, isInMultiAction: false, settings: group == null ? {} : { group } } });
+		for (const [ctx, g] of [["K-TV1", "TV1"], ["K-BLIMP", "Blimp"], ["K-DRONE", "Drone T1"], ["K-NONE", null]]) {
+			sock.send(JSON.stringify({ event: "willAppear", ...key(ctx, g) }));
+		}
+		check("e2e: titles = group names, missing on this track marked, empty asks to choose",
+			await waitFor(() => titles.get("K-TV1") === "TV1" && titles.get("K-DRONE") === "Drone T1\n–" && /wählen/.test(titles.get("K-NONE") || "")),
+			JSON.stringify([...titles]));
+		check("e2e: Blimp lit (on air), TV1 dark", await waitFor(() => states.get("K-BLIMP") === 1 && (states.get("K-TV1") ?? 0) === 0), JSON.stringify([...states]));
+
+		sock.send(JSON.stringify({ event: "keyDown", ...key("K-TV1", "TV1") }));
+		const sentLines = () => readFileSync(outFile, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+		check("e2e: TV1 press -> broadcast CamSwitchNum car #12, group 9",
+			await waitFor(() => sentLines().some(([w, l]) => w === (((12 << 16) | 1) >>> 0) && l === 9)), JSON.stringify(sentLines()));
+		check("e2e: TV1 lit, Blimp dark right after the press", await waitFor(() => states.get("K-TV1") === 1 && states.get("K-BLIMP") === 0));
+
+		sock.send(JSON.stringify({ event: "keyDown", ...key("K-DRONE", "Drone T1") }));
+		check("e2e: unknown camera -> alert on the key, nothing sent", await waitFor(() => alerts.includes("K-DRONE")) && sentLines().length === 1);
+
+		// the sim confirms another group (someone used iRacing itself): keys follow
+		writeFileSync(memFile, buildMem({ groups: SNET, drivers: DRIVERS, camGroup: 12, camCar: 5 }));
+		check("e2e: camera changed in iRacing -> Blimp lit again within a poll", await waitFor(() => states.get("K-BLIMP") === 1 && states.get("K-TV1") === 0));
+
+		sock.send(JSON.stringify({ event: "propertyInspectorDidAppear", action: "com.halvar.ircam.group", context: "K-TV1", device: "DEV" }));
+		check("e2e: settings window gets the track's camera list",
+			await waitFor(() => toPI.some((x) => x.connected && x.groups?.includes("Pit Lane") && x.current === "Blimp")), JSON.stringify(toPI.at(-1)));
+	} finally {
+		p.kill();
+		sd.close();
+	}
+}
+
+console.log(`\n${ok} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

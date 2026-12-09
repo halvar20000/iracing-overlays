@@ -191,6 +191,23 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 9, 2026 (NEW Stream Deck plugin "iRacing Kamera", `streamdeck_camera/`):**
+Andreas: since a sim update the camera-group keys of his Stream Deck plugin do
+nothing ("most exciting" and his name-based ATVO hotkeys still work) - most
+likely that plugin switches by group NUMBER. Thomas chose a STANDALONE plugin
+(no overlays): one action "Kameragruppe" (com.halvar.ircam.group), group chosen
+by NAME (settings {group}; exact / blanks ignored / contained, shortest), key
+lit (state 1) while CamGroupNumber is that group. Reads Local\IRSDKMemMapFileName
+itself (src/irsdk.js pure parser: header, var headers, newest buffer, CameraInfo
+/ DriverInfo YAML) and switches with IRSDK_BROADCASTMSG: CamSwitchNum(padded
+number of CamCarIdx's car, group, 0), no car = CamSwitchPos(1); auto shot on =
+CamSetState first (auto shot + cam tool cleared). Windows calls via koffi 2.12.1
+(src/win.js), NOT bundled: copy_native.mjs puts index.js + win32_x64 / arm64
+koffi.node into bin/node_modules/koffi. Test hook env IRCAM_TEST_MEM /
+IRCAM_TEST_OUT. npm test 38/38 (incl. e2e: built plugin + fake Stream Deck +
+fake memory file), streamdeck validate OK, dist/com.halvar.ircam.streamDeckPlugin
+(860 KB). NOT tried on Windows / with real iRacing.
+
 **December 3, 2026 (Combined Cup Snetterton post-mortem: intro 1-2 s, no voice
 after Gabi's greeting, no track video, no goodbye video):** (1) intro: the OBS
 macro started the stream AT start_at 19:45, so the auto start fired at once -

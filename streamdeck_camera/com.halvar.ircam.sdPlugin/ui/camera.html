@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>iRacing Kamera</title>
+<style>
+  :root { --bg:#2d2d2d; --field:#3d3d3d; --line:#4a4a4a; --text:#d8d8d8; --dim:#969696; --ok:#4cbb6c; --bad:#e0574f; --on:#3b82f6; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:8px 10px 14px; background:var(--bg); color:var(--text);
+         font:12px/1.4 "Segoe UI", -apple-system, Arial, sans-serif; }
+  .row { display:flex; align-items:center; gap:8px; margin:6px 0; }
+  .row label { width:80px; flex:none; color:var(--dim); }
+  input, select { flex:1; background:var(--field); color:var(--text); border:1px solid transparent; border-radius:3px;
+                  padding:3px 6px; font:inherit; min-width:0; }
+  input:focus, select:focus { outline:none; border-color:var(--on); }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:var(--bad); }
+  .dot.ok { background:var(--ok); }
+  .hint { color:var(--dim); font-size:11px; margin:6px 0; }
+  .warn { color:#e8b04b; }
+  button { background:var(--field); color:var(--text); border:1px solid var(--line); border-radius:3px;
+           padding:3px 8px; font:inherit; cursor:pointer; }
+  button:hover { border-color:var(--on); }
+</style>
+</head>
+<body>
+<div class="row" id="status"><span class="dot"></span><span>…</span></div>
+<div class="row">
+  <label for="pick">Kamera</label>
+  <select id="pick"><option value="">– aus der Strecke wählen –</option></select>
+  <button id="refresh" title="Liste neu lesen">↻</button>
+</div>
+<div class="row">
+  <label for="name">Name</label>
+  <input id="name" placeholder="z. B. TV1, Blimp, Gyro, Pit Lane">
+</div>
+<div class="hint" id="check"></div>
+<div class="hint">Die Kamera wird über den <b>Namen</b> gewählt. Die Taste funktioniert deshalb auf jeder Strecke,
+auf der es diese Kamera gibt. Groß-/Kleinschreibung und Leerzeichen sind egal („TV 1“ = „TV1“).
+Die Taste leuchtet, solange diese Kamera aktiv ist.</div>
+
+<script>
+"use strict";
+let ws = null, ctx = null, actionUUID = "com.halvar.ircam.group";
+let groups = [], connected = false, current = null, value = "";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+const squash = (s) => String(s || "").toLowerCase().replace(/[\s_\-]+/g, "");
+
+function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+  ctx = uuid;
+  try {
+    const a = JSON.parse(actionInfo);
+    actionUUID = a.action || actionUUID;
+    value = (a.payload && a.payload.settings && a.payload.settings.group) || "";
+  } catch {}
+  $("name").value = value;
+  ws = new WebSocket("ws://127.0.0.1:" + port);
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ event: registerEvent, uuid }));
+    send({ type: "refresh" });
+  };
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.event !== "sendToPropertyInspector" || !m.payload) return;
+    const p = m.payload;
+    groups = p.groups || []; connected = !!p.connected; current = p.current;
+    if (p.type === "state" && p.group != null && !$("name").matches(":focus")) { value = p.group; $("name").value = value; }
+    render();
+  };
+}
+window.connectElgatoStreamDeckSocket = connectElgatoStreamDeckSocket;
+
+function send(payload) {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ event: "sendToPlugin", action: actionUUID, context: ctx, payload }));
+}
+function save() {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ event: "setSettings", context: ctx, payload: { group: value } }));
+}
+
+function match(name) {
+  const w = squash(name);
+  if (!w) return null;
+  return groups.find((g) => g.toLowerCase() === name.trim().toLowerCase())
+      || groups.find((g) => squash(g) === w)
+      || groups.filter((g) => squash(g).includes(w)).sort((a, b) => a.length - b.length)[0] || null;
+}
+
+function render() {
+  $("status").innerHTML = connected
+    ? `<span class="dot ok"></span><span>iRacing verbunden · ${groups.length} Kameras${current ? " · aktiv: <b>" + esc(current) + "</b>" : ""}</span>`
+    : `<span class="dot"></span><span>iRacing nicht verbunden – Liste kommt, sobald du in einer Session bist</span>`;
+  const sel = $("pick");
+  sel.innerHTML = '<option value="">– aus der Strecke wählen –</option>' +
+    groups.map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join("");
+  const m = match(value);
+  sel.value = m && squash(m) === squash(value) ? m : "";
+  const chk = $("check");
+  if (!value) chk.innerHTML = "Noch keine Kamera gewählt.";
+  else if (!connected) chk.innerHTML = "";
+  else if (m) chk.innerHTML = `Auf dieser Strecke: <b>${esc(m)}</b>`;
+  else chk.innerHTML = `<span class="warn">„${esc(value)}“ gibt es auf dieser Strecke nicht.</span>`;
+}
+
+$("pick").addEventListener("change", (e) => { if (e.target.value) { value = e.target.value; $("name").value = value; save(); render(); } });
+let t = null;
+$("name").addEventListener("input", (e) => { value = e.target.value.trim(); clearTimeout(t); t = setTimeout(() => { save(); render(); }, 400); });
+$("refresh").addEventListener("click", () => send({ type: "refresh" }));
+render();
+</script>
+</body>
+</html>

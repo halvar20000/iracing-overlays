@@ -1,0 +1,50 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "Name": "iRacing Kamera",
+  "Version": "1.0.0.0",
+  "Author": "Thomas Herbrig",
+  "Description": "Schaltet iRacing-Kameragruppen (TV1, Blimp, Gyro …) über den Namen – direkt über das iRacing-SDK, ohne weitere Software.",
+  "UUID": "com.halvar.ircam",
+  "Icon": "imgs/plugin",
+  "Category": "iRacing Kamera",
+  "CategoryIcon": "imgs/category",
+  "CodePath": "bin/plugin.js",
+  "SDKVersion": 3,
+  "Software": {
+    "MinimumVersion": "7.1"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Nodejs": {
+    "Version": "24"
+  },
+  "Actions": [
+    {
+      "Name": "Kameragruppe",
+      "UUID": "com.halvar.ircam.group",
+      "Icon": "imgs/action",
+      "Tooltip": "Schaltet auf eine iRacing-Kameragruppe (über den Namen). Leuchtet, solange sie aktiv ist.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/key_off",
+          "TitleAlignment": "bottom",
+          "FontSize": 14
+        },
+        {
+          "Image": "imgs/key_on",
+          "TitleAlignment": "bottom",
+          "FontSize": 14
+        }
+      ],
+      "SupportedInMultiActions": true,
+      "PropertyInspectorPath": "ui/camera.html"
+    }
+  ]
+}
