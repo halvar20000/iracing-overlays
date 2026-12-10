@@ -209,6 +209,10 @@ const DRIVERS = [[0, "0", "Pace Car"], [3, "007", "Bond J"], [5, "12", "Kuebler 
 	check("label: | and line break split by hand", JSON.stringify(splitLabel("Drone | Parab.")) === '["Drone","Parab."]' && JSON.stringify(splitLabel("A\nB C")) === '["A","B C"]');
 	check("auto symbol from the name", autoIcon("Drone Parab.") === "drone" && autoIcon("Chopper") === "heli" && autoIcon("TV2") === "tv"
 		&& autoIcon("Curva Biassono") === "curve" && autoIcon("Prima Variante") === "chicane" && autoIcon("Pit Lane") === "pit" && autoIcon("Foo") === "camera");
+	// FCP names (Andreas, 10.12.): FCP spells "Variente"; start camera = finish flag
+	check("auto symbol for FCP names", autoIcon("Prima Variente") === "chicane" && autoIcon("Starter Cam") === "flag"
+		&& autoIcon("S/F Line") === "flag" && autoIcon("Grid Cam") === "flag" && autoIcon("Senna S") === "chicane"
+		&& autoIcon("Dunlop Curve") === "curve" && autoIcon("StaticTV_03") === "tv" && autoIcon("Backstretch") === "straight");
 	const st = keyStyle({ icon: "star", color: "#ff0000", label: "Mein|Text" }, "TV1");
 	check("settings win over auto", st.icon === "star" && st.color === "#ff0000" && st.lines.join("/") === "Mein/Text");
 	const bad = keyStyle({ icon: "nope", color: "red" }, "Blimp");

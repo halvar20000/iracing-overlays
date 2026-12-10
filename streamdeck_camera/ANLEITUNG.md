@@ -22,7 +22,7 @@ sind egal: „TV 1“ findet „TV1“, „Pit“ findet „Pit Lane“.
    - **Text:** leer = Kameraname. Für eine zweite Zeile Enter drücken oder `|` schreiben,
      z. B. `Drone | Parab.`. Lange Namen werden von selbst auf zwei Zeilen verteilt.
    - **Symbol:** „Auto“ wählt passend zum Namen (TV, Drohne, Heli, Blimp, Kurve, Schikane,
-     Box, Auto …), oder eins aus der Liste. „Abc“ = nur Text, groß in der Mitte.
+     Box, Auto, Start-Kamera = Zielflagge …), oder eins aus der Liste. „Abc“ = nur Text, groß in der Mitte.
    - **Farbe:** Kreis mit Farbverlauf = automatisch passend zum Symbol (TV blau, Kurven lila,
      Drohne orange …), sonst eine Farbe aus der Liste oder eine eigene.
    - Das Feld **Titel** der Stream-Deck-App wird nicht angezeigt, der Text steht im Bild.
@@ -50,7 +50,7 @@ sind egal: „TV 1“ findet „TV1“, „Pit“ findet „Pit Lane“.
 ```
 npm install
 npm run build     # bin/plugin.js + koffi (nur die Windows-Dateien)
-npm test          # 60 Tests, inkl. Ende-zu-Ende mit nachgebautem iRacing-Speicher
+npm test          # 61 Tests, inkl. Ende-zu-Ende mit nachgebautem iRacing-Speicher
 npm run pack      # dist/com.halvar.ircam.streamDeckPlugin
 ```
 

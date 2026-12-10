@@ -33,18 +33,23 @@ export const ICONS = {
 // colours offered in the settings window (any #rrggbb works)
 export const PALETTE = ["#ffffff", "#4da3ff", "#ff9f1a", "#b57cff", "#3ddcd2", "#ffd23f", "#ff5c8a", "#ff4b3e", "#8be04e", "#9aa0aa"];
 
+// order matters: the first match wins. Names checked against every camera
+// group of the FCP pack (custom_cameras_2/, 109 tracks) - FCP spells
+// "Variente", the start camera is "Starter Cam" / "Start Cam" / "S/F Line".
 const AUTO_ICON = [
 	[/drone|drohne/, "drone"], [/chopper|heli/, "heli"], [/blimp/, "blimp"],
 	[/chase/, "chase"], [/cockpit|wheel|lenkrad/, "cockpit"], [/gyro/, "gyro"],
-	[/pit/, "pit"], [/scenic/, "mountain"], [/^tv|tv\d/, "tv"],
-	[/variante|chicane|schikane|esses|bus ?stop/, "chicane"],
-	[/turn|curva|kurve|corner|lesmo|ascari|parab|hairpin|kehre|virage|bend|t\d/, "curve"],
-	[/straight|gerade|rettifilo/, "straight"],
+	[/pit/, "pit"], [/scenic|sky|sunset|mt\.? |hill cam/, "mountain"], [/tv/, "tv"],
+	[/start|grid|finish|s\/?f\b|flag|formation|ziel/, "flag"],
+	[/varian?te|varien?te|chicane|schikane|esses|bus ?stop|(^|[ -])s$/, "chicane"],
+	[/turn|curv|kurve|courbe|corner|lesmo|ascari|parab|hairpin|kehre|virage|bend|bogen|horseshoe|kink|corkscrew|loop|entry|exit|t\d/, "curve"],
+	[/straight|gerade|rettifilo|stre?tch|backst/, "straight"],
+	[/pylon|tower|turm/, "tower"],
 	[/nose|gearbox|roll|susp|wing|rear|front|car|hood|bumper/, "car"],
 ];
 const ICON_COLOR = { tv: "#4da3ff", drone: "#ff9f1a", heli: "#3ddcd2", blimp: "#3ddcd2", curve: "#b57cff",
 	chicane: "#b57cff", straight: "#b57cff", chase: "#ff5c8a", car: "#ff5c8a", cockpit: "#ff5c8a",
-	pit: "#ffd23f", mountain: "#8be04e", gyro: "#ff5c8a" };
+	pit: "#ffd23f", mountain: "#8be04e", gyro: "#ff5c8a", flag: "#ffffff", tower: "#9aa0aa" };
 
 /** Symbol for a camera name when the key is set to "auto". */
 export function autoIcon(name) {

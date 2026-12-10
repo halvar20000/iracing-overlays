@@ -1,6 +1,6 @@
 {
   "name": "iracing-kamera",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Stream Deck plugin: switch iRacing camera groups by NAME, straight through the iRacing SDK",
   "type": "module",

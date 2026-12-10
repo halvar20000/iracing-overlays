@@ -51,6 +51,12 @@ schiefgegangen. Stand: 03.12.2026 (nach Combined Cup Snetterton).
 - [ ] „Update & restart“, falls das Banner da ist.
 - [ ] Laufen: 5000, 5002, 5005, 5010, 5011, 5015, 5016 (+ was in den Szenen liegt).
 
+**iRacing**
+
+- [ ] FCP-Kameras für die Strecke gewählt / kopiert? Dann iRacing **einmal ganz neu
+      starten**, bevor man der Session beitritt. Sonst landen die Kameras an
+      falschen Stellen (Andreas, 10.12.2026).
+
 **Einstellungen (⚙ Einstellungen)**
 
 - [ ] show_config → **Startzeit** der Moderation (z. B. 19:45).

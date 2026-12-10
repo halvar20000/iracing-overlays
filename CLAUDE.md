@@ -224,6 +224,13 @@ DisableAutomaticStates - the app flipped the state back on keyUp and our paint
 cache never re-sent it -> DisableAutomaticStates true; plus CameraControl
 `pending` (1.5 s): a poll that still reads the old group keeps the target lit.
 npm test 60/60, validate OK. NOT tried on a real deck.
+v1.1.1 (10.12., Andreas on a REAL deck: "perfekt"; Monza "Prima Variente" got
+the camera symbol, Starter Cam should be the flag): AUTO_ICON checked against
+all 661 FCP group names (strings of custom_cameras_2/**/*.cam) - FCP spells
+"Variente"; new "flag" rule (start / grid / finish / S/F), more curve / straight
+/ tv (StaticTV_n) / tower words; bare corner names (Copse, Tosa) stay "camera".
+Andreas does NOT want generated per-track Stream Deck pages (he picks a subset
+of FCP + standard cams per track). npm test 61/61.
 
 **December 3, 2026 (Combined Cup Snetterton post-mortem: intro 1-2 s, no voice
 after Gabi's greeting, no track video, no goodbye video):** (1) intro: the OBS
