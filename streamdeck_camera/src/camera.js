@@ -8,6 +8,10 @@ import {
 } from "./irsdk.js";
 
 const REOPEN_MS = 2000;
+// iRacing reports a new camera group a few hundred ms after the switch; until
+// then the key stays lit instead of flickering back (Andreas: "the next camera
+// does not go green, press again")
+const PENDING_MS = 1500;
 
 export class CameraControl {
 	/**
@@ -29,6 +33,7 @@ export class CameraControl {
 		this.camGroup = null;
 		this.camCar = null;
 		this.camState = null;
+		this.pending = null;               // {num, from, until} right after a switch
 		this.lastError = null;
 	}
 
@@ -92,6 +97,11 @@ export class CameraControl {
 			}
 		}
 		this.camGroup = readVar(buf, h, this.vars, "CamGroupNumber");
+		const p = this.pending;
+		if (p) {
+			if (this.camGroup === p.num || this.now() > p.until || this.camGroup !== p.from) this.pending = null;
+			else this.camGroup = p.num;                      // sim not there yet: keep the target
+		}
 		this.camCar = readVar(buf, h, this.vars, "CamCarIdx");
 		this.camState = readVar(buf, h, this.vars, "CamCameraState");
 		this.connected = true;
@@ -133,6 +143,7 @@ export class CameraControl {
 			? this._send(MSG.CamSwitchNum, padded, g.num, 0)
 			: this._send(MSG.CamSwitchPos, 1, g.num, 0);      // no car known: the leader
 		if (sent === false) return { ok: false, reason: "Nachricht an iRacing fehlgeschlagen" };
+		if (g.num !== this.camGroup) this.pending = { num: g.num, from: this.camGroup, until: this.now() + PENDING_MS };
 		this.camGroup = g.num;                               // shown at once, the next poll confirms
 		return { ok: true, group: g };
 	}

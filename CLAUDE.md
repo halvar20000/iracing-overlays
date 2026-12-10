@@ -211,6 +211,19 @@ v1.0.1 (same day, Andreas asked about FCP cameras - they work, the groups are
 read from the session): a contained name never cuts through a number
 (`containsWhole`) - "Turn 1" on a track without it no longer hits "Turn 10";
 same rule in the settings window. npm test 43/43.
+v1.1.0 (10.12., Andreas: all keys look alike, "Curva del Serraglio" unfindable;
+pressed key did not go green): NEW src/keyimage.js - the plugin DRAWS each key
+(setImage SVG data URL, 144 px): symbol top half (20 line-art ICONS, "auto" by
+name: TV / drone / heli / blimp / curve / chicane / pit / car ...; "text" = big
+text only), name in up to 2 lines (`splitLabel`: "|" / newline by hand, else the
+space nearest the middle), colour per key (auto by symbol, PALETTE, custom);
+on air = green bg + frame, not on track = dim + red strike. Settings {group,
+icon, color, label}; PI picker (icons + palette sent by the plugin). Manifest
+ShowTitle false (text is in the picture). GREEN BUG: two-state action without
+DisableAutomaticStates - the app flipped the state back on keyUp and our paint
+cache never re-sent it -> DisableAutomaticStates true; plus CameraControl
+`pending` (1.5 s): a poll that still reads the old group keeps the target lit.
+npm test 60/60, validate OK. NOT tried on a real deck.
 
 **December 3, 2026 (Combined Cup Snetterton post-mortem: intro 1-2 s, no voice
 after Gabi's greeting, no track video, no goodbye video):** (1) intro: the OBS

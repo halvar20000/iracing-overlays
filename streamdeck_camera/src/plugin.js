@@ -11,6 +11,7 @@
 import streamDeck, { SingletonAction } from "@elgato/streamdeck";
 import { CameraControl } from "./camera.js";
 import { resolveGroup } from "./irsdk.js";
+import { ICONS, PALETTE, dataUrl, iconSvg, keyStyle, renderKey } from "./keyimage.js";
 
 const log = streamDeck.logger;
 const POLL_MS = 250;
@@ -44,29 +45,46 @@ function groupOf(settings) {
 
 function keyLook(settings) {
 	const name = groupOf(settings);
-	if (!name) return { title: "Kamera\nwählen", state: 0 };
-	if (!snap.connected) return { title: name, state: 0 };
-	const g = resolveGroup(name, snap.groups);
-	if (!g) return { title: `${name}\n–`, state: 0 };        // not on this track
-	return { title: name, state: control.isActive(name) ? 1 : 0 };
+	if (!name) {
+		const look = { title: "Kamera\nwählen", state: 0 };
+		look.image = dataUrl(renderKey({ icon: "camera", color: "#9aa0aa", lines: ["Kamera", "wählen"] }));
+		return look;
+	}
+	const st = keyStyle(settings, name);
+	let missing = false, state = 0;
+	if (snap.connected) {
+		if (!resolveGroup(name, snap.groups)) missing = true;      // not on this track
+		else state = control.isActive(name) ? 1 : 0;
+	}
+	// the title stays the camera name (tests / logs); the picture carries the text
+	return { title: missing ? `${name}\n–` : name, state,
+		image: dataUrl(renderKey({ ...st, active: state === 1, missing })) };
 }
 
 async function paint(action, settings) {
 	const look = keyLook(settings);
 	const last = shown.get(action.id) || {};
 	if (last.title !== look.title) await action.setTitle(look.title).catch(() => {});
+	if (last.image !== look.image) await action.setImage(look.image).catch(() => {});
 	if (last.state !== look.state && action.isKey?.() !== false) await action.setState(look.state).catch(() => {});
 	shown.set(action.id, look);
 }
 
-function uiPayload(settings) {
+// symbols for the picker in the settings window (sent once per window)
+const ICON_LIST = Object.entries(ICONS).map(([id, ic]) => ({ id, label: ic.label, svg: iconSvg(id) }));
+
+function uiPayload(settings, withIcons = false) {
 	return {
 		type: "state",
 		connected: snap.connected,
 		groups: snap.groups.map((g) => g.name),
 		current: snap.current?.name || null,
 		group: groupOf(settings),
+		icon: settings?.icon || "",
+		color: settings?.color || "",
+		label: settings?.label || "",
 		error: snap.error,
+		...(withIcons ? { icons: ICON_LIST, palette: PALETTE } : {}),
 	};
 }
 
@@ -92,7 +110,7 @@ class GroupAction extends SingletonAction {
 	}
 
 	async onPropertyInspectorDidAppear(ev) {
-		await streamDeck.ui.sendToPropertyInspector(uiPayload(this.settings.get(ev.action.id))).catch(() => {});
+		await streamDeck.ui.sendToPropertyInspector(uiPayload(this.settings.get(ev.action.id), true)).catch(() => {});
 	}
 
 	async onKeyDown(ev) {
@@ -107,6 +125,7 @@ class GroupAction extends SingletonAction {
 		}
 		log.info(`camera -> ${r.group.name} (#${r.group.num})`);
 		snap = control.snapshot();
+		shown.delete(ev.action.id);          // paint the pressed key afresh in any case
 		await this.repaint();
 	}
 
@@ -122,7 +141,7 @@ streamDeck.actions.registerAction(action);
 streamDeck.ui.onSendToPlugin(async (ev) => {
 	if (ev.payload?.type === "refresh") {
 		snap = control.poll();
-		await streamDeck.ui.sendToPropertyInspector(uiPayload(await ev.action.getSettings())).catch(() => {});
+		await streamDeck.ui.sendToPropertyInspector(uiPayload(await ev.action.getSettings(), true)).catch(() => {});
 	}
 });
 

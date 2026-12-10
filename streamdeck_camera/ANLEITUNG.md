@@ -18,14 +18,22 @@ sind egal: „TV 1“ findet „TV1“, „Pit“ findet „Pit Lane“.
    - **Kamera:** Liste der Kameras der aktuellen Strecke. Die Liste kommt, sobald
      iRacing läuft und du in einer Session bist, auch als Zuschauer.
    - oder **Name:** von Hand eintragen, z. B. `TV1`, `Blimp`, `Gyro`.
-4. Für jede weitere Kamera die Aktion noch einmal auf eine Taste ziehen.
+4. **Aussehen** (ebenfalls im Einstellungsfenster):
+   - **Text:** leer = Kameraname. Für eine zweite Zeile Enter drücken oder `|` schreiben,
+     z. B. `Drone | Parab.`. Lange Namen werden von selbst auf zwei Zeilen verteilt.
+   - **Symbol:** „Auto“ wählt passend zum Namen (TV, Drohne, Heli, Blimp, Kurve, Schikane,
+     Box, Auto …), oder eins aus der Liste. „Abc“ = nur Text, groß in der Mitte.
+   - **Farbe:** Kreis mit Farbverlauf = automatisch passend zum Symbol (TV blau, Kurven lila,
+     Drohne orange …), sonst eine Farbe aus der Liste oder eine eigene.
+   - Das Feld **Titel** der Stream-Deck-App wird nicht angezeigt, der Text steht im Bild.
+5. Für jede weitere Kamera die Aktion noch einmal auf eine Taste ziehen.
 
 ## Auf der Taste
 
-- **Titel** = die Kamera.
-- **Grüne Kamera mit Rahmen:** Diese Kamera ist gerade aktiv. Das gilt auch, wenn sie in
+- Symbol oben, Text darunter, in der gewählten Farbe.
+- **Grün mit grünem Rahmen:** Diese Kamera ist gerade aktiv. Das gilt auch, wenn sie in
   iRacing selbst oder mit einem anderen Programm umgeschaltet wurde.
-- **„Name –“:** Diese Kamera gibt es auf der aktuellen Strecke nicht.
+- **Blass und rot durchgestrichen:** Diese Kamera gibt es auf der aktuellen Strecke nicht.
 - **Warndreieck nach dem Drücken:** iRacing läuft nicht, oder es gibt die Kamera hier nicht.
 
 ## Wie es schaltet
@@ -42,7 +50,7 @@ sind egal: „TV 1“ findet „TV1“, „Pit“ findet „Pit Lane“.
 ```
 npm install
 npm run build     # bin/plugin.js + koffi (nur die Windows-Dateien)
-npm test          # 43 Tests, inkl. Ende-zu-Ende mit nachgebautem iRacing-Speicher
+npm test          # 60 Tests, inkl. Ende-zu-Ende mit nachgebautem iRacing-Speicher
 npm run pack      # dist/com.halvar.ircam.streamDeckPlugin
 ```
 
@@ -51,6 +59,7 @@ npm run pack      # dist/com.halvar.ircam.streamDeckPlugin
 - `src/win.js`: Windows-Teil über koffi (FFI): `OpenFileMappingW` /
   `MapViewOfFile` auf `Local\IRSDKMemMapFileName`, `SendNotifyMessageW` mit
   `IRSDK_BROADCASTMSG`.
+- `src/keyimage.js`: Tastenbilder als SVG (Symbole, Farben, Text auf zwei Zeilen).
 - `src/plugin.js`: Stream-Deck-Anbindung (SDK 3).
 - Getestet mit einem künstlichen iRacing-Speicher. Der erste Test mit echtem iRacing
   steht noch aus.

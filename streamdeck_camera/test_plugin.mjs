@@ -13,6 +13,7 @@ import {
 	parseCarNumbers, resolveGroup,
 } from "./src/irsdk.js";
 import { CameraControl } from "./src/camera.js";
+import { ICONS, autoIcon, keyStyle, renderKey, splitLabel } from "./src/keyimage.js";
 
 let ok = 0, fail = 0;
 function check(name, cond, info = "") {
@@ -201,6 +202,42 @@ const DRIVERS = [[0, "0", "Pace Car"], [3, "007", "Bond J"], [5, "12", "Kuebler 
 	check("read error: caught, reported, not connected", broken.poll().connected === false && broken.lastError === "boom");
 }
 
+// --- 4b. key pictures ----------------------------------------------------------------
+{
+	check("label: short name one line", JSON.stringify(splitLabel("TV1")) === '["TV1"]');
+	check("label: long name split at the middle space", JSON.stringify(splitLabel("Curva del Serraglio")) === '["Curva del","Serraglio"]', JSON.stringify(splitLabel("Curva del Serraglio")));
+	check("label: | and line break split by hand", JSON.stringify(splitLabel("Drone | Parab.")) === '["Drone","Parab."]' && JSON.stringify(splitLabel("A\nB C")) === '["A","B C"]');
+	check("auto symbol from the name", autoIcon("Drone Parab.") === "drone" && autoIcon("Chopper") === "heli" && autoIcon("TV2") === "tv"
+		&& autoIcon("Curva Biassono") === "curve" && autoIcon("Prima Variante") === "chicane" && autoIcon("Pit Lane") === "pit" && autoIcon("Foo") === "camera");
+	const st = keyStyle({ icon: "star", color: "#ff0000", label: "Mein|Text" }, "TV1");
+	check("settings win over auto", st.icon === "star" && st.color === "#ff0000" && st.lines.join("/") === "Mein/Text");
+	const bad = keyStyle({ icon: "nope", color: "red" }, "Blimp");
+	check("unknown symbol / colour -> auto", bad.icon === "blimp" && /^#[0-9a-f]{6}$/.test(bad.color));
+	const off = renderKey({ icon: "curve", color: "#b57cff", lines: ["Curva del", "Serraglio"] });
+	const on = renderKey({ icon: "curve", color: "#b57cff", lines: ["Curva del", "Serraglio"], active: true });
+	check("key svg: both lines, colour, valid root", off.startsWith("<svg") && off.includes(">Curva del<") && off.includes(">Serraglio<") && off.includes("#b57cff"));
+	check("key svg: on air = green frame", on.includes("#3ddc6a") && !off.includes("#3ddc6a"));
+	check("key svg: text only has no symbol, big font", !renderKey({ icon: "text", color: "#fff", lines: ["PitLane"] }).includes("translate("));
+	check("key svg: text escaped", renderKey({ icon: "camera", color: "#fff", lines: ["A<B&C"] }).includes("A&lt;B&amp;C"));
+	check("every symbol renders", Object.keys(ICONS).every((id) => renderKey({ icon: id, color: "#fff", lines: ["x"] }).endsWith("</svg>")));
+}
+
+// --- 4c. key stays lit while iRacing catches up -------------------------------------
+{
+	let t = 0, mem = buildMem({ groups: SNET, drivers: DRIVERS, camGroup: 12, camCar: 5 });
+	const c = new CameraControl({ open: () => true, view: (n) => mem.subarray(0, n), close() {} }, () => true, () => t);
+	c.poll();
+	c.switchTo("TV1");
+	t += 250; c.poll();                                   // sim still reports Blimp (12)
+	check("switch: next poll still shows TV1 while iRacing catches up", c.isActive("TV1"));
+	t += 2000; c.poll();                                  // never arrived: the truth wins
+	check("switch: never confirmed -> real group after 1.5 s", c.isActive("Blimp"));
+	c.switchTo("TV1"); t += 100;
+	mem = buildMem({ groups: SNET, drivers: DRIVERS, camGroup: 3, camCar: 5 });   // someone picked another group
+	c.poll();
+	check("switch: another group reported -> follows it at once", !c.isActive("TV1"));
+}
+
 // --- 5. end to end: the built plugin + fake Stream Deck app + fake iRacing ---------
 const dir = fileURLToPath(new URL("./com.halvar.ircam.sdPlugin/", import.meta.url));
 if (!existsSync(join(dir, "bin/plugin.js"))) {
@@ -212,7 +249,7 @@ if (!existsSync(join(dir, "bin/plugin.js"))) {
 	writeFileSync(outFile, "");
 	const port = 48700;
 	const sd = new WebSocketServer({ port });
-	const titles = new Map(), states = new Map(), alerts = [], toPI = [];
+	const titles = new Map(), images = new Map(), states = new Map(), alerts = [], toPI = [];
 	let registered = 0, sock = null;
 	sd.on("connection", (ws) => {
 		sock = ws;
@@ -220,6 +257,7 @@ if (!existsSync(join(dir, "bin/plugin.js"))) {
 			const m = JSON.parse(raw.toString());
 			if (m.event === "registerPlugin") registered++;
 			if (m.event === "setTitle") titles.set(m.context, m.payload.title);
+			if (m.event === "setImage") images.set(m.context, decodeURIComponent(m.payload.image.split(",")[1]));
 			if (m.event === "setState") states.set(m.context, m.payload.state);
 			if (m.event === "showAlert") alerts.push(m.context);
 			if (m.event === "sendToPropertyInspector") toPI.push(m.payload);
@@ -244,6 +282,9 @@ if (!existsSync(join(dir, "bin/plugin.js"))) {
 		check("e2e: titles = group names, missing on this track marked, empty asks to choose",
 			await waitFor(() => titles.get("K-TV1") === "TV1" && titles.get("K-DRONE") === "Drone T1\n–" && /wählen/.test(titles.get("K-NONE") || "")),
 			JSON.stringify([...titles]));
+		check("e2e: key pictures drawn: name in the picture, Blimp green, Drone crossed out",
+			await waitFor(() => images.get("K-TV1")?.includes(">TV1<") && images.get("K-BLIMP")?.includes("#3ddc6a") && !images.get("K-TV1")?.includes("#3ddc6a") && images.get("K-DRONE")?.includes("#e0574f")),
+			JSON.stringify([...images.keys()]));
 		check("e2e: Blimp lit (on air), TV1 dark", await waitFor(() => states.get("K-BLIMP") === 1 && (states.get("K-TV1") ?? 0) === 0), JSON.stringify([...states]));
 
 		sock.send(JSON.stringify({ event: "keyDown", ...key("K-TV1", "TV1") }));
@@ -251,6 +292,9 @@ if (!existsSync(join(dir, "bin/plugin.js"))) {
 		check("e2e: TV1 press -> broadcast CamSwitchNum car #12, group 9",
 			await waitFor(() => sentLines().some(([w, l]) => w === (((12 << 16) | 1) >>> 0) && l === 9)), JSON.stringify(sentLines()));
 		check("e2e: TV1 lit, Blimp dark right after the press", await waitFor(() => states.get("K-TV1") === 1 && states.get("K-BLIMP") === 0));
+		check("e2e: TV1 picture green after the press", await waitFor(() => images.get("K-TV1")?.includes("#3ddc6a")));
+		sock.send(JSON.stringify({ event: "didReceiveSettings", ...key("K-TV1", "TV1"), payload: { ...key("K-TV1", "TV1").payload, settings: { group: "TV1", icon: "star", color: "#ff0000", label: "Haupt|Kamera" } } }));
+		check("e2e: own symbol / colour / two-line text on the key", await waitFor(() => images.get("K-TV1")?.includes(">Haupt<") && images.get("K-TV1")?.includes(">Kamera<")));
 
 		sock.send(JSON.stringify({ event: "keyDown", ...key("K-DRONE", "Drone T1") }));
 		check("e2e: unknown camera -> alert on the key, nothing sent", await waitFor(() => alerts.includes("K-DRONE")) && sentLines().length === 1);
@@ -261,7 +305,7 @@ if (!existsSync(join(dir, "bin/plugin.js"))) {
 
 		sock.send(JSON.stringify({ event: "propertyInspectorDidAppear", action: "com.halvar.ircam.group", context: "K-TV1", device: "DEV" }));
 		check("e2e: settings window gets the track's camera list",
-			await waitFor(() => toPI.some((x) => x.connected && x.groups?.includes("Pit Lane") && x.current === "Blimp")), JSON.stringify(toPI.at(-1)));
+			await waitFor(() => toPI.some((x) => x.connected && x.groups?.includes("Pit Lane") && x.current === "Blimp" && x.icons?.length > 10 && x.palette?.length)), JSON.stringify(toPI.at(-1)));
 	} finally {
 		p.kill();
 		sd.close();
