@@ -94,3 +94,8 @@ stitched from 12 OSM raceway ways (© OpenStreetMap contributors, ODbL):
 352070316, 352696267, 352104911, 352104914, 1315971773, 352070313, 352104912,
 352070310, 352070308, 352067004, 352070311, 198466856 — 5768 m vs 5729 m
 official; the 2021 NASCAR chicane and pit lanes left out. Slug NOT confirmed.
+
+paulricard.json (2026-12-10, new iRacing track, for the zoom-in video):
+Circuit Paul Ricard stitched from 21 OSM raceway ways (© OpenStreetMap
+contributors, ODbL), pit lane = way 799477739; 5757 m vs 5842 m official
+(GP layout drawn with the straight Mistral, no chicane). Slug NOT confirmed.
