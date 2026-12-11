@@ -28,6 +28,22 @@ sind egal: „TV 1“ findet „TV1“, „Pit“ findet „Pit Lane“.
    - Das Feld **Titel** der Stream-Deck-App wird nicht angezeigt, der Text steht im Bild.
 5. Für jede weitere Kamera die Aktion noch einmal auf eine Taste ziehen.
 
+## Ganze Seite mit allen Kameras (Import pro Strecke)
+
+1. iRacing starten und in die Session der Strecke gehen (Zuschauer reicht).
+2. In der Stream-Deck-App eine beliebige „Kameragruppe“-Taste anklicken, auf dem
+   Stream Deck, das die Seite bekommen soll.
+3. Unten **„Seite mit allen Kameras dieser Strecke erstellen“** drücken.
+4. Die App fragt, ob sie das Profil **„iRacing Kameras – <Strecke>“** importieren soll →
+   ja. Eine Taste pro Kamera, in der Reihenfolge von iRacing. Passen nicht alle auf
+   eine Seite, gibt es mehrere Seiten mit Weiter- / Zurück-Taste unten rechts.
+5. Danach ist es ein normales Profil: Tasten löschen, verschieben, umfärben.
+
+Die Datei liegt zusätzlich unter `Dokumente\iRacing Kamera\Kameras <Strecke>.streamDeckProfile`
+(doppelklicken, falls die App nicht von selbst fragt). Geht bisher nur für
+**Stream Deck XL** und **Stream Deck MK.2 (15 Tasten)**, andere Geräte melden das.
+Für jede Strecke neu erstellen.
+
 ## Auf der Taste
 
 - Symbol oben, Text darunter, in der gewählten Farbe.
@@ -50,7 +66,7 @@ sind egal: „TV 1“ findet „TV1“, „Pit“ findet „Pit Lane“.
 ```
 npm install
 npm run build     # bin/plugin.js + koffi (nur die Windows-Dateien)
-npm test          # 61 Tests, inkl. Ende-zu-Ende mit nachgebautem iRacing-Speicher
+npm test          # 79 Tests, inkl. Ende-zu-Ende mit nachgebautem iRacing-Speicher
 npm run pack      # dist/com.halvar.ircam.streamDeckPlugin
 ```
 
@@ -60,6 +76,7 @@ npm run pack      # dist/com.halvar.ircam.streamDeckPlugin
   `MapViewOfFile` auf `Local\IRSDKMemMapFileName`, `SendNotifyMessageW` mit
   `IRSDK_BROADCASTMSG`.
 - `src/keyimage.js`: Tastenbilder als SVG (Symbole, Farben, Text auf zwei Zeilen).
+- `src/profile.js`: Profil-Datei (.streamDeckProfile) mit allen Kameras, eigenes ZIP ohne Zusatzpaket.
 - `src/plugin.js`: Stream-Deck-Anbindung (SDK 3).
 - Getestet mit einem künstlichen iRacing-Speicher. Der erste Test mit echtem iRacing
   steht noch aus.

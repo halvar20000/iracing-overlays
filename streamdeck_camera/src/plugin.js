@@ -12,10 +12,16 @@ import streamDeck, { SingletonAction } from "@elgato/streamdeck";
 import { CameraControl } from "./camera.js";
 import { resolveGroup } from "./irsdk.js";
 import { ICONS, PALETTE, dataUrl, iconSvg, keyStyle, renderKey } from "./keyimage.js";
+import { buildProfile, safeName, zip } from "./profile.js";
+import { spawn } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 
 const log = streamDeck.logger;
 const POLL_MS = 250;
 const ACTION_UUID = "com.halvar.ircam.group";
+const PLUGIN_VERSION = "1.2.0.0";
 
 let control;
 if (process.env.IRCAM_TEST_MEM) {
@@ -79,6 +85,7 @@ function uiPayload(settings, withIcons = false) {
 		connected: snap.connected,
 		groups: snap.groups.map((g) => g.name),
 		current: snap.current?.name || null,
+		track: snap.track || "",
 		group: groupOf(settings),
 		icon: settings?.icon || "",
 		color: settings?.color || "",
@@ -137,8 +144,38 @@ class GroupAction extends SingletonAction {
 const action = new GroupAction();
 streamDeck.actions.registerAction(action);
 
+// "Seite mit allen Kameras": a .streamDeckProfile for THIS deck and track,
+// saved under Documents\iRacing Kamera and opened -> the app asks to import it
+function makePage(dev) {
+	snap = control.poll();
+	if (!snap.connected) throw new Error("iRacing nicht verbunden – erst in eine Session gehen.");
+	const prof = buildProfile({ groups: snap.groups, track: snap.track, type: dev?.type,
+		columns: dev?.size?.columns, rows: dev?.size?.rows, version: PLUGIN_VERSION });
+	const dir = process.env.IRCAM_TEST_PROFILE_DIR || join(homedir(), "Documents", "iRacing Kamera");
+	mkdirSync(dir, { recursive: true });
+	const file = join(dir, `Kameras ${safeName(snap.track)}.streamDeckProfile`);
+	writeFileSync(file, zip(prof.files));
+	if (!process.env.IRCAM_TEST_PROFILE_DIR && process.platform === "win32") {
+		// like a double click: the Stream Deck app is the handler for the file type
+		spawn("cmd.exe", ["/c", "start", "", file], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+	}
+	log.info(`profile ${prof.name}: ${prof.cameras} cameras, ${prof.pages} page(s), ${prof.model} -> ${file}`);
+	return { ...prof, files: undefined, file };
+}
+
 // the property inspector asks for the current list (button "Neu laden")
 streamDeck.ui.onSendToPlugin(async (ev) => {
+	if (ev.payload?.type === "makepage") {
+		let reply;
+		try {
+			reply = { type: "made", ok: true, ...makePage(ev.action.device) };
+		} catch (e) {
+			log.warn(`profile: ${e.message}`);
+			reply = { type: "made", ok: false, reason: e.message };
+		}
+		await streamDeck.ui.sendToPropertyInspector(reply).catch(() => {});
+		return;
+	}
 	if (ev.payload?.type === "refresh") {
 		snap = control.poll();
 		await streamDeck.ui.sendToPropertyInspector(uiPayload(await ev.action.getSettings(), true)).catch(() => {});

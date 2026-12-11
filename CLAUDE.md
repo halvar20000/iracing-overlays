@@ -231,6 +231,19 @@ all 661 FCP group names (strings of custom_cameras_2/**/*.cam) - FCP spells
 / tv (StaticTV_n) / tower words; bare corner names (Copse, Tosa) stay "camera".
 Andreas does NOT want generated per-track Stream Deck pages (he picks a subset
 of FCP + standard cams per track). npm test 61/61.
+v1.2.0 (11.12., THOMAS wants it - optional, Andreas can ignore it): button in the
+key's settings window "Seite mit allen Kameras dieser Strecke erstellen" -> NEW
+src/profile.js writes a .streamDeckProfile (own stored zip; format copied from
+Thomas's XLlinks / XLrechts exports, app 7.6, Version "3.0") for the deck the key
+sits on: one "Kameragruppe" key per group in iRacing's order, row by row; more
+groups than keys = more pages with Elgato's page keys (com.elgato.streamdeck.page
+.next / .previous - UUIDs NOT verified, a guess) bottom right. Saved to
+Documents\iRacing Kamera\Kameras <track>.streamDeckProfile and opened with
+`cmd /c start` (app asks to import "iRacing Kameras - <track>"). Models known only
+for XL (type 2, 32 keys, 20GAT9902) and MK.2 (type 0, 15 keys, 20GBA9901); other
+decks get a German "kann ich noch nicht". Track name = TrackDisplayName +
+TrackConfigName (parseTrackName). npm test 79/79 (zip read back + real unzip,
+layouts, e2e makepage). NOT tried in the real app (import, page keys).
 
 **December 3, 2026 (Combined Cup Snetterton post-mortem: intro 1-2 s, no voice
 after Gabi's greeting, no track video, no goodbye video):** (1) intro: the OBS

@@ -3,7 +3,7 @@
 // tests: a fake), so all logic here is testable on any OS.
 import {
 	CAM, MSG, ST_CONNECTED, HEADER_LEN, broadcastParams, extent, padCarNum,
-	parseCameraGroups, parseCarNumbers, readHeader, readSessionInfo, readVar,
+	parseCameraGroups, parseCarNumbers, parseTrackName, readHeader, readSessionInfo, readVar,
 	readVarHeaders, resolveGroup,
 } from "./irsdk.js";
 
@@ -26,6 +26,7 @@ export class CameraControl {
 		this.lastOpenTry = -Infinity;
 		this.connected = false;
 		this.groups = [];
+		this.track = "";
 		this.carNumbers = new Map();
 		this.vars = null;
 		this.varsKey = "";
@@ -93,6 +94,7 @@ export class CameraControl {
 			if (groups.length) {                      // a half-written string has none: keep the old
 				this.groups = groups;
 				this.carNumbers = parseCarNumbers(yaml);
+				this.track = parseTrackName(yaml);
 				this.sessionUpdate = h.sessionInfoUpdate;
 			}
 		}
@@ -111,7 +113,7 @@ export class CameraControl {
 
 	snapshot() {
 		const cur = this.connected ? this.groups.find((g) => g.num === this.camGroup) || null : null;
-		return { connected: this.connected, groups: this.groups.slice(), current: cur, error: this.lastError };
+		return { connected: this.connected, groups: this.groups.slice(), track: this.track, current: cur, error: this.lastError };
 	}
 
 	/** Is the group with this NAME the one on air? */

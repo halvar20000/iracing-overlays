@@ -14,6 +14,9 @@ import {
 } from "./src/irsdk.js";
 import { CameraControl } from "./src/camera.js";
 import { ICONS, autoIcon, keyStyle, renderKey, splitLabel } from "./src/keyimage.js";
+import { buildProfile, crc32, layoutPages, modelFor, safeName, zip } from "./src/profile.js";
+import { parseTrackName } from "./src/irsdk.js";
+import { execFileSync } from "node:child_process";
 
 let ok = 0, fail = 0;
 function check(name, cond, info = "") {
@@ -242,13 +245,96 @@ const DRIVERS = [[0, "0", "Pace Car"], [3, "007", "Bond J"], [5, "12", "Kuebler 
 	check("switch: another group reported -> follows it at once", !c.isActive("TV1"));
 }
 
+// --- 4d. page with all cameras (.streamDeckProfile) --------------------------------
+/** stored zip -> Map(path -> string), checking each CRC */
+function unzipStored(buf) {
+	const out = new Map();
+	let o = 0;
+	while (buf.readUInt32LE(o) === 0x04034b50) {
+		const crc = buf.readUInt32LE(o + 14), size = buf.readUInt32LE(o + 18);
+		const nlen = buf.readUInt16LE(o + 26), xlen = buf.readUInt16LE(o + 28);
+		const name = buf.subarray(o + 30, o + 30 + nlen).toString("utf8");
+		const body = buf.subarray(o + 30 + nlen + xlen, o + 30 + nlen + xlen + size);
+		if (crc32(body) !== crc) throw new Error("crc " + name);
+		out.set(name, body.toString("utf8"));
+		o += 30 + nlen + xlen + size;
+	}
+	return out;
+}
+function profileParts(files) {
+	const m = files instanceof Map ? files : new Map(files);
+	const root = [...m.keys()].find((k) => /^Profiles\/[^/]+\.sdProfile\/manifest\.json$/.test(k));
+	const main = JSON.parse(m.get(root));
+	const base = root.replace(/manifest\.json$/, "");
+	const pages = main.Pages.Pages.map((id) => JSON.parse(m.get(`${base}Profiles/${id.toUpperCase()}/manifest.json`)));
+	const def = m.get(`${base}Profiles/${main.Pages.Default.toUpperCase()}/manifest.json`);
+	return { pkg: JSON.parse(m.get("package.json")), main, pages, def };
+}
+{
+	check("track name: display name + layout", parseTrackName("WeekendInfo:\n TrackName: monza full\n TrackDisplayName: Autodromo Nazionale Monza\n TrackConfigName: Grand Prix\n") === "Autodromo Nazionale Monza Grand Prix");
+	check("track name: only TrackName", parseTrackName("WeekendInfo:\n TrackName: snetterton 200\n") === "snetterton 200");
+	check("models: XL + MK.2 known, Mini not", modelFor(2, 8, 4)?.model === "20GAT9902" && modelFor(0, 5, 3)?.model === "20GBA9901" && modelFor(1, 3, 2) === null);
+	check("safe file name", safeName('Spa: "GP" / 2024?') === "Spa GP 2024");
+
+	const names = (n) => Array.from({ length: n }, (_, k) => `Cam ${k + 1}`);
+	const one = layoutPages(names(11), 5, 3);
+	check("layout: 11 cams on 15 keys = one page, no page keys", one.length === 1 && one[0].length === 11 && one[0].every((x) => x.kind === "cam"));
+	const exact = layoutPages(names(15), 5, 3);
+	check("layout: 15 cams on 15 keys = one full page", exact.length === 1 && exact[0].length === 15);
+	const many = layoutPages(names(35), 8, 4);        // The Bend with FCP: 35 groups on an XL
+	const cams = many.flat().filter((x) => x?.kind === "cam").map((x) => x.name);
+	check("layout: 35 cams on an XL = 2 pages, every camera once, in order",
+		many.length === 2 && cams.length === 35 && cams.every((c, k) => c === `Cam ${k + 1}`), JSON.stringify(cams));
+	check("layout: page 1 ends with next, page 2 ends with prev",
+		many[0][31]?.kind === "next" && many[1][31]?.kind === "prev" && !many[1].some((x) => x?.kind === "next"));
+	const three = layoutPages(names(40), 5, 3);
+	check("layout: 40 cams on 15 keys = middle pages have prev + next",
+		three.length === 3 && three[1][13]?.kind === "prev" && three[1][14]?.kind === "next" && three[2].at(-1)?.kind === "prev"
+		&& three.flat().filter((x) => x?.kind === "cam").length === 40, JSON.stringify(three.map((p) => p.map((x) => x?.kind?.[0] || "-").join(""))));
+
+	const prof = buildProfile({ groups: SNET.map(([num, name]) => ({ num, name })), track: "Snetterton 200", type: 0, columns: 5, rows: 3 });
+	const z = zip(prof.files);
+	const back = unzipStored(z);
+	const parts = profileParts(back);
+	check("profile: name, model, one page", prof.name === "iRacing Kameras – Snetterton 200" && prof.pages === 1 && parts.main.Device.Model === "20GBA9901" && parts.pkg.DeviceModel === "20GBA9901" && parts.main.Version === "3.0");
+	const acts = parts.pages[0].Controllers[0].Actions;
+	check("profile: key per camera, row by row, our action + group setting",
+		Object.keys(acts).length === 11 && acts["0,0"].Settings.group === "Nose" && acts["4,0"].Settings.group === "TV2" && acts["0,1"].Settings.group === "TV3"
+		&& acts["0,2"].Settings.group === "Scenic" && acts["0,0"].UUID === "com.halvar.ircam.group" && acts["0,0"].Plugin.UUID === "com.halvar.ircam", JSON.stringify(Object.keys(acts)));
+	check("profile: needs only our plugin, empty default page present", parts.pkg.RequiredPlugins.join() === "com.halvar.ircam" && !!parts.def);
+	try {
+		execFileSync("unzip", ["-tq", "-"], { input: z, stdio: ["pipe", "pipe", "pipe"] });
+		check("profile: real unzip accepts the file", true);
+	} catch (e) {
+		if (e.code === "ENOENT") console.log("[SKIP] unzip not installed");
+		else {
+			const t = join(mkdtempSync(join(tmpdir(), "ircamz-")), "p.zip");
+			writeFileSync(t, z);
+			let good = false;
+			try { execFileSync("unzip", ["-tq", t]); good = true; } catch { /* reported below */ }
+			check("profile: real unzip accepts the file", good);
+		}
+	}
+	const big = buildProfile({ groups: names(35), track: "The Bend", type: 2, columns: 8, rows: 4 });
+	const bp = profileParts(big.files);
+	check("profile XL 35 cams: 2 pages, Elgato page keys, page plugin required",
+		big.pages === 2 && bp.main.Device.Model === "20GAT9902" && bp.pages[0].Controllers[0].Actions["7,3"].UUID === "com.elgato.streamdeck.page.next"
+		&& bp.pages[1].Controllers[0].Actions["7,3"].UUID === "com.elgato.streamdeck.page.previous" && bp.pkg.RequiredPlugins.includes("com.elgato.streamdeck.page"));
+	let err = "";
+	try { buildProfile({ groups: names(5), track: "x", type: 1, columns: 3, rows: 2 }); } catch (e) { err = e.message; }
+	check("profile: unknown deck -> German message", /kann ich noch nicht/.test(err), err);
+	err = "";
+	try { buildProfile({ groups: [], track: "x", type: 2, columns: 8, rows: 4 }); } catch (e) { err = e.message; }
+	check("profile: no cameras -> German message", /Keine Kameras/.test(err), err);
+}
+
 // --- 5. end to end: the built plugin + fake Stream Deck app + fake iRacing ---------
 const dir = fileURLToPath(new URL("./com.halvar.ircam.sdPlugin/", import.meta.url));
 if (!existsSync(join(dir, "bin/plugin.js"))) {
 	console.log("[SKIP] end-to-end: run npm run build first");
 } else {
 	const tmp = mkdtempSync(join(tmpdir(), "ircam-"));
-	const memFile = join(tmp, "mem.bin"), outFile = join(tmp, "out.jsonl");
+	const memFile = join(tmp, "mem.bin"), outFile = join(tmp, "out.jsonl"), profDir = join(tmp, "profiles");
 	writeFileSync(memFile, buildMem({ groups: SNET, drivers: DRIVERS, camGroup: 12, camCar: 5 }));
 	writeFileSync(outFile, "");
 	const port = 48700;
@@ -274,7 +360,7 @@ if (!existsSync(join(dir, "bin/plugin.js"))) {
 	};
 	let stderr = "";
 	const p = spawn(process.execPath, ["bin/plugin.js", "-port", String(port), "-pluginUUID", "com.halvar.ircam", "-registerEvent", "registerPlugin", "-info", JSON.stringify(info)],
-		{ cwd: dir, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, IRCAM_TEST_MEM: memFile, IRCAM_TEST_OUT: outFile } });
+		{ cwd: dir, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, IRCAM_TEST_MEM: memFile, IRCAM_TEST_OUT: outFile, IRCAM_TEST_PROFILE_DIR: profDir } });
 	p.stderr.on("data", (d) => (stderr += d));
 	try {
 		check("e2e: plugin registers", await waitFor(() => registered === 1), stderr.slice(0, 400));
@@ -310,6 +396,18 @@ if (!existsSync(join(dir, "bin/plugin.js"))) {
 		sock.send(JSON.stringify({ event: "propertyInspectorDidAppear", action: "com.halvar.ircam.group", context: "K-TV1", device: "DEV" }));
 		check("e2e: settings window gets the track's camera list",
 			await waitFor(() => toPI.some((x) => x.connected && x.groups?.includes("Pit Lane") && x.current === "Blimp" && x.icons?.length > 10 && x.palette?.length)), JSON.stringify(toPI.at(-1)));
+
+		sock.send(JSON.stringify({ event: "sendToPlugin", action: "com.halvar.ircam.group", context: "K-TV1", payload: { type: "makepage" } }));
+		const made = () => toPI.find((x) => x.type === "made");
+		check("e2e: 'Seite erstellen' -> profile written for the 15-key deck",
+			await waitFor(() => made()?.ok && existsSync(made().file)) && made().cameras === 11 && made().pages === 1 && /snetterton 200/.test(made().file),
+			JSON.stringify(made()) + stderr.slice(0, 300));
+		if (made()?.ok) {
+			const parts = profileParts(unzipStored(readFileSync(made().file)));
+			check("e2e: written profile holds every camera of the track",
+				Object.values(parts.pages[0].Controllers[0].Actions).map((a) => a.Settings.group).join() === SNET.map(([, n]) => n).join()
+				&& parts.pages[0].Controllers[0].Actions["0,0"].Plugin.Version === "1.2.0.0");
+		}
 	} finally {
 		p.kill();
 		sd.close();

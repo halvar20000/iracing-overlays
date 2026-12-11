@@ -125,6 +125,20 @@ export function parseCameraGroups(yaml) {
 	return groups.filter((g) => g.name);
 }
 
+/** WeekendInfo -> "Monza Combined" (display name + layout), else TrackName. */
+export function parseTrackName(yaml) {
+	const get = (key) => {
+		for (const l of section(yaml, "WeekendInfo")) {
+			const m = new RegExp(`^\\s*${key}:\\s*(.*)$`).exec(l);
+			if (m) return val(m[1]);
+		}
+		return "";
+	};
+	const disp = get("TrackDisplayName"), cfg = get("TrackConfigName");
+	if (disp) return cfg && !disp.toLowerCase().includes(cfg.toLowerCase()) ? `${disp} ${cfg}` : disp;
+	return get("TrackName");
+}
+
 /** DriverInfo.Drivers -> Map(carIdx -> car number string as iRacing shows it). */
 export function parseCarNumbers(yaml) {
 	const out = new Map();

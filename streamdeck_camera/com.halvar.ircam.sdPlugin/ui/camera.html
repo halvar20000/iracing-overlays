@@ -57,6 +57,14 @@
   <label>Farbe</label>
   <div class="grid" id="colors"></div>
 </div>
+<div class="row top" style="margin-top:12px">
+  <label>Ganze Seite</label>
+  <div style="flex:1">
+    <button id="makepage" style="width:100%">Seite mit allen Kameras dieser Strecke erstellen</button>
+    <div class="hint" id="made">Erstellt ein neues Profil für dieses Stream Deck mit einer Taste pro Kamera
+      und öffnet es – die Stream-Deck-App fragt dann, ob sie es importieren soll.</div>
+  </div>
+</div>
 <div class="hint">Die Kamera wird über den <b>Namen</b> gewählt. Die Taste funktioniert deshalb auf jeder Strecke,
 auf der es diese Kamera gibt. Groß-/Kleinschreibung und Leerzeichen sind egal („TV 1“ = „TV1“).
 Die Taste wird grün, solange diese Kamera aktiv ist.</div>
@@ -89,6 +97,7 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionIn
     const m = JSON.parse(e.data);
     if (m.event !== "sendToPropertyInspector" || !m.payload) return;
     const p = m.payload;
+    if (p.type === "made") { showMade(p); return; }
     groups = p.groups || []; connected = !!p.connected; current = p.current;
     if (p.type === "state" && p.group != null && !$("name").matches(":focus")) { value = p.group; $("name").value = value; }
     if (p.icons && !icons.length) { icons = p.icons; palette = p.palette || []; buildPickers(); }
@@ -160,6 +169,19 @@ $("icons").addEventListener("click", (e) => { const b = e.target.closest(".ico")
 $("colors").addEventListener("click", (e) => { const b = e.target.closest(".sw"); if (!b) return; color = b.dataset.color; marks(); save(); });
 $("label").addEventListener("input", (e) => { label = e.target.value; clearTimeout(t); t = setTimeout(save, 400); });
 $("refresh").addEventListener("click", () => send({ type: "refresh" }));
+$("makepage").addEventListener("click", () => {
+  $("makepage").disabled = true;
+  $("made").innerHTML = "Wird erstellt …";
+  send({ type: "makepage" });
+  setTimeout(() => { $("makepage").disabled = false; }, 3000);
+});
+function showMade(p) {
+  $("makepage").disabled = false;
+  $("made").innerHTML = p.ok
+    ? `<span style="color:var(--ok)">Erstellt: <b>${esc(p.name)}</b> – ${p.cameras} Kameras auf ${p.pages} Seite${p.pages > 1 ? "n" : ""} (${esc(p.model)}).</span><br>`
+      + `Die App sollte jetzt nach dem Import fragen. Sonst die Datei doppelklicken:<br><code style="user-select:all">${esc(p.file)}</code>`
+    : `<span class="warn">${esc(p.reason)}</span>`;
+}
 render();
 </script>
 </body>
