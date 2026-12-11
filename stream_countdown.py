@@ -4,8 +4,8 @@ by itself from the stream calendars, nothing to set up per stream:
 
   * CLS league-manager: every CAS league's round dates (`startsAt` of each
     round in /api/overlay/round-info, all leagues from /api/overlay/leagues),
-    moved to the league's STREAM start on that day (STREAM_START: PCC / SFL /
-    Combined 19:45, WCT 19:00, IEC 17:00 local time),
+    moved to the league's STREAM start on that day (STREAM_START: PCC 19:40,
+    SFL / Combined 19:45 (AI stream, Thomas 2026-12-11), WCT 19:00, IEC 17:00 local time),
   * Twitch: the channel's stream schedule as iCalendar
     (api.twitch.tv/helix/schedule/icalendar?broadcaster_id=… — public, no
     login; the id comes once from decapi.me/twitch/id/<channel>).
@@ -41,7 +41,7 @@ KEEP_PAST_S = 6 * 3600     # an event stays in the list this long after its star
 # When the STREAM starts (local time, Europe/Berlin) on a league's race day -
 # the countdown counts to this, not to the race start CLS lists. A league not
 # listed here = the CLS start itself. Pre-race page: ?offset=-40 on top.
-STREAM_START = {"cas-pccd": "19:40", "cas-sfl-cup": "19:40", "cas-combined-cup": "19:45",
+STREAM_START = {"cas-pccd": "19:40", "cas-sfl-cup": "19:45", "cas-combined-cup": "19:45",
                 "cas-gt3-wct": "19:00", "cas-iec": "17:00"}
 TZ_NAME = "Europe/Berlin"
 

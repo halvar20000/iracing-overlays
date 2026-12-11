@@ -509,7 +509,7 @@ pre { white-space: pre-wrap; margin: 0; font: 13px ui-monospace, monospace; colo
 a { color: #b892ff; }
 </style></head><body><main>
 <h1>Twitch-Zeitplan aus dem CLS</h1>
-<div class="sub">Trägt jeden CAS-Renntag, den du laut CLS-Stream-Kalender streamst (Streamstart PCC / SFL 19:40, CC 19:45,
+<div class="sub">Trägt jeden CAS-Renntag, den du laut CLS-Stream-Kalender streamst (Streamstart PCC 19:40, SFL / CC 19:45,
 WCT 19:00, IEC 17:00), als einzelnen Termin in den Twitch-Zeitplan ein - die nächsten 6 Wochen, alle 6 Stunden
 abgeglichen, solange 5011 läuft. Rennen eines anderen Streamers werden wieder entfernt.</div>
 

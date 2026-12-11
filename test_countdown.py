@@ -47,7 +47,7 @@ check("stream_time: PCC 19:40 CET", sc.stream_time(race, "cas-pccd", tz=B) == sc
 check("stream_time: IEC 17:00 CET", sc.stream_time(sc._iso("2026-11-28T16:00:00Z"), "cas-iec", tz=B)
       == sc._iso("2026-11-28T16:00:00Z"))
 check("stream_time: summer time (CEST)", sc.stream_time(sc._iso("2027-06-10T18:00:00Z"), "cas-sfl-cup", tz=B)
-      == sc._iso("2027-06-10T17:40:00Z"))
+      == sc._iso("2027-06-10T17:45:00Z"))
 check("stream_time: league without entry = race start", sc.stream_time(race, "cas-fun-league", tz=B) == race)
 check("cls: title", ce[0]["title"] == "CAS GT3 WCT · LAUF 9 · FUJI INTERNATIONAL SPEEDWAY")
 
