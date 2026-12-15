@@ -44,6 +44,38 @@ Die Datei liegt zusätzlich unter `Dokumente\iRacing Kamera\Kameras <Strecke>.st
 **Stream Deck XL** und **Stream Deck MK.2 (15 Tasten)**, andere Geräte melden das.
 Für jede Strecke neu erstellen.
 
+## Kamera-Plätze: eine Seite für jede Strecke (z. B. die iRacing-Seite der XL-Decks)
+
+Statt eines Kameranamens merkt sich eine **Kamera-Platz**-Taste nur eine Nummer: Platz 1, 2, 3 …
+Sie zeigt die Kamera, die auf der **gerade geladenen Strecke** an diesem Platz steht (Reihenfolge
+wie in iRacing), mit Name, Symbol und Farbe, und schaltet beim Drücken auf sie. Gibt es dort keine
+Kamera, bleibt die Taste dunkel. Dieselbe Seite passt so zu jeder Strecke, ein Import pro Strecke
+ist nicht mehr nötig. Das passt zum Plugin „OBS Seitenwechsel“: Szene iRacing → iRacing-Seite →
+dort stehen von selbst die Kameras der aktuellen Strecke.
+
+**Einrichten (einmal):**
+1. Eine beliebige Kamera-Platz-Taste anlegen (rechts in der Liste: **iRacing Kamera → Kamera-Platz**)
+   auf dem Deck, das die Seite bekommen soll, und anklicken.
+2. Unten **„Seite mit Kamera-Plätzen erstellen“**. Die App fragt, ob sie das Profil
+   **„iRacing Kamera-Plätze“** importieren soll → ja. Auf dem XL: Plätze 1–31, unten rechts
+   **„Weitere Kameras“**.
+3. In diesem Profil alle Tasten markieren, kopieren und auf der iRacing-Seite von XLlinks bzw.
+   XLrechts einfügen. Geht das Markieren vieler Tasten nicht, Taste für Taste.
+   Danach kann das Profil „iRacing Kamera-Plätze“ gelöscht werden.
+
+**Weitere Kameras:** Hat die Strecke mehr Kameras als Platz-Tasten (FCP bis etwa 35), blättert diese
+Taste **alle** Platz-Tasten um so viele Plätze weiter, wie es Platz-Tasten gibt. Auf der Taste steht,
+welche gerade zu sehen sind („1–31 / 35“). Nach der letzten Seite geht es wieder von vorn los. Eine
+neue Strecke fängt immer bei Platz 1 an.
+
+**Zwei Decks:** Auf dem zweiten Deck die Seite mit **„ab Platz 32“** erstellen. Dann zeigen beide
+zusammen 62 Kameras, und „Weitere Kameras“ blättert beide gemeinsam.
+
+**Platz ändern:** Taste anklicken, Feld **Platz**. Leer = nach der Position der Taste (Zeile für Zeile).
+
+Die Tasten mit festem Kameranamen („Kameragruppe“) bleiben, wie sie sind. Beide Arten lassen sich
+auf einer Seite mischen.
+
 ## Auf der Taste
 
 - Symbol oben, Text darunter, in der gewählten Farbe.
@@ -66,7 +98,7 @@ Für jede Strecke neu erstellen.
 ```
 npm install
 npm run build     # bin/plugin.js + koffi (nur die Windows-Dateien)
-npm test          # 79 Tests, inkl. Ende-zu-Ende mit nachgebautem iRacing-Speicher
+npm test          # 95 Tests, inkl. Ende-zu-Ende mit nachgebautem iRacing-Speicher
 npm run pack      # dist/com.halvar.ircam.streamDeckPlugin
 ```
 
@@ -76,7 +108,8 @@ npm run pack      # dist/com.halvar.ircam.streamDeckPlugin
   `MapViewOfFile` auf `Local\IRSDKMemMapFileName`, `SendNotifyMessageW` mit
   `IRSDK_BROADCASTMSG`.
 - `src/keyimage.js`: Tastenbilder als SVG (Symbole, Farben, Text auf zwei Zeilen).
-- `src/profile.js`: Profil-Datei (.streamDeckProfile) mit allen Kameras, eigenes ZIP ohne Zusatzpaket.
+- `src/profile.js`: Profil-Dateien (.streamDeckProfile): alle Kameras einer Strecke oder Kamera-Plätze, eigenes ZIP ohne Zusatzpaket.
+- `src/slots.js`: Kamera-Platz → Kamera, Blättern, Text der Taste „Weitere Kameras“.
 - `src/plugin.js`: Stream-Deck-Anbindung (SDK 3).
 - Getestet mit einem künstlichen iRacing-Speicher. Der erste Test mit echtem iRacing
   steht noch aus.

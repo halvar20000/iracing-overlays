@@ -133,6 +133,13 @@ export class CameraControl {
 		if (!this.connected) return { ok: false, reason: "iRacing nicht verbunden" };
 		const g = resolveGroup(name, this.groups);
 		if (!g) return { ok: false, reason: `Kamera "${name}" gibt es auf dieser Strecke nicht` };
+		return this.switchToGroup(g);
+	}
+
+	/** Switch to this group object ({num, name} from the session); the car on camera stays. */
+	switchToGroup(g) {
+		if (!this.connected) return { ok: false, reason: "iRacing nicht verbunden" };
+		if (!g || !this.groups.some((x) => x.num === g.num)) return { ok: false, reason: "Kamera gibt es auf dieser Strecke nicht" };
 		// iRacing's own "most exciting" auto shot would take the camera straight
 		// back: clear it (only when on, never touching the cam tool / UI bits)
 		if (Number.isInteger(this.camState) && (this.camState & CAM.AUTO_SHOT)) {

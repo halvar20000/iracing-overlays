@@ -60,13 +60,29 @@ export function layoutPages(names, columns, rows) {
 	return pages;
 }
 
+const OUR_PLUGIN = (version) => ({ Name: "iRacing Kamera", UUID: "com.halvar.ircam", Version: version });
+
 function keyAction(slot, version) {
 	if (slot.kind === "cam") {
 		return {
 			ActionID: randomUUID(), LinkedTitle: true, Name: "Kameragruppe",
-			Plugin: { Name: "iRacing Kamera", UUID: "com.halvar.ircam", Version: version },
+			Plugin: OUR_PLUGIN(version),
 			Resources: null, Settings: { group: slot.name, icon: "", color: "", label: "" },
 			State: 0, States: [{}, {}], UUID: "com.halvar.ircam.group",
+		};
+	}
+	if (slot.kind === "slot") {
+		return {
+			ActionID: randomUUID(), LinkedTitle: true, Name: "Kamera-Platz",
+			Plugin: OUR_PLUGIN(version),
+			Resources: null, Settings: { slot: slot.n }, State: 0, States: [{}, {}], UUID: "com.halvar.ircam.slot",
+		};
+	}
+	if (slot.kind === "more") {
+		return {
+			ActionID: randomUUID(), LinkedTitle: true, Name: "Weitere Kameras",
+			Plugin: OUR_PLUGIN(version),
+			Resources: null, Settings: {}, State: 0, States: [{}], UUID: "com.halvar.ircam.more",
 		};
 	}
 	const p = PAGE_ACTIONS[slot.kind];
@@ -82,17 +98,8 @@ export function safeName(s) {
 	return String(s || "").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "Strecke";
 }
 
-/**
- * The profile for this deck: {name, model, pages, files: [[path, string]]}.
- * Throws an Error with a German message when it cannot be built.
- */
-export function buildProfile({ groups, track, type, columns, rows, version = "1.2.0.0" }) {
-	const names = (groups || []).map((g) => (typeof g === "string" ? g : g.name)).filter(Boolean);
-	if (!names.length) throw new Error("Keine Kameras – ist iRacing in einer Session?");
-	const m = modelFor(type, columns, rows);
-	if (!m) throw new Error(`Dieses Gerät (Typ ${type}, ${columns}×${rows} Tasten) kann ich noch nicht – nur Stream Deck XL und MK.2 (15 Tasten).`);
-	const name = `iRacing Kameras – ${safeName(track)}`;
-	const pages = layoutPages(names, columns, rows);
+/** Zip entries of one profile: [[path, string]]. pages = [[slot|null ...] ...] row by row. */
+function packProfile({ name, m, pages, columns, version, required }) {
 	const prof = randomUUID();
 	const pageIds = pages.map(() => randomUUID());
 	const defaultPage = randomUUID();                  // the app keeps an empty default page too
@@ -100,8 +107,7 @@ export function buildProfile({ groups, track, type, columns, rows, version = "1.
 	const files = [];
 	files.push(["package.json", JSON.stringify({
 		AppVersion: "7.6.0.23012", DeviceModel: m.model, DeviceSettings: null, FormatVersion: 1,
-		OSType: "Windows", OSVersion: "10.0",
-		RequiredPlugins: ["com.halvar.ircam", ...(pages.length > 1 ? ["com.elgato.streamdeck.page"] : [])],
+		OSType: "Windows", OSVersion: "10.0", RequiredPlugins: required,
 	})]);
 	files.push([`${root}/manifest.json`, JSON.stringify({
 		Device: { Model: m.model, UUID: randomUUID() }, Name: name,
@@ -118,7 +124,44 @@ export function buildProfile({ groups, track, type, columns, rows, version = "1.
 	});
 	files.push([`${root}/Profiles/${defaultPage.toUpperCase()}/manifest.json`,
 		JSON.stringify({ Controllers: [{ Actions: null, Type: "Keypad" }], Icon: "", Name: "" })]);
+	return files;
+}
+
+function deckModel(type, columns, rows) {
+	const m = modelFor(type, columns, rows);
+	if (!m) throw new Error(`Dieses Gerät (Typ ${type}, ${columns}×${rows} Tasten) kann ich noch nicht – nur Stream Deck XL und MK.2 (15 Tasten).`);
+	return m;
+}
+
+/**
+ * The profile for this deck: {name, model, pages, files: [[path, string]]}.
+ * Throws an Error with a German message when it cannot be built.
+ */
+export function buildProfile({ groups, track, type, columns, rows, version = "1.3.0.0" }) {
+	const names = (groups || []).map((g) => (typeof g === "string" ? g : g.name)).filter(Boolean);
+	if (!names.length) throw new Error("Keine Kameras – ist iRacing in einer Session?");
+	const m = deckModel(type, columns, rows);
+	const name = `iRacing Kameras – ${safeName(track)}`;
+	const pages = layoutPages(names, columns, rows);
+	const files = packProfile({ name, m, pages, columns, version,
+		required: ["com.halvar.ircam", ...(pages.length > 1 ? ["com.elgato.streamdeck.page"] : [])] });
 	return { name, model: m.label, pages: pages.length, cameras: names.length, files };
+}
+
+/**
+ * One page of "Kamera-Platz" keys (first, first+1 ...) for this deck, the last
+ * key = "Weitere Kameras". Needs no iRacing: the keys fill themselves per track.
+ * Copy them into any page (e.g. the iRacing page the scene switcher opens).
+ */
+export function buildSlotProfile({ type, columns, rows, first = 1, version = "1.3.0.0" }) {
+	const m = deckModel(type, columns, rows);
+	const keys = columns * rows;
+	const start = Math.max(1, Math.floor(Number(first) || 1));
+	const page = Array.from({ length: keys }, (_, k) => (k === keys - 1 ? { kind: "more" } : { kind: "slot", n: start + k }));
+	const last = start + keys - 2;
+	const name = start === 1 ? "iRacing Kamera-Plätze" : `iRacing Kamera-Plätze ${start}–${last}`;
+	const files = packProfile({ name, m, pages: [page], columns, version, required: ["com.halvar.ircam"] });
+	return { name, model: m.label, pages: 1, slots: keys - 1, first: start, last, files };
 }
 
 // --- a plain zip (stored, no compression) - no extra package -------------------

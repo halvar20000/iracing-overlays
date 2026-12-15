@@ -244,6 +244,21 @@ for XL (type 2, 32 keys, 20GAT9902) and MK.2 (type 0, 15 keys, 20GBA9901); other
 decks get a German "kann ich noch nicht". Track name = TrackDisplayName +
 TrackConfigName (parseTrackName). npm test 79/79 (zip read back + real unzip,
 layouts, e2e makepage). NOT tried in the real app (import, page keys).
+v1.3.0 (15.12., Thomas: the XL decks' scene switcher ("OBS Seitenwechsel") opens
+an iRacing page - it can only switch to profiles IT bundles, so the imported per-
+track profile is unreachable): NEW action "Kamera-Platz" (com.halvar.ircam.slot,
+settings {slot: n}, ui/slot.html; unset = position row by row, `placeOf`) shows +
+switches the group at place n (+ shared offset) of the loaded track in iRacing's
+order (`CameraControl.switchToGroup`), empty place = dark key (tiny number), press
+does nothing. "Weitere Kameras" (com.halvar.ircam.more, no PI) pages ALL place
+keys by pageSize = highest place on any visible place key, wraps to 0; offset back
+to 0 on a new track. PI button "Seite mit Kamera-Plätzen erstellen" (+ "ab Platz",
+32 for the second XL) -> buildSlotProfile: places first..first+keys-2 + more key
+bottom right, profile "iRacing Kamera-Plätze", no iRacing needed; Thomas copies the
+keys into the iRacing page of XLlinks / XLrechts (multi-key copy in the app NOT
+verified). Switcher plugin untouched (its bundled profiles would overwrite his
+pages on a reinstall). New src/slots.js (pure). npm test 95/95, validate OK.
+NOT tried on a real deck.
 
 **December 3, 2026 (Combined Cup Snetterton post-mortem: intro 1-2 s, no voice
 after Gabi's greeting, no track video, no goodbye video):** (1) intro: the OBS

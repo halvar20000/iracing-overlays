@@ -8,11 +8,17 @@
 //
 // Key: title = the group, state 1 (lit) while that group is on air.
 // Settings (property inspector ui/camera.html): {group: "TV1"}.
+//
+// 1.3.0 "Kamera-Platz" (com.halvar.ircam.slot, settings {slot: n}, ui/slot.html):
+// the key shows the camera at place n of the loaded track (iRacing's order),
+// so one page of these keys fits every track. "Weitere Kameras"
+// (com.halvar.ircam.more) pages ALL place keys by the number of places.
 import streamDeck, { SingletonAction } from "@elgato/streamdeck";
 import { CameraControl } from "./camera.js";
 import { resolveGroup } from "./irsdk.js";
 import { ICONS, PALETTE, dataUrl, iconSvg, keyStyle, renderKey } from "./keyimage.js";
-import { buildProfile, safeName, zip } from "./profile.js";
+import { buildProfile, buildSlotProfile, safeName, zip } from "./profile.js";
+import { moreLines, nextOffset, placeOf, slotGroup } from "./slots.js";
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -21,7 +27,9 @@ import { join } from "node:path";
 const log = streamDeck.logger;
 const POLL_MS = 250;
 const ACTION_UUID = "com.halvar.ircam.group";
-const PLUGIN_VERSION = "1.2.0.0";
+const SLOT_UUID = "com.halvar.ircam.slot";
+const MORE_UUID = "com.halvar.ircam.more";
+const PLUGIN_VERSION = "1.3.0.0";
 
 let control;
 if (process.env.IRCAM_TEST_MEM) {
@@ -67,8 +75,8 @@ function keyLook(settings) {
 		image: dataUrl(renderKey({ ...st, active: state === 1, missing })) };
 }
 
-async function paint(action, settings) {
-	const look = keyLook(settings);
+async function paint(action, settings, lookFn = keyLook) {
+	const look = lookFn(settings);
 	const last = shown.get(action.id) || {};
 	if (last.title !== look.title) await action.setTitle(look.title).catch(() => {});
 	if (last.image !== look.image) await action.setImage(look.image).catch(() => {});
@@ -144,6 +152,147 @@ class GroupAction extends SingletonAction {
 const action = new GroupAction();
 streamDeck.actions.registerAction(action);
 
+// --- Kamera-Platz + Weitere Kameras ----------------------------------------------
+let slotOffset = 0;                   // shared by every place key: 0 = first page
+const places = new Map();             // action id -> place number
+
+function emptyKey(place) {
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">`
+		+ `<rect width="144" height="144" rx="18" fill="#0b0b0d"/>`
+		+ `<text x="72" y="82" font-size="22" font-weight="700" text-anchor="middle" fill="#2a2a30" font-family="Segoe UI,Arial,sans-serif">${place}</text></svg>`;
+}
+
+function slotLook(place) {
+	if (!snap.connected) {
+		return { title: `Platz ${place}`, state: 0,
+			image: dataUrl(renderKey({ icon: "camera", color: "#9aa0aa", lines: ["Platz", String(place)] })) };
+	}
+	const g = slotGroup(snap.groups, place, slotOffset);
+	if (!g) return { title: "", state: 0, image: dataUrl(emptyKey(place + slotOffset)) };
+	const state = snap.current?.num === g.num ? 1 : 0;
+	return { title: g.name, state, image: dataUrl(renderKey({ ...keyStyle({}, g.name), active: state === 1 })) };
+}
+
+function pageSize() {
+	let n = 0;
+	for (const p of places.values()) n = Math.max(n, p);
+	return n;
+}
+
+function moreLook() {
+	const lines = moreLines(slotOffset, pageSize(), snap.groups.length, snap.connected);
+	const paging = snap.connected && snap.groups.length > pageSize() && pageSize() > 0;
+	return { title: lines.join("\n"), state: 0,
+		image: dataUrl(renderKey({ icon: "text", color: paging ? "#ffffff" : "#6a6e76", lines })) };
+}
+
+function slotPayload(place) {
+	const g = snap.connected ? slotGroup(snap.groups, place, slotOffset) : null;
+	return { type: "slot", connected: snap.connected, track: snap.track || "", count: snap.groups.length,
+		place, offset: slotOffset, camera: g?.name || null, error: snap.error };
+}
+
+class SlotAction extends SingletonAction {
+	manifestId = SLOT_UUID;
+	keys = new Map();             // action id -> {settings, coordinates, columns}
+
+	placeFor(id) { return places.get(id) || 1; }
+
+	remember(ev, settings) {
+		const k = this.keys.get(ev.action.id) || {};
+		if (ev.action.coordinates) k.coordinates = ev.action.coordinates;
+		if (ev.action.device?.size?.columns) k.columns = ev.action.device.size.columns;
+		k.settings = settings || {};
+		this.keys.set(ev.action.id, k);
+		places.set(ev.action.id, placeOf(k.settings, k.coordinates, k.columns));
+	}
+
+	async onWillAppear(ev) {
+		this.remember(ev, ev.payload.settings);
+		shown.delete(ev.action.id);
+		await repaintAll();
+	}
+
+	onWillDisappear(ev) {
+		this.keys.delete(ev.action.id);
+		places.delete(ev.action.id);
+		shown.delete(ev.action.id);
+	}
+
+	async onDidReceiveSettings(ev) {
+		this.remember(ev, ev.payload.settings);
+		await repaintAll();
+		await streamDeck.ui.sendToPropertyInspector(slotPayload(this.placeFor(ev.action.id))).catch(() => {});
+	}
+
+	async onPropertyInspectorDidAppear(ev) {
+		await streamDeck.ui.sendToPropertyInspector(slotPayload(this.placeFor(ev.action.id))).catch(() => {});
+	}
+
+	async onKeyDown(ev) {
+		snap = control.poll();
+		if (!snap.connected) { await ev.action.showAlert(); return; }
+		const g = slotGroup(snap.groups, this.placeFor(ev.action.id), slotOffset);
+		if (!g) return;                                  // empty place: nothing to do
+		const r = control.switchToGroup(g);
+		if (!r.ok) { log.warn(`place ${this.placeFor(ev.action.id)}: ${r.reason}`); await ev.action.showAlert(); return; }
+		log.info(`camera -> ${g.name} (#${g.num}, place ${this.placeFor(ev.action.id) + slotOffset})`);
+		snap = control.snapshot();
+		shown.delete(ev.action.id);
+		await repaintAll();
+	}
+
+	async repaint() {
+		for (const a of this.actions) await paint(a, this.placeFor(a.id), slotLook);
+	}
+}
+
+class MoreAction extends SingletonAction {
+	manifestId = MORE_UUID;
+
+	async onWillAppear(ev) {
+		shown.delete(ev.action.id);
+		await paint(ev.action, null, moreLook);
+	}
+
+	onWillDisappear(ev) { shown.delete(ev.action.id); }
+
+	async onKeyDown(ev) {
+		snap = control.poll();
+		if (!snap.connected) { await ev.action.showAlert(); return; }
+		slotOffset = nextOffset(slotOffset, pageSize(), snap.groups.length);
+		log.info(`place keys: offset ${slotOffset} (${pageSize()} places, ${snap.groups.length} cameras)`);
+		await repaintAll();
+	}
+
+	async repaint() {
+		for (const a of this.actions) await paint(a, null, moreLook);
+	}
+}
+
+const slotAction = new SlotAction();
+const moreAction = new MoreAction();
+streamDeck.actions.registerAction(slotAction);
+streamDeck.actions.registerAction(moreAction);
+
+async function repaintAll() {
+	await action.repaint();
+	await slotAction.repaint();
+	await moreAction.repaint();
+}
+
+function writeProfile(prof, fileName) {
+	const dir = process.env.IRCAM_TEST_PROFILE_DIR || join(homedir(), "Documents", "iRacing Kamera");
+	mkdirSync(dir, { recursive: true });
+	const file = join(dir, `${fileName}.streamDeckProfile`);
+	writeFileSync(file, zip(prof.files));
+	if (!process.env.IRCAM_TEST_PROFILE_DIR && process.platform === "win32") {
+		// like a double click: the Stream Deck app is the handler for the file type
+		spawn("cmd.exe", ["/c", "start", "", file], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+	}
+	return file;
+}
+
 // "Seite mit allen Kameras": a .streamDeckProfile for THIS deck and track,
 // saved under Documents\iRacing Kamera and opened -> the app asks to import it
 function makePage(dev) {
@@ -151,24 +300,27 @@ function makePage(dev) {
 	if (!snap.connected) throw new Error("iRacing nicht verbunden – erst in eine Session gehen.");
 	const prof = buildProfile({ groups: snap.groups, track: snap.track, type: dev?.type,
 		columns: dev?.size?.columns, rows: dev?.size?.rows, version: PLUGIN_VERSION });
-	const dir = process.env.IRCAM_TEST_PROFILE_DIR || join(homedir(), "Documents", "iRacing Kamera");
-	mkdirSync(dir, { recursive: true });
-	const file = join(dir, `Kameras ${safeName(snap.track)}.streamDeckProfile`);
-	writeFileSync(file, zip(prof.files));
-	if (!process.env.IRCAM_TEST_PROFILE_DIR && process.platform === "win32") {
-		// like a double click: the Stream Deck app is the handler for the file type
-		spawn("cmd.exe", ["/c", "start", "", file], { detached: true, stdio: "ignore", windowsHide: true }).unref();
-	}
+	const file = writeProfile(prof, `Kameras ${safeName(snap.track)}`);
 	log.info(`profile ${prof.name}: ${prof.cameras} cameras, ${prof.pages} page(s), ${prof.model} -> ${file}`);
+	return { ...prof, files: undefined, file };
+}
+
+// "Seite mit Kamera-Plätzen": place keys first.. + "Weitere Kameras" (no iRacing needed)
+function makeSlots(dev, first) {
+	const prof = buildSlotProfile({ type: dev?.type, columns: dev?.size?.columns, rows: dev?.size?.rows,
+		first, version: PLUGIN_VERSION });
+	const file = writeProfile(prof, safeName(prof.name));
+	log.info(`profile ${prof.name}: places ${prof.first}-${prof.last}, ${prof.model} -> ${file}`);
 	return { ...prof, files: undefined, file };
 }
 
 // the property inspector asks for the current list (button "Neu laden")
 streamDeck.ui.onSendToPlugin(async (ev) => {
-	if (ev.payload?.type === "makepage") {
+	const t = ev.payload?.type;
+	if (t === "makepage" || t === "makeslots") {
 		let reply;
 		try {
-			reply = { type: "made", ok: true, ...makePage(ev.action.device) };
+			reply = { type: "made", ok: true, ...(t === "makepage" ? makePage(ev.action.device) : makeSlots(ev.action.device, ev.payload.first)) };
 		} catch (e) {
 			log.warn(`profile: ${e.message}`);
 			reply = { type: "made", ok: false, reason: e.message };
@@ -176,9 +328,12 @@ streamDeck.ui.onSendToPlugin(async (ev) => {
 		await streamDeck.ui.sendToPropertyInspector(reply).catch(() => {});
 		return;
 	}
-	if (ev.payload?.type === "refresh") {
+	if (t === "refresh") {
 		snap = control.poll();
-		await streamDeck.ui.sendToPropertyInspector(uiPayload(await ev.action.getSettings(), true)).catch(() => {});
+		const payload = ev.action.manifestId === SLOT_UUID
+			? slotPayload(slotAction.placeFor(ev.action.id))
+			: uiPayload(await ev.action.getSettings(), true);
+		await streamDeck.ui.sendToPropertyInspector(payload).catch(() => {});
 	}
 });
 
@@ -192,10 +347,11 @@ setInterval(async () => {
 	const names = snap.groups.map((g) => g.name).join("|");
 	if (names !== lastGroups) {          // new track: refresh an open settings window too
 		lastGroups = names;
-		for (const a of action.actions) shown.delete(a.id);
+		slotOffset = 0;                  // new track: place keys start at the first camera again
+		shown.clear();
 		await streamDeck.ui.sendToPropertyInspector({ ...uiPayload({}), type: "groups" }).catch(() => {});
 	}
-	await action.repaint();
+	await repaintAll();
 }, POLL_MS);
 
 await streamDeck.connect();

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>iRacing Kamera – Platz</title>
+<style>
+  :root { --bg:#2d2d2d; --field:#3d3d3d; --line:#4a4a4a; --text:#d8d8d8; --dim:#969696; --ok:#4cbb6c; --bad:#e0574f; --on:#3b82f6; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:8px 10px 14px; background:var(--bg); color:var(--text);
+         font:12px/1.4 "Segoe UI", -apple-system, Arial, sans-serif; }
+  .row { display:flex; align-items:center; gap:8px; margin:6px 0; }
+  .row label { width:80px; flex:none; color:var(--dim); }
+  .row.top { align-items:flex-start; }
+  input { flex:1; background:var(--field); color:var(--text); border:1px solid transparent; border-radius:3px;
+          padding:3px 6px; font:inherit; min-width:0; }
+  input:focus { outline:none; border-color:var(--on); }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:var(--bad); }
+  .dot.ok { background:var(--ok); }
+  .hint { color:var(--dim); font-size:11px; margin:6px 0; }
+  .warn { color:#e8b04b; }
+  button { background:var(--field); color:var(--text); border:1px solid var(--line); border-radius:3px;
+           padding:3px 8px; font:inherit; cursor:pointer; }
+  button:hover { border-color:var(--on); }
+</style>
+</head>
+<body>
+<div class="row" id="status"><span class="dot"></span><span>…</span></div>
+<div class="row">
+  <label for="slot">Platz</label>
+  <input id="slot" type="number" min="1" max="200" placeholder="leer = nach Position der Taste">
+</div>
+<div class="hint" id="now"></div>
+<div class="row top" style="margin-top:12px">
+  <label>Ganze Seite</label>
+  <div style="flex:1">
+    <div class="row" style="margin:0 0 6px"><span style="color:var(--dim)">ab Platz</span>
+      <input id="first" type="number" min="1" max="200" value="1" style="flex:none;width:70px"></div>
+    <button id="makeslots" style="width:100%">Seite mit Kamera-Plätzen erstellen</button>
+    <div class="hint" id="made">Erstellt ein Profil für dieses Stream Deck: Platz-Tasten auf allen Tasten,
+      unten rechts „Weitere Kameras“. Die App fragt, ob sie es importieren soll. Danach die Tasten
+      markieren, kopieren und auf deiner iRacing-Seite einfügen.</div>
+  </div>
+</div>
+<div class="hint">Die Taste zeigt die Kamera, die auf der <b>aktuellen Strecke</b> an diesem Platz steht
+(Reihenfolge wie in iRacing), und schaltet auf sie. Gibt es dort keine Kamera, bleibt sie leer.
+Hat die Strecke mehr Kameras als Platz-Tasten, blättert „Weitere Kameras“ alle Platz-Tasten weiter.
+Zweites Stream Deck: dort mit einem höheren Platz anfangen (z. B. ab 32), dann zeigen beide zusammen mehr Kameras.</div>
+
+<script>
+"use strict";
+let ws = null, ctx = null, actionUUID = "com.halvar.ircam.slot", slot = "";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+
+function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+  ctx = uuid;
+  try {
+    const a = JSON.parse(actionInfo);
+    actionUUID = a.action || actionUUID;
+    const st = (a.payload && a.payload.settings) || {};
+    slot = st.slot ? String(st.slot) : "";
+  } catch {}
+  $("slot").value = slot;
+  ws = new WebSocket("ws://127.0.0.1:" + port);
+  ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); send({ type: "refresh" }); };
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.event !== "sendToPropertyInspector" || !m.payload) return;
+    const p = m.payload;
+    if (p.type === "made") { showMade(p); return; }
+    if (p.type === "slot") render(p);
+  };
+}
+window.connectElgatoStreamDeckSocket = connectElgatoStreamDeckSocket;
+
+function send(payload) {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ event: "sendToPlugin", action: actionUUID, context: ctx, payload }));
+}
+function save() {
+  const n = parseInt(slot, 10);
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ event: "setSettings", context: ctx, payload: n >= 1 ? { slot: n } : {} }));
+}
+function render(p) {
+  $("status").innerHTML = p.connected
+    ? `<span class="dot ok"></span><span>iRacing verbunden · ${esc(p.track)} · ${p.count} Kameras</span>`
+    : `<span class="dot"></span><span>iRacing nicht verbunden</span>`;
+  const where = p.offset ? ` (geblättert: Platz ${p.place + p.offset})` : "";
+  $("now").innerHTML = `Diese Taste ist <b>Platz ${p.place}</b>${slot ? "" : " (nach ihrer Position)"}${where}.` +
+    (p.connected ? (p.camera ? ` Jetzt: <b>${esc(p.camera)}</b>.` : ` <span class="warn">Auf dieser Strecke keine Kamera an diesem Platz.</span>`) : "");
+}
+let t = null;
+$("slot").addEventListener("input", (e) => { slot = e.target.value.trim(); clearTimeout(t); t = setTimeout(save, 400); });
+$("makeslots").addEventListener("click", () => {
+  $("makeslots").disabled = true;
+  $("made").innerHTML = "Wird erstellt …";
+  send({ type: "makeslots", first: parseInt($("first").value, 10) || 1 });
+  setTimeout(() => { $("makeslots").disabled = false; }, 3000);
+});
+function showMade(p) {
+  $("makeslots").disabled = false;
+  $("made").innerHTML = p.ok
+    ? `<span style="color:var(--ok)">Erstellt: <b>${esc(p.name)}</b> – Plätze ${p.first}–${p.last} + „Weitere Kameras“ (${esc(p.model)}).</span><br>`
+      + `Die App sollte jetzt nach dem Import fragen. Sonst die Datei doppelklicken:<br><code style="user-select:all">${esc(p.file)}</code>`
+    : `<span class="warn">${esc(p.reason)}</span>`;
+}
+</script>
+</body>
+</html>

@@ -14,7 +14,8 @@ import {
 } from "./src/irsdk.js";
 import { CameraControl } from "./src/camera.js";
 import { ICONS, autoIcon, keyStyle, renderKey, splitLabel } from "./src/keyimage.js";
-import { buildProfile, crc32, layoutPages, modelFor, safeName, zip } from "./src/profile.js";
+import { buildProfile, buildSlotProfile, crc32, layoutPages, modelFor, safeName, zip } from "./src/profile.js";
+import { moreLines, nextOffset, placeOf, slotGroup } from "./src/slots.js";
 import { parseTrackName } from "./src/irsdk.js";
 import { execFileSync } from "node:child_process";
 
@@ -328,6 +329,32 @@ function profileParts(files) {
 	check("profile: no cameras -> German message", /Keine Kameras/.test(err), err);
 }
 
+// --- 4e. Kamera-Platz keys + "Weitere Kameras" -----------------------------------------
+{
+	const g = SNET.map(([num, name]) => ({ num, name }));
+	check("slots: place 1 = first camera, place 4 = TV1, beyond the list = empty",
+		slotGroup(g, 1)?.name === "Nose" && slotGroup(g, 4)?.name === "TV1" && slotGroup(g, 12) === null && slotGroup(g, 0) === null);
+	check("slots: offset shifts every place", slotGroup(g, 1, 3)?.name === "TV1" && slotGroup(g, 3, 9) === null && slotGroup(g, 2, 9)?.name === "Scenic");
+	check("slots: paging 0 -> 4 -> 8 -> 0 for 11 cameras on 4 places",
+		nextOffset(0, 4, 11) === 4 && nextOffset(4, 4, 11) === 8 && nextOffset(8, 4, 11) === 0);
+	check("slots: no paging when all fit / no places", nextOffset(0, 31, 11) === 0 && nextOffset(0, 0, 11) === 0);
+	check("slots: more-key text", moreLines(0, 31, 35, true).join("|") === "1–31 / 35|weiter ▸"
+		&& moreLines(31, 31, 35, true)[0] === "32–35 / 35" && moreLines(0, 31, 11, true).join("|") === "Alle|11 Kameras"
+		&& moreLines(0, 31, 11, false)[0] === "Weitere");
+	check("slots: place = setting, else position row by row",
+		placeOf({ slot: 7 }, { column: 0, row: 0 }, 8) === 7 && placeOf({}, { column: 2, row: 1 }, 8) === 11 && placeOf({}, null, 8) === 1);
+	const sp = buildSlotProfile({ type: 2, columns: 8, rows: 4 });
+	const spp = profileParts(sp.files);
+	const acts = spp.pages[0].Controllers[0].Actions;
+	check("slot profile XL: places 1-31 + 'Weitere Kameras' bottom right, our plugin only",
+		sp.first === 1 && sp.last === 31 && Object.keys(acts).length === 32 && acts["0,0"].Settings.slot === 1
+		&& acts["6,3"].Settings.slot === 31 && acts["6,3"].UUID === "com.halvar.ircam.slot" && acts["7,3"].UUID === "com.halvar.ircam.more"
+		&& spp.pkg.RequiredPlugins.join() === "com.halvar.ircam" && spp.main.Name === "iRacing Kamera-Plätze");
+	const sp2 = buildSlotProfile({ type: 2, columns: 8, rows: 4, first: 32 });
+	check("slot profile 'ab Platz 32' for the second deck",
+		sp2.first === 32 && sp2.last === 62 && profileParts(sp2.files).pages[0].Controllers[0].Actions["0,0"].Settings.slot === 32 && /32–62/.test(sp2.name));
+}
+
 // --- 5. end to end: the built plugin + fake Stream Deck app + fake iRacing ---------
 const dir = fileURLToPath(new URL("./com.halvar.ircam.sdPlugin/", import.meta.url));
 if (!existsSync(join(dir, "bin/plugin.js"))) {
@@ -406,8 +433,44 @@ if (!existsSync(join(dir, "bin/plugin.js"))) {
 			const parts = profileParts(unzipStored(readFileSync(made().file)));
 			check("e2e: written profile holds every camera of the track",
 				Object.values(parts.pages[0].Controllers[0].Actions).map((a) => a.Settings.group).join() === SNET.map(([, n]) => n).join()
-				&& parts.pages[0].Controllers[0].Actions["0,0"].Plugin.Version === "1.2.0.0");
+				&& parts.pages[0].Controllers[0].Actions["0,0"].Plugin.Version === "1.3.0.0");
 		}
+
+		// --- Kamera-Platz keys: 3 places + "Weitere Kameras" on the 15-key deck
+		const slotKey = (ctx, settings, column, row, uuid = "com.halvar.ircam.slot") => ({ action: uuid, context: ctx, device: "DEV",
+			payload: { controller: "Keypad", coordinates: { column, row }, isInMultiAction: false, settings } });
+		sock.send(JSON.stringify({ event: "willAppear", ...slotKey("S1", {}, 0, 0) }));          // place 1 by position
+		sock.send(JSON.stringify({ event: "willAppear", ...slotKey("S2", { slot: 2 }, 3, 2) }));
+		sock.send(JSON.stringify({ event: "willAppear", ...slotKey("S3", { slot: 3 }, 4, 1) }));
+		sock.send(JSON.stringify({ event: "willAppear", ...slotKey("MORE", {}, 4, 2, "com.halvar.ircam.more") }));
+		check("e2e slots: places show the track's first cameras, Blimp-less places dark",
+			await waitFor(() => titles.get("S1") === "Nose" && titles.get("S2") === "Gearbox" && titles.get("S3") === "Roll Bar"),
+			JSON.stringify([...titles]));
+		check("e2e slots: more key shows the range", await waitFor(() => titles.get("MORE") === "1–3 / 11\nweiter ▸"), titles.get("MORE"));
+		sock.send(JSON.stringify({ event: "keyDown", ...slotKey("MORE", {}, 4, 2, "com.halvar.ircam.more") }));
+		check("e2e slots: 'Weitere Kameras' pages every place key",
+			await waitFor(() => titles.get("S1") === "TV1" && titles.get("S2") === "TV2" && titles.get("S3") === "TV3" && titles.get("MORE") === "4–6 / 11\nweiter ▸"),
+			JSON.stringify([...titles]));
+		const before = sentLines().length;
+		sock.send(JSON.stringify({ event: "keyDown", ...slotKey("S2", { slot: 2 }, 3, 2) }));
+		check("e2e slots: place 2 press -> TV2 (group 10) for car #12, key lit",
+			await waitFor(() => sentLines().length === before + 1 && sentLines().at(-1)[1] === 10 && states.get("S2") === 1), JSON.stringify(sentLines()));
+		for (let i = 0; i < 3; i++) sock.send(JSON.stringify({ event: "keyDown", ...slotKey("MORE", {}, 4, 2, "com.halvar.ircam.more") }));
+		check("e2e slots: last page - place 3 empty, then back to the start",
+			await waitFor(() => titles.get("S1") === "Nose"), JSON.stringify([...titles]));
+		for (let i = 0; i < 3; i++) sock.send(JSON.stringify({ event: "keyDown", ...slotKey("MORE", {}, 4, 2, "com.halvar.ircam.more") }));
+		check("e2e slots: page 4 = Gyro, Scenic, empty",
+			await waitFor(() => titles.get("S1") === "Gyro" && titles.get("S2") === "Scenic" && titles.get("S3") === "" && images.get("S3")?.includes("#0b0b0d")),
+			JSON.stringify([...titles]));
+		const n0 = sentLines().length, a0 = alerts.length;
+		sock.send(JSON.stringify({ event: "keyDown", ...slotKey("S3", { slot: 3 }, 4, 1) }));
+		await sleep(400);
+		check("e2e slots: empty place press does nothing", sentLines().length === n0 && alerts.length === a0);
+		sock.send(JSON.stringify({ event: "sendToPlugin", action: "com.halvar.ircam.slot", context: "S2", payload: { type: "makeslots", first: 1 } }));
+		const madeS = () => toPI.find((x) => x.type === "made" && x.slots);
+		check("e2e slots: 'Seite mit Kamera-Plätzen' -> 14 places + more key for the 15-key deck",
+			await waitFor(() => madeS()?.ok && existsSync(madeS().file)) && madeS().slots === 14 && madeS().last === 14,
+			JSON.stringify(toPI.filter((x) => x.type === "made")));
 	} finally {
 		p.kill();
 		sd.close();
