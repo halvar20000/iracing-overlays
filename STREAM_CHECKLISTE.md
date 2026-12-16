@@ -90,7 +90,9 @@ schiefgegangen. Stand: 03.12.2026 (nach Combined Cup Snetterton).
 - [ ] „OBS prüfen“: alle Haken (optional fehlende sind ok).
 - [ ] **Einmal** „Skript neu schreiben“ (wenn iRacing in der Session ist), lesen:
       richtige Liga, richtiges letztes Rennen, richtige Tabelle, kein Tippfehler.
-- [ ] **„💾 Skript speichern“.** Danach Begrüßung / Übergabe nicht mehr ändern
+- [ ] **„💾 Skript speichern“** (der Knopf erscheint erst nach einer Änderung:
+      am Ende eines Textfelds ein Leerzeichen tippen – wird beim Speichern
+      entfernt, der Text bleibt gleich, kein neues Video). Danach Begrüßung / Übergabe nicht mehr ändern
       (jede Änderung = neues bezahltes Video).
 - [ ] GABI-VIDEOS auf `/show` **und** `/abspann` auf „automatisch“. **Kein altes
       Video auswählen**, außer es ist sicher von heute (die Liste zeigt auch
