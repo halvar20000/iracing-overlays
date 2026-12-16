@@ -388,6 +388,7 @@ function updateStewardToggle() {
     + (s.fcy_short ? ` | short caution: ${s.fcy_pitopen ? `pits +${s.fcy_pit_open_s}s, ` : ''}${s.fcy_short_laps} lap(s) from lap 2, wave ${s.fcy_wave}` : '')
     + (s.sz_enabled ? ' | start zone reminder: on' : '')
     + (s.nc_enabled ? ` | driver chat off ${s.nc_when === 'parade' ? 'at the pace lap' : s.nc_when === 'quali' ? 'from the qualifying' : 'at the grid'}` : '')
+    + ` | start ban: ${s.ban_enabled ? `remove after ${s.ban_grace_s}s${s.ban_manual ? ' + ' + s.ban_manual.split(' ').length + ' id(s)' : ''}` : 'off'}`
     + ` | sequencer: ${s.seq_enabled ? (s.sequence || []).length + ' msg' : 'off'}`
     + (s.cb_enabled ? ` | blue flag rule: ${s.cb_gap_s}s, every ${s.cb_every_s}s`
         + (s.cb_dt ? `, DT after a lap (max ${s.cb_dt_max_s}s)` : '')
@@ -406,7 +407,8 @@ const STEWARD_FIELDS = ['dt_first', 'dt_every', 'fcy_enabled', 'fcy_incs',
   'cb_dt_max_s', 'cb_dt_text', 'cb_grace_s',
   'fcy_short', 'fcy_pitopen', 'fcy_pit_open_s', 'fcy_short_laps', 'fcy_wave',
   'otg_enabled', 'otg_text', 'sz_enabled', 'sz_text',
-  'nc_enabled', 'nc_when', 'nc_text', 'nc_back', 'nc_back_text'];
+  'nc_enabled', 'nc_when', 'nc_text', 'nc_back', 'nc_back_text',
+  'ban_enabled', 'ban_grace_s', 'ban_text', 'ban_manual'];
 function openStewardRules() {
   const s = State.steward || {};
   STEWARD_FIELDS.forEach((k) => {

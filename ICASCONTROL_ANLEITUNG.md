@@ -383,6 +383,27 @@ Kurz vor dem Start bekommen alle Fahrer eine Nachricht (`/all`), danach schaltet
   wieder an), danach die zweite Nachricht (leer = keine).
 - Braucht **iRACING CHAT** an und einen Admin-Account.
 
+### Startsperre (nicht startberechtigte Fahrer entfernen)
+
+Fahrer, die ein Rennen nicht fahren dürfen, fliegen automatisch aus der Session,
+**schon im freien Training**.
+
+- **Woher die Liste kommt:** aus CLS. Für die GT3 WCT Runde 1 sind das alle Fahrer,
+  bei denen im Admin-Roster **„Eligible R1“ nicht auf Yes** steht (kein
+  Einstufungsevent gefahren). iCAS nimmt nur die Liste der Liga, die es in der
+  Session erkannt hat. CLS liefert sie ab 36 Stunden vor dem Start.
+- **Ablauf:** Joint so ein Fahrer, bekommt er sofort eine private Nachricht. Nach
+  der eingestellten Frist (Standard 30 s) folgt `!remove #Nr` – er wird aus der
+  Session entfernt. Ist er 60 s später noch drin, kommt `!remove` noch einmal
+  (höchstens drei Mal). Alles steht im Rennlog („START BAN“).
+- **Rules → Start ban:** an/aus (Standard an), Frist, Text der Nachricht und ein
+  Feld für **zusätzliche iRacing-IDs** (z. B. ein gesperrter Fahrer) – die gelten
+  in jeder Session, unabhängig von der Liga.
+- Zuschauer, das Pace Car und das eigene Auto werden nie entfernt.
+- **Auto Steward AUS (PASSIVE):** es wird nichts geschickt, im Rennlog steht nur
+  „would be removed“. Gut zum Prüfen vor dem Rennen.
+- Braucht **iRACING CHAT** an und einen Admin-Account.
+
 ### Sequencer
 
 Zeitgesteuerte Nachrichten an alle (`/all`), pro Session-Typ (Qualifying, Race,

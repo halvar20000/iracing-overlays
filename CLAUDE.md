@@ -420,6 +420,20 @@ stinger; the card cannot be added = the stinger as before; `"wipe": false` =
 the old stinger + card. test_table_scene T1/T3/T4b/T4c/T10, fake_obs
 CreateSceneItem. Restart 5000.
 
+**December 16, 2026 (iCASControl 0.1.43 - start ban, Andreas):** drivers
+who may not start are removed from the session from the PRACTICE on.
+`racecontrol/backend/startban.py`: `BanList` fetches CLS
+`/api/overlay/start-ban` (every 120 s, background; today = GT3 WCT Round 1,
+APPROVED drivers without "Eligible R1", rounds 12 h before .. 36 h ahead) and
+`StartBan.check` -> `ban_notice` (private `/num` message) + `ban_remove`
+(`!remove #N reason`) after `ban_grace_s` (30), again after 60 s, max 3.
+Only the entries of the league `league.League` detected; `ban_manual` ids
+(Rules field) in any session. Skips spectators (new `is_spectator` from
+DriverInfo IsSpectator), replay; Auto Steward OFF = only "would be removed" in
+the log. Rules keys `ban_enabled` (default on), `ban_grace_s`, `ban_text`,
+`ban_manual` in steward.py; Engine `_ban_action`. test_startban.py 17/17,
+test_incidents 441/441. Guide section "Startsperre". Restart iCAS.
+
 **November 25, 2026 (iCASControl 0.1.42 - Thomas Kuebler saw NONE of the
 race messages, WCT Misano 24.11.):** Thomas's pre-race test (pink line) had
 arrived - but the Test button sends `/rc` (admins only) and bypasses the

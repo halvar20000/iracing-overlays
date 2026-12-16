@@ -28,7 +28,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from backend import APP_NAME, __version__
-from backend import access, chat, follow, league, proam, steward, stream, tunnel
+from backend import access, chat, follow, league, proam, startban, steward, stream, tunnel
 from backend.race_state import RaceState, save_json
 from backend.sources.base import DataSource
 from backend.sources.simulator import SimulatorSource
@@ -79,6 +79,7 @@ class Engine:
         self.auto = steward.AutoSteward()
         self.proam = proam.ProAm()            # CLS PRO / AM (GT3 WCT)
         self.league = league.League()         # CLS league -> steward profile
+        self.startban = startban.StartBan()   # CLS start ban -> !remove
         self._league_seen: Optional[str] = None
         # (laps, deadline) - !pacelaps for an auto caution once it is out
         self._pending_laps: Optional[tuple[int, float]] = None
@@ -139,6 +140,7 @@ class Engine:
         self._last_event_rev = self._last_track_rev = -1
         self._saved_rev = -1
         self._league_seen = None        # a new session: look at the league again
+        self.startban.reset()
         self.state.note_system(note)
 
     # -- the race loop ------------------------------------------------------
@@ -163,6 +165,9 @@ class Engine:
             if self.steward_cfg.get("pro_enabled"):
                 self.proam.apply(self.state)
             self._auto_profile()
+            for act in self.startban.check(self.state, self.steward_cfg,
+                                           self.league.current):
+                self._ban_action(act)
             for act in self.auto.check(self.state, self.steward_cfg):
                 self._steward_action(act)
             self._maybe_caution_laps()
@@ -209,6 +214,30 @@ class Engine:
         self.state.note_system(f"League {who} - Auto Steward profile "
                                     f"'{name}' loaded: incidents "
                                     f"{steward.describe(cfg)}")
+
+    def _ban_action(self, act: dict) -> None:
+        """Start ban (0.1.43): message, then !remove (see startban.py)."""
+        st, car = self.state, act["car"]
+        who = f"#{car.number} {car.driver}"
+        why = f"{act['reason']} ({act['round']})"
+        if act["type"] == "ban_would":
+            st.note_system(f"START BAN: {who} - {why} - would be removed, "
+                           f"Auto Steward is OFF", category="flag")
+            return
+        if act["type"] == "ban_notice":
+            grace = int(self.steward_cfg.get("ban_grace_s") or 0)
+            ev = st._log("penalty", f"START BAN: {who} - {why} - removal "
+                         f"in {grace}s", car=car)
+            ev.kind, ev.source = "start_ban", "auto"
+            text = str(self.steward_cfg.get("ban_text") or "").strip()
+            if text:
+                self.to_iracing("notify", car=car, msg=text)
+            return
+        result = self.to_iracing("remove", car=car, msg=act["reason"])
+        ev = st._log("penalty", f"START BAN: {who} removed from the session"
+                     f"{'' if act['try'] == 1 else ' (try %d)' % act['try']} - "
+                     f"{result}", car=car)
+        ev.kind, ev.source = "start_ban", "auto"
 
     def _steward_action(self, act: dict) -> None:
         st = self.state

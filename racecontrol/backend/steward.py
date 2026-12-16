@@ -98,6 +98,7 @@ Profiles (one set of rules per league): data/steward_profiles.json.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Optional
@@ -129,6 +130,10 @@ DEFAULT_CONFIG = {
     "nc_enabled": False, "nc_when": "grid",
     "nc_text": "DRIVER CHAT IS NOW DISABLED FOR THE START - RACE CONTROL ONLY",
     "nc_back": True, "nc_back_text": "DRIVER CHAT IS ENABLED AGAIN",
+    # start ban (0.1.43, Andreas 2026-12-16): CLS list (GT3 WCT R1 not
+    # eligible) + ids typed here -> private message, !remove after grace
+    "ban_enabled": True, "ban_grace_s": 30, "ban_manual": "",
+    "ban_text": "YOU ARE NOT ALLOWED TO START THIS EVENT - YOU WILL BE REMOVED FROM THE SESSION",
     # sequencer (like iRaceControl's): an RC message to everybody at a
     # session time; default = the GT3 WCT quali AM / PRO split
     "seq_enabled": False,
@@ -152,16 +157,18 @@ DEFAULT_CONFIG = {
 }
 _BOOL = ("enabled", "fcy_enabled", "seq_enabled", "blue_enabled",
          "meatball_enabled", "pro_enabled", "cb_enabled", "cb_dt", "fcy_short",
-         "fcy_pitopen", "otg_enabled", "sz_enabled", "nc_enabled", "nc_back")
+         "fcy_pitopen", "otg_enabled", "sz_enabled", "nc_enabled", "nc_back",
+         "ban_enabled")
 _INT = ("dt_first", "dt_every", "fcy_incs", "fcy_window_s",
         "fcy_cooldown_s", "fcy_laps", "fcy_end_protect_min",
         "blue_repeat_s", "bf_warn_s", "bf_dt_s", "fr_used", "pro_from_lap",
         "cb_every_s", "cb_from_lap", "cb_dt_max_s", "cb_grace_s",
-        "fcy_short_laps", "fcy_pit_open_s")
+        "fcy_short_laps", "fcy_pit_open_s", "ban_grace_s")
 _SIGNED: tuple = ()
 _FLOAT = ("blue_gap_s", "pro_gap_s", "cb_gap_s")
 _TEXT = ("otg_text", "sz_text", "nc_text", "nc_back_text", "bf_warn_text", "bf_dt_text",
-         "fr_text", "meatball_text", "pro_text", "cb_text", "cb_dt_text")
+         "fr_text", "meatball_text", "pro_text", "cb_text", "cb_dt_text",
+         "ban_text")
 PACELAPS_RETRY_S = 10.0   # short caution: !pacelaps 1 again if no one-to-green
 PACELAPS_TRIES = 12
 PACELAPS_WINDOW_S = 120.0  # ... this long after the pace car's crossing
@@ -335,6 +342,8 @@ def clean(cfg: dict) -> dict:
     out["fcy_short_laps"] = min(20, max(1, out["fcy_short_laps"]))
     if out["fcy_wave"] not in ("class", "overall", "off"):
         out["fcy_wave"] = "class"
+    out["ban_manual"] = " ".join(re.findall(r"\d{3,9}", str(out["ban_manual"] or "")))[:600]
+    out["ban_grace_s"] = min(600, out["ban_grace_s"])
     if out["nc_when"] not in ("grid", "parade", "quali"):
         out["nc_when"] = "grid"
     return out

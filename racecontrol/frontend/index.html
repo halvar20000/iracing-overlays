@@ -435,6 +435,13 @@
       <input id="s-nc_back_text" type="text" maxlength="200" class="wide" placeholder="(no message)">
       <span class="note">Admins (race control) can always chat. Needs iRACING CHAT ON and an admin account.</span>
     </fieldset>
+    <fieldset><legend><label><input id="s-ban_enabled" type="checkbox"> Start ban - remove drivers who may not start (!remove), from the practice on</label></legend>
+      <label>remove <input id="s-ban_grace_s" type="number" min="0" max="600" step="5"> s after the driver joined, private message first:</label>
+      <input id="s-ban_text" type="text" maxlength="200" class="wide">
+      <label>also these iRacing IDs (any session):</label>
+      <input id="s-ban_manual" type="text" maxlength="600" class="wide" placeholder="e.g. 123456 234567">
+      <span class="note">The list comes from CLS (GT3 WCT Round 1: drivers without "Eligible R1"), only for the league detected in this session. Spectators are never removed. Auto Steward OFF = only logged ("would be removed"). Needs iRACING CHAT ON and an admin account.</span>
+    </fieldset>
     <fieldset><legend><label><input id="s-seq_enabled" type="checkbox"> Sequencer - RC message to everybody at a session time</label></legend>
       <div id="seq-rows"></div>
       <button type="button" id="seq-add">+ Add message</button>

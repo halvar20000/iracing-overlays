@@ -66,6 +66,7 @@ class Car:
     car_flags: int = 0              # CarIdxSessionFlags
     fast_repairs_used: int = -1     # -1 = iRacing did not send it
     user_id: int = 0                # iRacing customer id (DriverInfo UserID)
+    is_spectator: bool = False      # DriverInfo IsSpectator
     proam: str = ""                 # "PRO" / "AM" from CLS (GT3 WCT), else ""
 
     # Accumulated by the engine.
@@ -411,6 +412,7 @@ class RaceState:
         car.number = cf.car_number
         car.driver = cf.driver_name
         car.user_id = int(getattr(cf, "user_id", 0) or 0)
+        car.is_spectator = bool(getattr(cf, "is_spectator", False))
         car.team = cf.team_name or cf.driver_name
         car.car_class = cf.car_class
         car.class_color = cf.class_color
