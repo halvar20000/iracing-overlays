@@ -711,6 +711,9 @@ with tempfile.TemporaryDirectory() as td:
     check("video by track name", sr.find_track_video(vd, "Mobility Resort Motegi", "Full Road Course")[1].name
           == "Mobility Motegi GP.mp4" and sr.find_track_video(vd, "Autódromo Internacional do Algarve")[1].name
           == "portimao-algarve.mp4" and sr.find_track_video(vd, "Circuit Zandvoort") == (True, None))
+    (vd / "Interlagos GP.mp4").write_bytes(b"")
+    check("Interlagos video for iRacing's 'Autódromo José Carlos Pace'",
+          (sr.find_track_video(vd, "Autódromo José Carlos Pace", "Grand Prix")[1] or Path("x")).name == "Interlagos GP.mp4")
     check("no video folder: (False, None)", sr.find_track_video(vd / "nope", "Motegi") == (False, None))
     for track, expect in (("Mobility Resort Motegi", "Mobility Motegi GP.mp4"), ("Circuit Zandvoort", None)):
         obs14 = FakeObs({"Moderator": {"Streckenvideo": False}, "iRacing": {}}, media={"Streckenvideo": 0.2})

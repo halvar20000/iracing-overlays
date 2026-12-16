@@ -302,6 +302,20 @@ _GENERIC = {"circuit", "international", "internacional", "speedway", "raceway", 
             "world", "shell", "power", "national", "gp"}
 
 
+# iRacing's name for a track that does not contain the name everybody uses
+# (and our notes / video files carry): "Autódromo José Carlos Pace" = Interlagos
+# (2026-12-16: notes and track video not found for Combined Cup R9).
+TRACK_ALIASES = {"carlos pace": "interlagos", "jose carlos": "interlagos"}
+
+
+def with_aliases(track: str) -> str:
+    """The track name plus the everyday name of the circuit, when it differs."""
+    plain = unicodedata.normalize("NFKD", (track or "").lower())
+    plain = "".join(c for c in plain if not unicodedata.combining(c))
+    extra = {v for k, v in TRACK_ALIASES.items() if k in plain}
+    return " ".join([track or ""] + sorted(extra)) if extra else (track or "")
+
+
 def _words(name: str) -> set:
     """Distinctive words of a track name ("Mobility Resort Motegi" -> motegi,
     mobility) — not the ones half the calendar shares (circuit, speedway …)."""
@@ -337,6 +351,7 @@ VIDEO_EXT = (".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v", ".flv")
 def find_track_video(video_dir: Path, track: str, track_cfg: str = "") -> tuple[bool, Path | None]:
     """(folder has videos?, the one for this track or None) — longest shared
     distinctive word of the file name and the track name wins."""
+    track = with_aliases(track)
     if not video_dir.is_dir():
         return False, None
     vids = [p for p in video_dir.iterdir() if p.suffix.lower() in VIDEO_EXT]
@@ -368,6 +383,7 @@ def find_zoom_video(video_dir: Path, track: str, track_cfg: str = "") -> Path | 
     folder: spa_2024_grandprix.mp4, nurburgring_nordschleife.mp4). A word of
     the track name must be in the file name (3 letters do: "Spa"); the layout
     words pick between the variants (Grand Prix = gp / grandprix)."""
+    track = with_aliases(track)
     if not video_dir.is_dir():
         return None
     name = {w for w in _plain_words(track) if len(w) >= 3 and w not in _GENERIC}
@@ -395,6 +411,7 @@ def find_zoom_video(video_dir: Path, track: str, track_cfg: str = "") -> Path | 
 def find_notes(notes_dir: Path, track: str, track_cfg: str = "") -> str | None:
     """Prepared notes for the track: show_notes/<file>.md|.txt whose name
     shares a word (>= 4 letters) with the track name. Longest match wins."""
+    track = with_aliases(track)
     if not notes_dir.is_dir() or not track:
         return None
     words = {w for w in re.findall(r"[a-zäöüß]+", (track + " " + track_cfg).lower()) if len(w) >= 4}
