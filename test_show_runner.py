@@ -895,6 +895,22 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td_q:
     check("show: intro of the same race = the text Gabi already said (no new order)",
           r_q.script.get("intro") == "Hallo Oschersleben.", (r_q.script.get("intro"), r_q.status().get("log")[-5:]))
     wait_for(lambda: all(j["state"] not in ("queued", "rendering") for j in r_q.avatar.jobs.values()), 5)
+    # restart with a kept hand-edited script: /show shows the videos on disk as ready, orders nothing
+    td_k = tempfile.mkdtemp(); ord_k = []
+    rk = avatar_sync.AvatarRenderer(vox, lipsync_fn=lambda *a, **k: ord_k.append(1), out_dir=td_k)
+    rk.available = lambda: True
+    tk = "Hallo Interlagos."
+    (Path(td_k) / f"pre_intro_{rk._tag(tk)}.mp4").write_bytes(b"x")
+    st_k = Path(td_k) / "script.json"
+    st_k.write_text(json.dumps({"script": {"intro": tk, "track": "Strecke.", "outro": "Tschuess."},
+                                "order": ["intro", "track", "outro"], "segments": ["intro", "track", "outro"],
+                                "at": time.time(), "edited": True}), encoding="utf-8")
+    r_k = sr.ShowRunner(c_q, ObsClient(port=obs_q.port), Speaker(), facts_fn=lambda: f_q, script_fn=None,
+                        director_on=lambda: None, store=st_k, avatar=rk)
+    av_k = r_k.avatar_status()
+    check("restart: kept script's video on disk shown ready, nothing ordered",
+          av_k.get("intro", {}).get("state") == "ready" and av_k.get("outro", {}).get("state") == "none"
+          and not ord_k and not rk.jobs.get(("pre", "outro")), av_k)
     # a video picked by hand on /show: used whatever the text, nothing ordered
     rp = avatar_sync.AvatarRenderer(vox, lipsync_fn=ls_q, out_dir=td_q)
     old_vid = Path(td_q) / "pre_intro_0123456789.mp4"; old_vid.write_bytes(b"x")    # an old one, no json

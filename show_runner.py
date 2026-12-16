@@ -1693,6 +1693,15 @@ class ShowRunner:
         return True
 
     def avatar_status(self) -> dict:
+        if self.avatar:
+            # after a restart the kept (hand-edited) script has no jobs yet: the
+            # videos already made for its words are found on disk (never ordered
+            # here), so /show says "ready" instead of "voice only" (2026-12-16)
+            for sid in self._avatar_segs():
+                try:
+                    self.avatar.get(self.kind, sid, self.script.get(sid) or "")
+                except Exception:
+                    pass
         st = self.avatar.status(self.kind) if self.avatar else {}
         # every Gabi segment of this show can get a video picked — also before the
         # script exists (the Abspann writes it only after the race)
