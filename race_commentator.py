@@ -43,6 +43,19 @@ DEFAULT_CONFIG = {
 }
 API_URL = "https://api.anthropic.com/v1/messages"
 AI_STALE_S = 8.0          # an AI line that took longer than this is dropped (template used)
+
+_EN_WORDS = {"the", "and", "is", "are", "with", "for", "his", "he", "behind", "ahead",
+             "lap", "race", "into", "on", "of", "to", "in", "at", "now", "car", "gap", "takes"}
+_DE_WORDS = {"der", "die", "das", "und", "ist", "mit", "für", "auf", "hinter", "vor",
+             "runde", "rennen", "jetzt", "im", "am", "zum", "den", "dem", "nur", "noch"}
+
+
+def looks_english(text: str) -> bool:
+    """A commentary line Claude wrote in English (spoken by a German voice = nonsense)."""
+    words = [w.strip(".,;:!?\"'()").lower() for w in (text or "").split()]
+    en = sum(w in _EN_WORDS for w in words)
+    de = sum(w in _DE_WORDS for w in words)
+    return en >= 3 and en > 2 * de
 KEEP_LINES = 40
 MIN_GAP_S = 4.0           # lines closer than this: the older one is replaced, not stacked
 
@@ -539,6 +552,9 @@ class Commentator:
             except Exception as e:          # network, key, quota … -> template
                 self.last_error = str(e)[:400]
             took = time.time() - t_call
+            if text and looks_english(text):
+                self.last_error = f"Claude antwortete englisch, Vorlage benutzt: {text[:80]}"
+                text = None
             if text and time.time() - t0 <= AI_STALE_S:
                 self._publish(text, f, time.time(), "claude")
             else:

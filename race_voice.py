@@ -126,6 +126,11 @@ def _sapi_synth(text: str, want: str, rate: str) -> tuple[bytes, str]:
                     pick = tok
         if pick is not None:
             v.Voice = pick
+        elif not want:
+            # 2026-12-17 (Combined Cup Interlagos): no German SAPI voice on this
+            # PC -> Windows' ENGLISH default read the German lines ("the janitor
+            # in English"). Silence is better than that.
+            raise RuntimeError("SAPI: keine deutsche Stimme installiert")
         v.Rate = _sapi_rate(rate)
         st = win32com.client.Dispatch("SAPI.SpFileStream")
         st.Open(path, 3, False)          # SSFMCreateForWrite
