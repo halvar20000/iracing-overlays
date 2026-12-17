@@ -46,6 +46,18 @@ schiefgegangen. Stand: 03.12.2026 (nach Combined Cup Snetterton).
 
 ## B. Vor jedem Stream (am Renntag)
 
+**Zuerst: ☰ Seiten → „Stream vorbereiten“ (http://localhost:5000/stream)**
+
+- [ ] Modus wählen (🤖 KI / 🎙 Mensch – „laut CLS“ steht am Vorschlag) →
+      **„✔ Alles umstellen“**. Stellt um: KI-Show + Startzeit, REGIE,
+      Meisterschaft 5010 (Liga / Saison), MyCam, Gabi / Gabi Ruhe aus, Stimme
+      (Ton über OBS, nicht stumm, Monitor and Output), **Streckenvideo,
+      Streckenführung und Zoom-in auf die heutige Strecke** (sucht auch im
+      geteilten Drive G:\…\Stream Sharing).
+- [ ] Was danach noch **rot** ist, von Hand erledigen (z. B. fehlendes Video /
+      Bild im Drive, Overlay nicht gestartet). Die Punkte unten, die die
+      Seite erledigt, nur noch kurz gegenlesen.
+
 **Launcher**
 
 - [ ] „Update & restart“, falls das Banner da ist.

@@ -677,6 +677,10 @@ $('#reset').onclick = () => openFile(CUR);
 # -- the page menu (/menu): every operator / config page in one place ----------
 # (title, url, tag of the launcher overlay that serves it or None, short help)
 MENU = [
+    {"group": "Vor dem Stream", "items": [
+        ("Stream vorbereiten", "http://localhost:5000/stream", "dashboard",
+         "KI- oder Mensch-Stream: alles umstellen und prüfen (OBS, Videos, Streckenbild, Liga)"),
+    ]},
     {"group": "Regie & Live", "items": [
         ("Dashboard", "http://localhost:5000/", "dashboard",
          "Kameras, Replays, Vorfälle, REGIE an / aus"),

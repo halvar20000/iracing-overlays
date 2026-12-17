@@ -1725,6 +1725,18 @@ class ShowRunner:
         if not has_any:
             return True                       # no per-track videos: the source as it is
         if path is None:
+            # the page "Stream vorbereiten" (stream_mode.py) may have put the
+            # track's video from the shared Drive into the source: keep it when
+            # its file or folder name carries a word of the track (2026-12-17)
+            try:
+                cur = Path(self.obs.input_settings(vid)["settings"].get("local_file") or "")
+                want = _words(with_aliases(self.facts.get("strecke") or ""))
+                got = set(re.findall(r"[a-zäöüßó]+", (cur.stem + " " + cur.parent.name).lower()))
+                if cur.name and want & got:
+                    self._note(f"Streckenvideo: {cur.name} (schon in der Quelle)")
+                    return True
+            except Exception:
+                pass
             self._note(f"Kein Streckenvideo für {self.facts.get('strecke') or 'diese Strecke'} in {d.name}/ – ohne Video")
             return False
         if self._obs(lambda: self.obs.set_media_file(vid, str(path), **MEDIA_ONCE), f"Video-Datei {path.name}"):

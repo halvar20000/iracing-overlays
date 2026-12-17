@@ -191,6 +191,37 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 17, 2026 (STREAM VORBEREITEN `5000/stream` - KI / Mensch-Stream
+umstellen + prüfen; voice fix):** Thomas: switching AI <-> human stream by hand
+is error-prone. NEW `stream_mode.py` (`StreamMode`, page PAGE_HTML, routes in the
+dashboard: /stream, /stream/status?mode= (check only), POST /stream/apply {mode}).
+Today's race = CLS round-info of the STREAM_START leagues on today's local date;
+CLS `streamer` "AI-Streamer" -> suggests KI, a name -> Mensch ("Open" = none).
+Sets / checks: show_config ki_show (+ auto_start, start_at = STREAM_START) also in
+the running show cfgs; REGIE off for Mensch; 5010 POST /api/config {league,
+season (round-info season.id), manual}; OBS profile (show_config "stream_mode"
+.profiles, default AI / Human Streaming - his OBS has ONE profile "Streaming" =
+note, no switch; never while live / recording); Moderator: MyCam (stream_mode
+.cam_source) on = Mensch / off = KI, Gabi + Gabi Ruhe off, Gabi looping off;
+commentary_voice reroute_audio, unmuted, Monitor and Output (both modes);
+Streckenvideo / Streckenführung (image_source "file") / Streckenort zoom = today's
+file. FOUND: the stream PC has the shared Drive as G: (".shortcut-targets-by-id/
+…/Stream Sharing/Tracks & Logos/<Track> Track.png", "Strecken Videos/<Track>/
+*.mp4") -> `find_track_file` searches the configured folder (show_notes/videos,
+track_maps) AND the folder of the source's current file (picture: its folder,
+video: its folder's parent, one sub-level, folder name counts), words >= 4
+letters, common prefix >= 6 counts (Hockenheimrin), FILE_ALIASES replace the
+word (americas -> cota, mans -> lemans). show_runner._pick_track_video keeps a
+source file whose name / folder carries a track word when show_notes/videos has
+none for the track. Also notes, overlays (ports), iRacing track vs CLS, KI:
+script saved, Gabi videos. Menu group "Vor dem Stream". Checked read-only
+against his real OBS + CLS (PCCD R2 Red Bull Ring, Thomas). test_stream_mode.py
+(fake OBS / CLS / 5010), test_show_runner + test_settings_page pass. NOT applied
+on the real OBS yet. Same day: race_voice SAPI without a German voice refuses
+(Windows' English default had read the German lines at the end of the Combined
+Cup Interlagos stream - "Hausmeister auf Englisch"); race_commentator drops
+English Claude lines (`looks_english`) for the template. Restart 5000.
+
 **December 9, 2026 (NEW Stream Deck plugin "iRacing Kamera", `streamdeck_camera/`):**
 Andreas: since a sim update the camera-group keys of his Stream Deck plugin do
 nothing ("most exciting" and his name-based ATVO hotkeys still work) - most

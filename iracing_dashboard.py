@@ -6418,6 +6418,52 @@ def show_check():
                                               f"aktiviert (Port {cfg['obs'].get('port')})?"})
 
 
+
+# STREAM VORBEREITEN (stream_mode.py): KI- / Mensch-Stream umstellen + prüfen
+import stream_mode
+
+
+def _sm_iracing():
+    snap = poller.get() or {}
+    return bool(snap.get("connected")), snap.get("track") or ""
+
+
+def _sm_show_info():
+    sh = poller.show
+    return {"script": any((v or "").strip() for v in (sh.script or {}).values()),
+            "edited": bool(sh.edited), "avatar": sh.avatar_status()}
+
+
+stream_prep = stream_mode.StreamMode(
+    poller.show_obs, lambda: poller.show.cfg,
+    cfgs_live=lambda: [poller.show.cfg, poller.post_show.cfg],
+    set_director=poller.set_director, director_on=lambda: poller.director_enabled,
+    show_info=_sm_show_info, iracing=_sm_iracing)
+
+
+@app.route("/stream")
+def stream_page():
+    return stream_mode.PAGE_HTML
+
+
+@app.route("/stream/status")
+def stream_status():
+    try:
+        return jsonify(stream_prep.run(request.args.get("mode"), apply=False))
+    except Exception as e:
+        return jsonify({"mode": None, "items": [{"group": "Fehler", "name": str(e), "ok": False,
+                                                 "detail": "", "changed": False}], "bad": 1})
+
+
+@app.route("/stream/apply", methods=["POST"])
+def stream_apply():
+    body = request.get_json(silent=True) or {}
+    try:
+        return jsonify(stream_prep.run(body.get("mode"), apply=True))
+    except Exception as e:
+        return jsonify({"mode": None, "items": [{"group": "Fehler", "name": str(e), "ok": False,
+                                                 "detail": "", "changed": False}], "bad": 1})
+
 AVATAR_HTML = r"""<!DOCTYPE html>
 <html lang="de"><head><meta charset="UTF-8"><title>Avatar-Test</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
