@@ -68,7 +68,8 @@ SYSTEM_PROMPT = (
     "Vorgeschichte. Nenne Fahrer mit Vor- und Nachnamen oder nur Nachnamen. Abstände mit "
     "Komma (0,4 Sekunden). Im Qualifying (session = Qualifying): delta_to_pole_s < 0 heißt "
     "schneller als die aktuelle Pole, > 0 langsamer; predicted_position ist eine Hochrechnung "
-    "(sag \"auf Kurs zu Platz …\"), lap_time ist offiziell. Fährt ein Fahrer noch ohne Zeit "
+    "(sag \"auf Kurs zu Platz …\"), lap_time ist offiziell. margin_s ist der Vorsprung der "
+    "neuen Pole auf margin_to – ohne margin_to nenne keinen anderen Fahrer. Fährt ein Fahrer noch ohne Zeit "
     "(kein lap_time), stell ihn vor – Auto, Team, Aufwärmrunde oder schnelle Runde. Erwähne NIE, "
     "dass jemand noch keine Zeit oder keine gezeitete Runde hat, und beginne nicht jeden Satz gleich. Steht quali_abschnitt im Kontext, ist gerade nur diese "
     "Klasse (AM oder PRO) auf der Strecke – du kannst es erwähnen; die Klasse eines Fahrers steht "
@@ -168,6 +169,8 @@ def facts_from(entry: dict) -> dict | None:
         f.update(session="Qualifying", lap_time=info.get("lap_time_str"), position=info.get("position"),
                  gap_to_pole_s=_gap_r(info.get("gap_to_pole")), new_pole=bool(info.get("new_pole")),
                  margin_s=_gap_r(info.get("margin")), kept_pole=bool(info.get("kept_pole")))
+        if info.get("margin") and info.get("margin_to"):
+            f["margin_to"] = info["margin_to"]   # the margin_s is to this driver (P2 now)
     else:
         return None
     if entry.get("klasse"):
@@ -401,6 +404,10 @@ class Commentator:
         self.last_info = ""
         self._thinking_off_ok = True
         self.on_line = None            # callback(line dict) for every published line (voice)
+        # every line also goes to <log_dir>/kommentar_<date>.jsonl (set by the
+        # dashboard; None = no file) — to check afterwards what Gabi said and
+        # from which facts (Interlagos 16.12.: a wrong "pole" line, no record)
+        self.log_dir: Path | None = None
         self.played: set = set()       # line ids the voice page finished (or skipped)
         self.cancelled: set = set()    # show lines cut short (operator "next")
 
@@ -430,6 +437,7 @@ class Commentator:
                 line["mood"] = mood
             self.lines.appendleft(line)
             self._next_id += 1
+        self._log_line(line)
         if self.on_line is not None:
             try:
                 self.on_line(dict(line))
@@ -513,6 +521,25 @@ class Commentator:
                     "last_error": self.last_error}
 
     # -- internals ------------------------------------------------------------
+    def _log_line(self, line: dict, facts: dict | None = None):
+        """Append the line (+ the facts it was made from) to today's log file.
+        A failing write never stops the commentary."""
+        if not self.log_dir:
+            return
+        try:
+            rec = {"zeit": time.strftime("%H:%M:%S", time.localtime(line["t"])), **line}
+            if facts:
+                rec["fakten"] = facts
+            if line.get("source") == "claude":
+                rec["model"] = self.cfg.get("model")
+            d = Path(self.log_dir)
+            d.mkdir(parents=True, exist_ok=True)
+            with open(d / f"kommentar_{time.strftime('%Y-%m-%d', time.localtime(line['t']))}.jsonl",
+                      "a", encoding="utf-8") as fh:
+                fh.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
+        except Exception as e:
+            self.last_info = f"Kommentar-Log: {e}"
+
     def _publish(self, text: str, f: dict, now: float, source: str):
         with self._lock:
             if (self.lines and now - self.lines[0]["t"] < MIN_GAP_S
@@ -522,6 +549,7 @@ class Commentator:
                     "kind": f["kind"], "source": source, "mood": mood_of(f)}
             self.lines.appendleft(line)
             self._next_id += 1
+        self._log_line(line, f)
         if self.on_line is not None:
             try:
                 self.on_line(dict(line))

@@ -126,8 +126,9 @@ class QualiState:
                 continue
             field = sorted(x.get("best") for x in by_class.get(c.get("class_id"), []))
             pos = 1 + sum(1 for x in field if x < b - 1e-4)
-            others = [x.get("best") for x in by_class.get(c.get("class_id"), []) if x["idx"] != idx]
-            prev_pole = min(others) if others else None
+            others = [x for x in by_class.get(c.get("class_id"), []) if x["idx"] != idx]
+            prev_car = min(others, key=lambda x: x.get("best")) if others else None
+            prev_pole = prev_car.get("best") if prev_car else None
             on_air = director.current is not None and director.current.car["idx"] == idx
             if pos > LOG_TOP_N and not on_air:
                 continue
@@ -135,6 +136,8 @@ class QualiState:
             info = {"lap_time": round(b, 3), "lap_time_str": fmt_lap(b), "position": pos,
                     "gap_to_pole": gap, "new_pole": pos == 1,
                     "margin": round(prev_pole - b, 3) if pos == 1 and prev_pole else None,
+                    # who the margin is to — without it Claude named someone (16.12.)
+                    "margin_to": prev_car.get("name") if pos == 1 and prev_car else None,
                     "improved_from": round(old, 3) if old else None,
                     # was already on pole and only went faster
                     "kept_pole": bool(pos == 1 and old and (prev_pole is None or old <= prev_pole))}

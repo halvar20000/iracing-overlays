@@ -236,6 +236,16 @@ _cur_is_race / _cur_is_quali). New director mode "practice" = the quali logic
 quali starts fresh; commentary SILENT in practice (Commentator.feed(silent=)),
 talking points now in practice too. test_quali_director practice block,
 test_show_runner source_track_file. Restart 5000.
+FOLLOW-UP 3 (VOD 26:23 "Herbrig schiebt sich auf Pole, 0,66 s vor Wuschnakowski";
+his 1:48.206 was P3, Kuebler 1:47.738 official since 20:02): in LONE QUALIFY
+CarIdxBestLapTime stayed empty for cars still on their run; only Brandt (done,
+1:48.866 = exactly the 0.66) was known. _build_driver_list now fills best_lap from
+the session's ResultsPositions FastestTime when quicker / missing (not race, not a
+recorded replay). The pole margin carries `margin_to` (name) + prompt rule - Claude
+had guessed "Wuschnakowski". NEW commentary log: Commentator.log_dir (dashboard =
+logs/) -> logs/kommentar_<date>.jsonl, every line (moderation + REGIE) with its
+facts and source. test_lone_quali_best.py (real driver list, log numbers),
+test_race_commentator log block. Restart 5000.
 
 **December 9, 2026 (NEW Stream Deck plugin "iRacing Kamera", `streamdeck_camera/`):**
 Andreas: since a sim update the camera-group keys of his Stream Deck plugin do

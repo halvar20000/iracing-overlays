@@ -188,5 +188,24 @@ check("quali: a car from the field at most every 45 s (no roll call)", len(said_
 nt2 = rc.facts_from(entry(64.0, "field", "Ohne Team", {"quali": True, "car": "BMW", "team": None}))
 check("team template skipped without a team", all("fährt für" not in rc.template_line(nt2, random.Random(i)) for i in range(30)))
 
+# --- log file: every line + its facts (Interlagos 16.12.: no record of what was said) ---
+import tempfile, json as _json
+from pathlib import Path
+Commentator = rc.Commentator
+_td = tempfile.mkdtemp()
+cl = Commentator(random.Random(5), dict(TEMPLATE_CFG))
+cl.log_dir = _td
+cl.say_show("Hallo und willkommen", "intro")
+cl.feed([{"t": 1.0, "kind": "quali_lap", "car_idx": 6, "car_number": "67", "name": "Thomas Herbrig",
+          "reason": "x", "info": {"lap_time": 108.206, "lap_time_str": "1:48.206", "position": 3,
+                                  "gap_to_pole": 0.468, "new_pole": False}}], {})
+_files = list(Path(_td).glob("kommentar_*.jsonl"))
+_recs = [_json.loads(x) for x in _files[0].read_text(encoding="utf-8").splitlines()] if _files else []
+check("log: moderation + commentary line written", len(_recs) >= 2 and _recs[0]["text"] == "Hallo und willkommen", _recs)
+check("log: commentary line carries its facts", any((r.get("fakten") or {}).get("position") == 3 for r in _recs), _recs)
+cl2 = Commentator(random.Random(5), dict(TEMPLATE_CFG))
+cl2.say_show("ohne Datei")
+check("log: no log_dir = no file (tests, other users)", cl2.log_dir is None)
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 raise SystemExit(1 if fails else 0)

@@ -338,6 +338,7 @@ class TelemetryPoller:
         import replay_log_events
         self.replay_log = replay_log_events.ReplayLogEvents(Path(__file__).resolve().parent / "logs")
         self.commentator = Commentator()  # KOMMENTAR: REGIE log -> German lines
+        self.commentator.log_dir = Path(__file__).resolve().parent / "logs"   # kommentar_<date>.jsonl
         self.voice = Voice(self.commentator.cfg)   # STIMME: each line spoken (OBS /commentary/voice)
         self._weekend: dict = {}
         # SENDEABLAUF (show_runner.py): moderation before the race, then REGIE
@@ -1873,7 +1874,24 @@ class TelemetryPoller:
                     is_race = "race" in (s.get("SessionType") or "").lower()
                     is_quali = ("qualify" in (s.get("SessionType") or "").lower()
                                 or "qualify" in (s.get("SessionName") or "").lower())
+                    official = s.get("ResultsPositions") or []
                     break
+            else:
+                official = []
+            # LONE QUALIFY (Interlagos 16.12.): CarIdxBestLapTime stayed empty for
+            # cars still on their run — REGIE / Gabi called Herbrig's 1:48.2 "pole"
+            # while Kuebler's 1:47.7 already stood in the official results. Not
+            # race: take the official FastestTime where it is quicker / the only
+            # one. Not in a recorded replay (the results there are already final).
+            recorded = bool(ir["IsReplayPlaying"]) and (ir["ReplayFrameNumEnd"] or 0) > 600
+            if not is_race and official and not recorded:
+                best_lap = list(best_lap)
+                for r in official:
+                    i, ft = r.get("CarIdx"), r.get("FastestTime") or 0
+                    if i is None or not (0 < ft) or i >= len(best_lap):
+                        continue
+                    if not (best_lap[i] and best_lap[i] > 0) or ft < best_lap[i]:
+                        best_lap[i] = ft
         except Exception:
             pass
         self._cur_is_race = is_race
