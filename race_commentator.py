@@ -455,10 +455,11 @@ class Commentator:
         for e in log_entries or []:
             self._seen_log.add((e.get("t"), e.get("kind"), e.get("car_idx")))
 
-    def feed(self, log_entries, context=None, now: float | None = None):
+    def feed(self, log_entries, context=None, now: float | None = None, silent: bool = False):
         """New director log entries (any order, already-seen ones ignored).
         `context` is a dict or a callable returning one (only called when
-        there is something new to say)."""
+        there is something new to say). `silent`: mark them seen, say nothing
+        (REGIE in practice)."""
         now = time.time() if now is None else now
         new = []
         for e in log_entries or []:
@@ -467,6 +468,8 @@ class Commentator:
                 continue
             self._seen_log.add(k)
             new.append(e)
+        if silent:
+            return
         new.sort(key=lambda e: e.get("t") or 0)
         if new and callable(context):
             try:

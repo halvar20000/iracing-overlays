@@ -2097,7 +2097,11 @@ class TelemetryPoller:
             vdir = Path(__file__).resolve().parent / vdir
         has_any, vpath = show_runner.find_track_video(vdir, track.get("name") or "", track.get("config") or "")
         if has_any:
-            facts["streckenvideo"] = vpath is not None      # False: the moderation does not announce one
+            # False: the moderation does not announce one. The source may already
+            # hold today's video from the shared Drive (Stream vorbereiten) —
+            # Interlagos 16.12. had none in show_notes/videos -> no video at all
+            facts["streckenvideo"] = vpath is not None or bool(
+                vid and show_runner.source_track_file(self.show_obs, vid, track.get("name") or ""))
         if ri is None:
             self.show.last_error = "CLS-Daten nicht erreichbar (läuft die Meisterschaft auf 5010?)"
         return facts
@@ -2213,8 +2217,9 @@ class TelemetryPoller:
 
     def _maybe_talking_point(self):
         """A prepared talking point (/show) when the commentary has been quiet
-        for a while — qualifying and race, at most every points_every_s."""
-        if not (self._cur_is_quali or self._cur_is_race) or self.ir["SessionState"] != 4:
+        for a while — practice (since 2026-12-17), qualifying and race, at most
+        every points_every_s."""
+        if self.ir["SessionState"] != 4:
             return
         now = time.time()
         cfg = self.show.cfg
@@ -2250,8 +2255,11 @@ class TelemetryPoller:
             return
         # qualifying: REGIE follows the fastest driver and the flying laps that
         # threaten the front (quali_director.py); race as before
-        mode = "quali" if self._cur_is_quali else "race"
-        racing = (self.ir["SessionState"] == 4) and (self._cur_is_race or self._cur_is_quali)
+        # practice / warm-up: the quali logic picks the shots (fast and flying
+        # laps, the field on track) — before, REGIE stood still and the camera
+        # stayed on whatever car it had, Interlagos 16.12.: 13 min on a car in the pits
+        mode = "quali" if self._cur_is_quali else "race" if self._cur_is_race else "practice"
+        racing = self.ir["SessionState"] == 4
         cars = [{"idx": d["car_idx"], "number": str(d["car_number"]), "name": d["name"],
                  "class_id": d.get("class_id"), "class_name": d.get("class_name"),
                  "progress": self._director_progress(d), "on_pit": d["on_pit_road"],
@@ -2300,7 +2308,7 @@ class TelemetryPoller:
                     c["proam"] = self.proam.lookup(c.get("uid"))
         except Exception:
             pass
-        if mode == "quali":
+        if mode == "quali":           # not in practice: the WCT split is a quali rule
             try:
                 self._quali_class_filter(cars, t_sess)
             except Exception as e:
@@ -2830,8 +2838,11 @@ class TelemetryPoller:
                 self._announce_quali_phase()
             except Exception as e:
                 print(f"[regie] quali phase: {e}")
+            # practice: the camera picks only — the quali lines ("neue Pole" ...)
+            # would be wrong there; talking points fill the quiet
             self.commentator.feed(self.director.log,
-                                  lambda: self._commentary_context(driver_list, track_name))
+                                  lambda: self._commentary_context(driver_list, track_name),
+                                  silent=self.director.mode == "practice")
 
         snap = {
             "connected": True,

@@ -21,7 +21,9 @@ Inputs per tick (`tick()`):
   events     new incidents / overtakes (dashboard feed dicts, any order;
              already-seen ids are ignored)
   racing     True while the race is green (SessionState 4)
-  mode       "race" (default) or "quali" — qualifying logic in quali_director.py
+  mode       "race" (default) or "quali" — qualifying logic in quali_director.py;
+             "practice" = the quali logic too (fast laps, flying laps, the field —
+             never a car in the pits), its own mode so quali starts fresh
              (fastest driver + flying laps that threaten the front, lap results)
   t_session  session clock (s) — quali lap timing; falls back to `now`
 """
@@ -223,7 +225,7 @@ class RaceDirector:
             self.green_lead = lead
         self._note_visible(now, cam_idx, by_idx)
         t = now if t_session is None else t_session
-        if mode == "quali":
+        if mode in ("quali", "practice"):
             self.quali.update(now, t, cars, self)    # lap tracking runs even while paused
         if mode == "race":
             shot = self._caution_change(now, caution, live, lead, groups)
@@ -231,7 +233,7 @@ class RaceDirector:
                 return shot
         if now < self.paused_until:
             return None
-        if mode == "quali":                      # no replays in quali
+        if mode in ("quali", "practice"):        # no replays in quali / practice
             cands = self.quali.candidates(self, now, t, live, by_idx, fresh, cars)
         else:
             replay, live_events = self._event_replay(now, fresh, by_idx, groups, lead)

@@ -223,5 +223,18 @@ check("WCT quali: after the switch an AM car only to finish a lap begun before i
       all(k == "attack" and t <= 475 for t, i, k in after), after[:5])
 check("WCT quali: PRO cars on screen after the switch", any(i in (2, 3) for t, i, k in seen_cls if t > 480))
 
+# --- PRACTICE (Interlagos 16.12.: REGIE stood still, camera on a car in the pits) --
+# car 0 sits in the pits all session, cars 1 + 2 drive: the camera goes to them
+PRACT = [Car(0, [], leave_at=1e9), Car(1, [100.0, 99.5, 99.8], leave_at=0.0), Car(2, [101.0, 100.2], leave_at=20.0)]
+pr_cams = []
+dp = run(PRACT, 400.0, mode="practice", on_tick=lambda t, d, cam: pr_cams.append((t, cam)))
+check("practice: REGIE cuts to cars on track", {c for t, c in pr_cams if t > 30} & {1, 2}, set(c for t, c in pr_cams))
+check("practice: never the car in the pits", all(c != 0 for t, c in pr_cams if t > 30))
+check("practice: mode kept as practice", dp.mode == "practice")
+dp.tick(401.0, [{"idx": 1, "number": "11", "name": "x", "class_id": 1, "progress": 5.0, "on_pit": False,
+                 "in_world": True, "est_lap": 100.0, "best": 0.0}], GROUPS, 1, [], racing=True, mode="quali",
+        t_session=401.0)
+check("practice -> quali: the quali starts fresh (no practice pole)", not dp.quali.best and dp.mode == "quali")
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 raise SystemExit(1 if fails else 0)

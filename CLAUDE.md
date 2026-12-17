@@ -225,6 +225,17 @@ FOLLOW-UP (Combined Cup 16.12.: macro 19:39, start_at 19:40 -> Gabi after 1 min
 of intro): the moderation starts at show_config start_at, the macro only starts
 the stream. /stream (KI) now shows "OBS-Makro: Stream spätestens um HH:MM" =
 start_at - stream_mode.intro_min (4) as an orange box + note item (`macro_time`).
+FOLLOW-UP 2 (Interlagos 16.12.: no track video, then 13 min of practice with the
+camera on Andreas's car in the pits): (1) facts streckenvideo was False (no
+Interlagos file in show_notes/videos) -> no video, no announcement. Now
+`show_runner.source_track_file()` (file / folder name of the media source carries
+a track word, aliases incl. interlagos) counts for the facts too (dashboard) and
+for _pick_track_video. (2) REGIE did NOTHING outside quali / race (racing needed
+_cur_is_race / _cur_is_quali). New director mode "practice" = the quali logic
+(fast / flying laps, field on track, never a car in the pits), its own mode so the
+quali starts fresh; commentary SILENT in practice (Commentator.feed(silent=)),
+talking points now in practice too. test_quali_director practice block,
+test_show_runner source_track_file. Restart 5000.
 
 **December 9, 2026 (NEW Stream Deck plugin "iRacing Kamera", `streamdeck_camera/`):**
 Andreas: since a sim update the camera-group keys of his Stream Deck plugin do

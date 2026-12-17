@@ -1101,5 +1101,16 @@ check("zwischenstand: runs to the end", wait_for(lambda: rI.state == "done", 20,
 check("zwischenstand: back to iRacing, REGIE off then on again", obsI.current == "iRacing" and evI == ["off", "on"],
       (obsI.current, evI))
 
+# --- source_track_file: the Drive video already in the source counts (Interlagos 16.12.) ---
+class _SrcObs:
+    def __init__(self, f): self.f = f
+    def input_settings(self, name): return {"settings": {"local_file": self.f}}
+check("source file in a track folder counts (Interlagos alias)",
+      sr.source_track_file(_SrcObs(r"G:\\Stream Sharing\\Strecken Videos\\Interlagos\\runde.mp4"),
+                           "Streckenvideo", "Autódromo José Carlos Pace") == "runde.mp4")
+check("another track's file does not count",
+      sr.source_track_file(_SrcObs("C:/v/snetterton_200.mp4"), "Streckenvideo", "Autódromo José Carlos Pace") is None)
+check("empty source does not count", sr.source_track_file(_SrcObs(""), "Streckenvideo", "Interlagos") is None)
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 raise SystemExit(1 if fails else 0)

@@ -348,6 +348,20 @@ def replay_round(roundinfo: dict | None, track_name: str, notes_dir: Path | None
 VIDEO_EXT = (".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v", ".flv")
 
 
+def source_track_file(obs, source: str, track: str) -> str | None:
+    """File name of the media source when its file or folder name carries a
+    word of the track (the page "Stream vorbereiten" puts the Drive video
+    there), else None."""
+    try:
+        raw = obs.input_settings(source)["settings"].get("local_file") or ""
+        cur = Path(raw.replace("\\", "/"))
+        want = _words(with_aliases(track))
+        got = set(re.findall(r"[a-zäöüßó]+", (cur.stem + " " + cur.parent.name).lower()))
+        return cur.name if cur.name and want & got else None
+    except Exception:
+        return None
+
+
 def find_track_video(video_dir: Path, track: str, track_cfg: str = "") -> tuple[bool, Path | None]:
     """(folder has videos?, the one for this track or None) — longest shared
     distinctive word of the file name and the track name wins."""
@@ -1728,15 +1742,10 @@ class ShowRunner:
             # the page "Stream vorbereiten" (stream_mode.py) may have put the
             # track's video from the shared Drive into the source: keep it when
             # its file or folder name carries a word of the track (2026-12-17)
-            try:
-                cur = Path(self.obs.input_settings(vid)["settings"].get("local_file") or "")
-                want = _words(with_aliases(self.facts.get("strecke") or ""))
-                got = set(re.findall(r"[a-zäöüßó]+", (cur.stem + " " + cur.parent.name).lower()))
-                if cur.name and want & got:
-                    self._note(f"Streckenvideo: {cur.name} (schon in der Quelle)")
-                    return True
-            except Exception:
-                pass
+            cur = source_track_file(self.obs, vid, self.facts.get("strecke") or "")
+            if cur:
+                self._note(f"Streckenvideo: {cur} (schon in der Quelle)")
+                return True
             self._note(f"Kein Streckenvideo für {self.facts.get('strecke') or 'diese Strecke'} in {d.name}/ – ohne Video")
             return False
         if self._obs(lambda: self.obs.set_media_file(vid, str(path), **MEDIA_ONCE), f"Video-Datei {path.name}"):
