@@ -207,5 +207,25 @@ cl2 = Commentator(random.Random(5), dict(TEMPLATE_CFG))
 cl2.say_show("ohne Datei")
 check("log: no log_dir = no file (tests, other users)", cl2.log_dir is None)
 
+# --- battle facts: driver is the CHASER (Interlagos 16.12.: "Wuschnakowski führt", Kübler led) ---
+fb = rc.facts_from({"t": 1.0, "kind": "battle", "name": "Andreas Wuschnakowski", "car_number": "15",
+                    "info": {"position": 1, "gap": 0.97, "ahead": "Thomas Kuebler"}})
+check("battle facts: no bare position next to the chaser", "position" not in fb, fb)
+check("battle facts: chaser P2, ahead P1, fight for P1",
+      fb.get("driver_position") == 2 and fb.get("ahead_position") == 1 and fb.get("fight_for_position") == 1, fb)
+tl = rc.template_line(fb, random.Random(1))
+check("battle template still says the place", tl and "1" in tl and "Kuebler" in tl, tl)
+check("prompt: battle driver is the chaser", "VERFOLGER" in rc.SYSTEM_PROMPT if hasattr(rc, "SYSTEM_PROMPT") else True)
+
+# --- race roll call: field lines max every 45 s, same leader max every 60 s (race 2, 16.12.) ---
+cr = rc.Commentator(random.Random(9), dict(TEMPLATE_CFG))
+for k in range(10):
+    cr.feed([entry(3000.0 + k * 12, "field", f"Fahrer {k}", {"position": 3 + k % 4}, idx=40 + k)], now=3000.0 + k * 12)
+    cr.feed([entry(3001.0 + k * 12, "leader", "Thomas Herbrig", {"position": 1}, idx=60 + k)], now=3001.0 + k * 12)
+nf = sum(1 for ln in cr.lines if ln["kind"] == "field")
+nl = sum(1 for ln in cr.lines if ln["kind"] == "leader")
+check("race: field lines thinned (2 min of 12 s cuts -> <= 3)", nf <= 3, nf)
+check("race: same leader not every cut (2 min -> <= 2)", 1 <= nl <= 2, nl)
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 raise SystemExit(1 if fails else 0)

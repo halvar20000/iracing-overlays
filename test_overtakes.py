@@ -135,6 +135,37 @@ ot=overtakes(p)
 check("O9 AM passing AM, place inside AM", len(ot)==1 and ot[0][0]==2 and "for P1" in ot[0][1]
       and p._overtakes[0]["proam"] == "AM", str(ot))
 
+# O10: the pass for the win AT the S/F line (Interlagos 16.12. race 2, Kuebler on
+# Herbrig, not reported): iRacing's CarIdxLap counts up a few ticks AFTER the pct
+# wraps, so the car crossing first drops a lap for a moment -> a fake swap, and
+# the pair-churn guard then threw away the real pass a second later.
+class LagSim(Sim):
+    def run(self, seconds):
+        lag = {}
+        for _ in range(int(seconds/DT)):
+            self.t += DT
+            for i in range(len(self.pcts)):
+                old = self.pcts[i]
+                self.pcts[i] += self.v_fn(self.t, i)*DT/L
+                if int(self.pcts[i]) > int(old):
+                    lag[i] = 3                       # lap counter 3 ticks late
+            f = base_fields(self.t, self.pcts, [3]*4, [False]*4, [0]*4)
+            for i, k in list(lag.items()):
+                if k > 0:
+                    f["CarIdxLap"][i] -= 1
+                    lag[i] = k - 1
+            self.p.ir.fields = f
+            self.p._update_incidents()
+p=dash.TelemetryPoller(poll_hz=10)
+def v10(t, i):
+    if i == 1 and t >= 1.0: return 50.0               # car 1 slightly quicker
+    return 45.0
+# car 0 just ahead, both ~10 m before the line; car 1 gets by right at / after it
+LagSim(p, v10, start=[2.9975, 2.9960, 2.30, 2.10]).run(14.0)
+ot = overtakes(p)
+check("O10 pass at the S/F line is reported once (car 1 for P1)",
+      len(ot) == 1 and ot[0][0] == 1 and "for P1" in ot[0][1], str(ot))
+
 print()
 print("ALL PASS" if not failures else f"FAILURES: {failures}")
 sys.exit(1 if failures else 0)

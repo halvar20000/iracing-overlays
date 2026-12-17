@@ -499,6 +499,7 @@ class TelemetryPoller:
         # Overtake feed (separate panel from incidents)
         self._overtakes = deque(maxlen=30)
         self._ot_prev_rank = {}          # car_idx -> live race rank last tick
+        self._ot_laps: dict = {}         # car_idx -> last S/F-corrected progress (overtakes)
         self._caution_seen = False       # a full-course yellow is on (until the green)
         self._ot_pending = {}            # (x,y) -> {"t0":…, "pos":…}
         # laps 1-2: overtakes go to the feed, but never to the /ticker
@@ -1156,6 +1157,7 @@ class TelemetryPoller:
         if sess_state != 4 or not self._is_race_session():
             self._ot_pending.clear()
             self._ot_prev_rank = {}
+            self._ot_laps.clear()
             return
         # live progress for every in-world car
         prog = {}
@@ -1165,7 +1167,10 @@ class TelemetryPoller:
             if surf == SURFACE_NOT_IN_WORLD or pct is None or pct < 0:
                 continue
             lap = laps_arr[idx] if idx < len(laps_arr) else 0
-            prog[idx] = (lap or 0) + max(pct, 0.0)
+            # S/F glitch removed: the car crossing first used to drop a lap for a
+            # tick -> a fake swap, and the churn guard then threw away the REAL
+            # pass at the line (Kübler for the win, Interlagos 16.12. race 2)
+            prog[idx] = self._sf_progress(self._ot_laps, idx, lap, pct)
         order = sorted(prog, key=lambda i: -prog[i])
         if order:
             self._ot_early = self._ot_gate.early(prog[order[0]])
@@ -2550,6 +2555,21 @@ class TelemetryPoller:
         resume = time.time() + REPLAY_SETTLE_S
         self._own_replay_until = resume
         self.director.after_replay(resume)
+
+    @staticmethod
+    def _sf_progress(store: dict, idx, lap, pct) -> float:
+        """lap + pct without iRacing's S/F glitch (see _director_progress);
+        `store` keeps each car's last value."""
+        pct = max(pct or 0.0, 0.0)
+        raw = (lap or 0) + pct
+        prev = store.get(idx)
+        prog = raw
+        if prev is not None and (pct < 0.1 or pct > 0.9):
+            best = min((raw - 1, raw, raw + 1), key=lambda v: abs(v - prev))
+            if abs(best - prev) < 0.05:       # a real move, not a replay seek
+                prog = best
+        store[idx] = prog
+        return prog
 
     def _director_progress(self, d: dict) -> float:
         """lap + pct, with iRacing's S/F glitches removed. At the line the

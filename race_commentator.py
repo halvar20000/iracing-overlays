@@ -68,7 +68,9 @@ SYSTEM_PROMPT = (
     "Vorgeschichte. Nenne Fahrer mit Vor- und Nachnamen oder nur Nachnamen. Abstände mit "
     "Komma (0,4 Sekunden). Im Qualifying (session = Qualifying): delta_to_pole_s < 0 heißt "
     "schneller als die aktuelle Pole, > 0 langsamer; predicted_position ist eine Hochrechnung "
-    "(sag \"auf Kurs zu Platz …\"), lap_time ist offiziell. margin_s ist der Vorsprung der "
+    "(sag \"auf Kurs zu Platz …\"), lap_time ist offiziell. Bei kind = battle ist driver der "
+    "VERFOLGER (Platz driver_position), ahead liegt VOR ihm (Platz ahead_position) – driver führt "
+    "nie und verteidigt nichts. margin_s ist der Vorsprung der "
     "neuen Pole auf margin_to – ohne margin_to nenne keinen anderen Fahrer. Fährt ein Fahrer noch ohne Zeit "
     "(kein lap_time), stell ihn vor – Auto, Team, Aufwärmrunde oder schnelle Runde. Erwähne NIE, "
     "dass jemand noch keine Zeit oder keine gezeitete Runde hat, und beginne nicht jeden Satz gleich. Steht quali_abschnitt im Kontext, ist gerade nur diese "
@@ -105,6 +107,7 @@ def quali_phase(fmt: dict, elapsed_s: float) -> str:
 
 
 QUALI_FIELD_EVERY_S = 45.0   # qualifying: at most one "car from the field" line this often
+LEADER_SAY_SAME_S = 60.0     # "X führt weiter" for the same leader at most this often
 ATTACK_SAY_MIN_PCT = 0.4     # a flying lap is commented once this much of it is done
 ATTACK_SAY_EVERY_S = 25.0    # at most one attack line this often
 ATTACK_SAY_CAR_S = 100.0     # ... and one per car and lap
@@ -133,7 +136,12 @@ def facts_from(entry: dict) -> dict | None:
     kind, info = entry.get("kind"), entry.get("info") or {}
     f = {"kind": kind, "driver": entry.get("name") or "", "number": entry.get("car_number")}
     if kind == "battle":
-        f.update(position=info.get("position"), ahead=info.get("ahead"), gap_s=info.get("gap"))
+        # driver = the CHASER. A bare "position" (= the place fought for) next to
+        # his name made Claude say "Wuschnakowski führt, Kübler im Nacken" while
+        # Kübler led every lap (Interlagos 16.12., race 1 + the end of race 2)
+        p = info.get("position")
+        f.update(fight_for_position=p, driver_position=(p + 1) if isinstance(p, int) else None,
+                 ahead=info.get("ahead"), ahead_position=p, gap_s=info.get("gap"))
     elif kind == "field" and info.get("quali"):
         # only what IS there: an empty lap_time / position made Claude say
         # "noch ohne gezeitete Runde" about every driver (2026-10-16)
@@ -235,10 +243,10 @@ TEMPLATES = {
         "{lap_time} für {driver}, das ist Platz {position}.",
     ],
     "battle": [
-        "Kampf um Platz {position}: {driver} liegt nur {gap} Sekunden hinter {ahead}.",
-        "{driver} macht Druck auf {ahead} – {gap} Sekunden, es geht um Platz {position}.",
-        "Spannendes Duell um P{position}: {ahead} vorne, {driver} direkt dahinter.",
-        "{ahead} gegen {driver}, der Abstand im Kampf um Platz {position}: {gap} Sekunden.",
+        "Kampf um Platz {fight_for_position}: {driver} liegt nur {gap} Sekunden hinter {ahead}.",
+        "{driver} macht Druck auf {ahead} – {gap} Sekunden, es geht um Platz {fight_for_position}.",
+        "Spannendes Duell um P{fight_for_position}: {ahead} vorne, {driver} direkt dahinter.",
+        "{ahead} gegen {driver}, der Abstand im Kampf um Platz {fight_for_position}: {gap} Sekunden.",
     ],
     "leader": [
         "Blick an die Spitze: {driver} führt das Rennen an.",
@@ -376,7 +384,7 @@ def template_line(f: dict, rng: random.Random, avoid: set | None = None) -> str 
     # a template needing a fact we do not have is skipped
     usable = [t for t in options
               if all(vals.get(n) not in ("", None) for n in
-                     ("position", "ahead", "passed", "gap", "driver", "delta", "lap_time",
+                     ("position", "fight_for_position", "ahead", "passed", "gap", "driver", "delta", "lap_time",
                       "predicted_position", "car", "team") if "{" + n + "}" in t)]
     if not usable:
         return None
@@ -393,6 +401,7 @@ class Commentator:
         self._seen_log: set = set()
         self._recent_tpl: deque = deque(maxlen=6)
         self._last_quali_field = -1e9
+        self._last_leader = ("", -1e9)
         self._last_attack = -1e9
         self._attack_by_car: dict = {}
         self._next_id = 1
@@ -490,10 +499,17 @@ class Commentator:
                 continue
             # qualifying: a car "from the field" only every QUALI_FIELD_EVERY_S —
             # REGIE cuts every ~12 s, a line for each made a roll call
-            if f["kind"] == "field" and f.get("session") == "Qualifying":
+            # the race too: "X hält Platz 6, sechs Minuten bleiben" every 12 s for
+            # the whole of race 2 (Interlagos 16.12.) — the quiet is for talking points
+            if f["kind"] == "field":
                 if now - self._last_quali_field < QUALI_FIELD_EVERY_S:
                     continue
                 self._last_quali_field = now
+            if f["kind"] == "leader":
+                if (f.get("driver") == self._last_leader[0]
+                        and now - self._last_leader[1] < LEADER_SAY_SAME_S):
+                    continue
+                self._last_leader = (f.get("driver"), now)
             # qualifying attacks: worth a line once the lap means something, not
             # every cut ("X greift an, 0,01 schneller …" every 10 s — video 2026-10-16)
             if f["kind"] == "attack" and not f.get("first_lap"):

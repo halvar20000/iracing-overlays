@@ -246,6 +246,21 @@ had guessed "Wuschnakowski". NEW commentary log: Commentator.log_dir (dashboard 
 logs/) -> logs/kommentar_<date>.jsonl, every line (moderation + REGIE) with its
 facts and source. test_lone_quali_best.py (real driver list, log numbers),
 test_race_commentator log block. Restart 5000.
+FOLLOW-UP 4 (Twitch transcript of the 16.12. vs the race logs): (1) race 1:
+Kuebler led EVERY lap, Gabi said "Wuschnakowski führt, Kübler im Nacken" several
+times; end of race 2 "Herbrich verteidigt Platz 1" after Kuebler had passed. The
+director was RIGHT - battle facts carried driver (= the CHASER) + a bare
+`position` (= the place fought for), Claude read it as the chaser's place. Now
+fight_for_position / driver_position / ahead_position (no `position`), templates
+{fight_for_position}, prompt rule "driver ist der VERFOLGER". (2) Kuebler's pass
+for the win AT the S/F line (race 2, ~1130 s) was never reported: overtake
+detection used raw lap + pct, the lap counter lags the pct wrap -> fake swap ->
+the pair-churn guard dropped the real pass. `_sf_progress()` (same correction as
+_director_progress, own store _ot_laps). (3) race 2 roll call ("X hält Platz 6,
+sechs Minuten bleiben" every 12 s): field lines max every 45 s in ALL sessions,
+the same leader max every LEADER_SAY_SAME_S 60 s. test_overtakes O10 (fails on the
+old code), test_race_commentator battle / roll-call blocks. Seen OK: Abspann
+results, quali lines before the end, fastest lap. Restart 5000.
 
 **December 9, 2026 (NEW Stream Deck plugin "iRacing Kamera", `streamdeck_camera/`):**
 Andreas: since a sim update the camera-group keys of his Stream Deck plugin do
