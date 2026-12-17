@@ -54,6 +54,10 @@ schiefgegangen. Stand: 03.12.2026 (nach Combined Cup Snetterton).
       (Ton über OBS, nicht stumm, Monitor and Output), **Streckenvideo,
       Streckenführung und Zoom-in auf die heutige Strecke** (sucht auch im
       geteilten Drive G:\…\Stream Sharing).
+- [ ] KI-Stream: das OBS-Makro auf die Zeit stellen, die oben im orangen
+      Kasten steht („Stream spätestens um … starten“ = Startzeit der
+      Moderation minus 4 Min Intro). Startet das Makro erst zur Startzeit,
+      beginnt Gabi sofort und vom Intro bleibt nichts.
 - [ ] Was danach noch **rot** ist, von Hand erledigen (z. B. fehlendes Video /
       Bild im Drive, Overlay nicht gestartet). Die Punkte unten, die die
       Seite erledigt, nur noch kurz gegenlesen.

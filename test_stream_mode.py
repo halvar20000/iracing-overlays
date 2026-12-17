@@ -237,4 +237,13 @@ with tempfile.TemporaryDirectory() as d:
         (p / n).write_bytes(b"x")
     check("9 plain name beats 'moto_2022'", stream_mode.find_track_image(p, "Red Bull Ring")[1].name == "Red Bull Ring.png")
 
+check("10 macro time", stream_mode.macro_time("19:45", 4) == "19:41" and stream_mode.macro_time("00:02", 4) == "23:58"
+      and stream_mode.macro_time("", 4) == "")
+with tempfile.TemporaryDirectory() as d:
+    sm, obs, cfg, cfgfile, live, director, posted, champ = make(Path(d))
+    r = sm.run("ki", apply=False)
+    check("10b KI run names the macro time", bool(r["macro_at"]) and any("OBS-Makro" in i["name"] for i in r["items"]))
+    r = sm.run("mensch", apply=False)
+    check("10c Mensch run has no macro hint", r["macro_at"] == "")
+
 print("ALL PASS" if not FAILS else f"{len(FAILS)} FAIL")

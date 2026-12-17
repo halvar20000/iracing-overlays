@@ -57,10 +57,24 @@ DEFAULTS = {
     "voice_source": "commentary_voice",
     "track_map_dir": "track_maps",         # Streckenführung pictures, named after the track
     "champ_url": "http://127.0.0.1:5010",
+    # KI stream: minutes of intro (song + slides) before the moderation starts;
+    # the OBS macro must start the stream this much before start_at
+    "intro_min": 4,
     # overlays that should run for any stream (port: name)
     "overlays": {"5002": "Ergebnis", "5005": "Tower", "5010": "Meisterschaft",
                  "5011": "Session / Countdown", "5015": "Duell", "5016": "Wetter"},
 }
+
+
+def macro_time(start_at: str, intro_min) -> str:
+    """'19:45', 4 -> '19:41' (latest time the OBS macro should start the stream)."""
+    try:
+        hh, mm = [int(x) for x in str(start_at or "").split(":")]
+        t = hh * 60 + mm - int(intro_min or 0)
+    except (TypeError, ValueError):
+        return ""
+    t %= 24 * 60
+    return f"{t // 60:02d}:{t % 60:02d}"
 
 
 def mode_cfg(show_cfg: dict) -> dict:
@@ -293,11 +307,21 @@ class StreamMode:
                 f"CLS sagt {race.get('streamer')} → {'KI' if suggested == 'ki' else 'Mensch'}-Stream")
 
         self._settings(mode, race, cfg, apply, add)
+        macro_at = ""
+        if mode == "ki":
+            start = (race or {}).get("start_at") or cfg.get("start_at") or ""
+            macro_at = macro_time(start, mc.get("intro_min"))
+            if macro_at:
+                add("Einstellungen", f"OBS-Makro: Stream spätestens um {macro_at} Uhr starten", None,
+                    f"Moderation (Gabi) beginnt um {start} Uhr - davor laufen "
+                    f"{mc.get('intro_min')} Min Intro mit Song. Startet das Makro später, "
+                    f"wird das Intro kürzer; startet es um {start}, beginnt Gabi sofort.")
         self._champ(race, mc, apply, add)
         self._obs_all(mode, race, cfg, mc, apply, add)
         self._files(track, cfg, mode, add)
         self._running(mode, race, mc, add)
         res = {"mode": mode, "suggested": suggested, "race": race, "applied": apply,
+               "macro_at": macro_at,
                "at": self.clock(), "items": items,
                "bad": sum(1 for i in items if i["ok"] is False)}
         self.last_run = res
@@ -586,6 +610,7 @@ PAGE_HTML = r"""<!doctype html>
   main { max-width: 960px; margin: 0 auto; padding: 16px; }
   h1 { font-size: 21px; margin: 4px 0 12px; } h1 span { color: var(--acc); }
   .race { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+  .macro { margin-top: 8px; padding: 6px 10px; border-radius: 6px; background: rgba(255,170,0,.15); border: 1px solid rgba(255,170,0,.5); }
   .race b { font-size: 17px; }
   .modes { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
   button { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
@@ -626,6 +651,8 @@ function show(d) {
     ? `<b>${esc(r.league_name)} · Lauf ${esc(r.round)} · ${esc(r.track)}</b><br>`
       + `<span class="d">${esc(r.name)} · Stream ${esc(r.start_at || "?")} Uhr · Streamer laut CLS: ${esc(r.streamer || "–")}</span>`
     : `<b>Heute kein Rennen in CLS</b>`;
+  if (d.macro_at) document.getElementById("race").innerHTML +=
+    `<div class="macro">🎬 OBS-Makro: Stream spätestens um <b>${esc(d.macro_at)} Uhr</b> starten</div>`;
   const groups = {};
   for (const i of d.items) (groups[i.group] = groups[i.group] || []).push(i);
   let h = "";

@@ -221,6 +221,10 @@ on the real OBS yet. Same day: race_voice SAPI without a German voice refuses
 (Windows' English default had read the German lines at the end of the Combined
 Cup Interlagos stream - "Hausmeister auf Englisch"); race_commentator drops
 English Claude lines (`looks_english`) for the template. Restart 5000.
+FOLLOW-UP (Combined Cup 16.12.: macro 19:39, start_at 19:40 -> Gabi after 1 min
+of intro): the moderation starts at show_config start_at, the macro only starts
+the stream. /stream (KI) now shows "OBS-Makro: Stream spätestens um HH:MM" =
+start_at - stream_mode.intro_min (4) as an orange box + note item (`macro_time`).
 
 **December 9, 2026 (NEW Stream Deck plugin "iRacing Kamera", `streamdeck_camera/`):**
 Andreas: since a sim update the camera-group keys of his Stream Deck plugin do
