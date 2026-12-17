@@ -231,4 +231,10 @@ with tempfile.TemporaryDirectory() as d:
     check("8 video found in the Drive folder by its folder name",
           obs.inputs["Streckenvideo"][1]["local_file"] == str(drive / "Oulton Park" / "Main.mp4"))
 
+with tempfile.TemporaryDirectory() as d:
+    p = Path(d)
+    for n in ("Red_Bull_Ring_moto_2022 Kopie.jpg", "Red_Bull_Ring_moto_2022.png", "Red_Bull_Ring.png", "Red Bull Ring.png"):
+        (p / n).write_bytes(b"x")
+    check("9 plain name beats 'moto_2022'", stream_mode.find_track_image(p, "Red Bull Ring")[1].name == "Red Bull Ring.png")
+
 print("ALL PASS" if not FAILS else f"{len(FAILS)} FAIL")

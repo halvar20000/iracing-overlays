@@ -139,6 +139,9 @@ FILE_ALIASES = {"americas": "cota", "mans": "lemans", "heures": "lemans", "spiel
                 "portimao": "algarve"}
 
 
+_STEM_OK = {"track", "map", "strecke", "gp", "main", "layout"}
+
+
 def _track_words(track: str) -> set:
     plain = "".join(c for c in __import__("unicodedata").normalize("NFKD", (track or "").lower())
                     if not __import__("unicodedata").combining(c))
@@ -179,16 +182,23 @@ def find_track_file(folders, track: str, exts) -> tuple[bool, Path | None]:
         folder = Path(folder)
         files = _files_in(folder, exts) if folder.is_dir() else []
         any_file = any_file or bool(files)
-        best, score = None, 0
+        ranked = []
         for p in files:
             words = set(re.findall(r"[a-zäöüßó]+", p.stem.lower()))
             if p.parent != folder:
                 words |= set(re.findall(r"[a-zäöüßó]+", p.parent.name.lower()))
             sc = _score(want, words)
-            if sc > score:
-                best, score = p, sc
-        if best:
-            return True, best
+            if sc > 0:
+                # same score: fewest extra words in the file name ("Red Bull
+                # Ring.png" before "Red_Bull_Ring_moto_2022.png", Thomas
+                # 2026-12-17), digits count as extra, then png / jpg, then name
+                stem = re.findall(r"[a-zäöüßó]+|\d+", p.stem.lower())
+                extra = sum(1 for w in stem if w not in _STEM_OK and not _score(want, {w})
+                            and not (len(w) < 4 and any(x.startswith(w) or w in x for x in want)))
+                ext = 0 if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".mp4") else 1
+                ranked.append((-sc, extra, ext, p.name, p))
+        if ranked:
+            return True, min(ranked)[-1]
     return any_file, None
 
 
