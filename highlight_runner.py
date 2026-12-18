@@ -145,6 +145,100 @@ def default_texts(info: dict) -> dict:
     return {"intro": intro, "outro": outro}
 
 
+# ---------------------------------------------------------------- cue sheet
+# Thomas voices the reel himself (2026-12-18): the recording pauses between the
+# scenes, so race times say nothing about WHERE a moment is in the video. Every
+# shot that goes on the recording gets a cue at the recording's own clock; at
+# the end <video>.srt (subtitle track for FilmCraft / DaVinci Resolve while
+# voicing, left out of the export) and <video>_sprechzettel.txt are written.
+def fmt_tc(t: float, srt: bool = False) -> str:
+    t = max(0.0, float(t))
+    h, rem = divmod(t, 3600)
+    m, sec = divmod(rem, 60)
+    if srt:
+        ms = int(round((sec - int(sec)) * 1000))
+        whole = int(sec)
+        if ms >= 1000:
+            whole, ms = whole + 1, ms - 1000
+        return f"{int(h):02d}:{int(m):02d}:{whole:02d},{ms:03d}"
+    return f"{int(h)}:{int(m):02d}:{int(sec):02d}" if h else f"{int(m)}:{int(sec):02d}"
+
+
+def cue_lines(cue: dict) -> list:
+    """Two short lines: what is on screen, then the suggestion to say."""
+    head = cue.get("title") or ""
+    who = cue.get("driver") or ""
+    if cue.get("car_number") and who:
+        who = f"#{cue['car_number']} {who}"
+    first = " · ".join(x for x in (cue.get("chapter"), head, who) if x)
+    out = [first] if first else []
+    if cue.get("text"):
+        out.append(cue["text"])
+    return out
+
+
+def cues_srt(cues: list) -> str:
+    blocks = []
+    for n, c in enumerate(cues, 1):
+        end = max(float(c["end"]), float(c["start"]) + 0.5)
+        blocks.append(f"{n}\n{fmt_tc(c['start'], True)} --> {fmt_tc(end, True)}\n"
+                      + "\n".join(cue_lines(c) or ["…"]) + "\n")
+    return "\n".join(blocks)
+
+
+def cues_text(cues: list, video: str = "") -> str:
+    out = ["SPRECHZETTEL – Highlight-Video" + (f"\n{video}" if video else ""),
+           "Zeit im Video · Dauer · Szene · Vorschlag", ""]
+    for c in cues:
+        dur = max(0.0, float(c["end"]) - float(c["start"]))
+        lines = cue_lines(c) or ["…"]
+        out.append(f"{fmt_tc(c['start'])}  ({dur:4.0f} s)  {lines[0]}")
+        for extra in lines[1:]:
+            out.append(f"               {extra}")
+        out.append("")
+    if cues:
+        out.append(f"Ende {fmt_tc(cues[-1]['end'])}")
+    return "\n".join(out) + "\n"
+
+
+CUE_FALLBACK_DIR = str(__import__("pathlib").Path(__file__).resolve().parent / "logs")  # video folder not writable
+
+
+def cue_paths(video: str):
+    """(srt, txt) next to the OBS recording (same folder, same name)."""
+    if not video:
+        return None, None
+    import os
+    base, _ext = os.path.splitext(video)
+    return base + ".srt", base + "_sprechzettel.txt"
+
+
+def pause_blocked(obs) -> str:
+    """OBS cannot PAUSE a recording that shares the stream encoder (Simple
+    output: Recording Quality "Same as stream"; Advanced: recording encoder
+    "Use stream encoder") — PauseRecord is accepted and nothing happens, so
+    every seek between scenes lands in the video (real run 2026-10-21).
+    Read from the active OBS profile; '' = fine or unknown."""
+    def param(cat, name):
+        try:
+            d = obs.call("GetProfileParameter", {"parameterCategory": cat, "parameterName": name})
+            return d.get("parameterValue") or d.get("defaultParameterValue") or ""
+        except Exception:
+            return None
+    mode = param("Output", "Mode")
+    if mode is None:
+        return ""
+    if (mode or "Simple").lower() == "simple":
+        if (param("SimpleOutput", "RecQuality") or "") == "Stream":
+            return ("OBS kann so nicht pausieren: Einstellungen → Ausgabe → Aufnahme → Aufnahmequalität "
+                    "steht auf „Gleich wie Stream“. Bitte z. B. „Hohe Qualität, mittlere Dateigröße“ "
+                    "wählen, dann neu starten.")
+    elif (param("AdvOut", "RecEncoder") or "") == "none":
+        return ("OBS kann so nicht pausieren: Einstellungen → Ausgabe → Aufnahme → Video-Encoder steht auf "
+                "„Stream-Encoder verwenden“. Bitte einen eigenen Encoder wählen, dann neu starten.")
+    return ""
+
+
 class HighlightRunner:
     def __init__(self, replay, obs=None, speaker=None, avatar=None, cfg: dict | None = None,
                  clock=time.time, sleep=time.sleep, pin=None, nav=None):
@@ -179,6 +273,8 @@ class HighlightRunner:
         self._still_ok, self._still_n, self._canvas = False, 0, (1920, 1080)
         self._card_until = 0.0
         self._card = None
+        self.cues: list = []          # [{start, end, kind, title, driver, car_number, chapter, text}]
+        self.cue_files: list = []
 
     # ------------------------------------------------------------- public
     def start(self, scenes: list, opts: dict | None = None) -> tuple[bool, str]:
@@ -200,6 +296,7 @@ class HighlightRunner:
             self.log = []
             self.rec_started = self.rec_paused = False
             self.rec_seconds, self._rec_from = 0.0, None
+            self.cues, self.cue_files = [], []
             self.started_at, self.ended_at = self.clock(), None
             self._fade_ok, self._fade_saved, self._program = False, None, None
             self._thread = threading.Thread(target=self._run, daemon=True, name="Highlights")
@@ -244,8 +341,57 @@ class HighlightRunner:
             "elapsed_s": round((self.ended_at or now) - self.started_at, 1) if self.started_at else 0,
             "log": self.log[-40:], "opts": {k: v for k, v in self.opts.items() if k not in ("intro", "outro")},
             "card": card,
+            "cues": [{**c, "start_tc": fmt_tc(c["start"]), "end_tc": fmt_tc(c["end"]) if c["end"] is not None else ""} for c in self.cues],
+            "cue_files": list(self.cue_files),
             "avatar": self.avatar.status("highlights") if (self.avatar is not None) else {},
         }
+
+    # ------------------------------------------------------------- cues
+    def video_time(self) -> float:
+        """Seconds of recording so far (paused stretches left out)."""
+        now = self.clock()
+        return self.rec_seconds + ((now - self._rec_from) if self._rec_from is not None else 0.0)
+
+    def _cue(self, kind: str, title: str = "", text: str = "", driver: str = "",
+             car_number=None, chapter: str = "") -> None:
+        if not self.rec_started:                       # rehearsal: there is no video to voice
+            return
+        t = round(self.video_time(), 2)
+        if self.cues and self.cues[-1]["end"] is None:
+            self.cues[-1]["end"] = t
+        self.cues.append({"start": t, "end": None, "kind": kind, "title": title or "",
+                          "text": text or "", "driver": driver or "",
+                          "car_number": car_number, "chapter": chapter or ""})
+
+    def _cue_close(self) -> None:
+        if self.cues and self.cues[-1]["end"] is None:
+            self.cues[-1]["end"] = round(self.video_time(), 2)
+
+    def cue_export(self) -> dict:
+        return {"srt": cues_srt(self.cues), "text": cues_text(self.cues, self.output)}
+
+    def _write_cues(self) -> None:
+        """<video>.srt + <video>_sprechzettel.txt next to the recording;
+        no recording path = only on the page (/highlights/cues.srt|.txt)."""
+        if not self.cues:
+            return
+        srt, txt = cue_paths(self.output)
+        if not srt:
+            return
+        exp = self.cue_export()
+        import os
+        fallback = CUE_FALLBACK_DIR
+        for path, body in ((srt, exp["srt"]), (txt, exp["text"])):
+            for target in (path, os.path.join(fallback, os.path.basename(path.replace("\\", "/")))):
+                try:
+                    with open(target, "w", encoding="utf-8-sig" if target.endswith(".txt") else "utf-8") as f:
+                        f.write(body)
+                    self.cue_files.append(target)
+                    break
+                except Exception as e:
+                    self._note(f"Sprechzettel nicht geschrieben ({target}): {e}")
+        if self.cue_files:
+            self._note("Sprechzettel: " + ", ".join(self.cue_files))
 
     # ------------------------------------------------------------- run
     def _note(self, msg: str) -> None:
@@ -315,11 +461,13 @@ class HighlightRunner:
             if (rec and self.rec_started and self._fade_ok and self._program != "black"
                     and not self.rec_paused and self.state != "error"):
                 self._leave(last=True)                # fade out at the very end
+            self._cue_close()
             if rec and self.rec_started:
                 self._rec_resume_clock(False)
                 res = self._obs(lambda: self.obs.call("StopRecord"), "Aufnahme beenden") or {}
                 self.output = res.get("outputPath") or ""
                 self._note("Aufnahme beendet" + (f": {self.output}" if self.output else ""))
+                self._write_cues()
             if prepared:
                 try:
                     self.replay.pause()
@@ -462,29 +610,7 @@ class HighlightRunner:
     # lost (first real run: Gabi's intro ended at once -> ResumeRecord "503 not
     # paused"). Every step therefore waits until GetRecordStatus shows it.
     def _pause_blocked(self) -> str:
-        """OBS cannot PAUSE a recording that shares the stream encoder (Simple
-        output: Recording Quality "Same as stream"; Advanced: recording encoder
-        "Use stream encoder") — PauseRecord is accepted and nothing happens, so
-        every seek between scenes lands in the video (real run 2026-10-21).
-        Read from the active OBS profile; '' = fine or unknown."""
-        def param(cat, name):
-            try:
-                d = self.obs.call("GetProfileParameter", {"parameterCategory": cat, "parameterName": name})
-                return d.get("parameterValue") or d.get("defaultParameterValue") or ""
-            except Exception:
-                return None
-        mode = param("Output", "Mode")
-        if mode is None:
-            return ""
-        if (mode or "Simple").lower() == "simple":
-            if (param("SimpleOutput", "RecQuality") or "") == "Stream":
-                return ("OBS kann so nicht pausieren: Einstellungen → Ausgabe → Aufnahme → Aufnahmequalität "
-                        "steht auf „Gleich wie Stream“. Bitte z. B. „Hohe Qualität, mittlere Dateigröße“ "
-                        "wählen, dann neu starten.")
-        elif (param("AdvOut", "RecEncoder") or "") == "none":
-            return ("OBS kann so nicht pausieren: Einstellungen → Ausgabe → Aufnahme → Video-Encoder steht auf "
-                    "„Stream-Encoder verwenden“. Bitte einen eigenen Encoder wählen, dann neu starten.")
-        return ""
+        return pause_blocked(self.obs)
 
     def _rec_status(self):
         st = self._obs(lambda: self.obs.call("GetRecordStatus"), "Aufnahme-Status") or {}
@@ -598,7 +724,9 @@ class HighlightRunner:
         mod = self.cfg["scenes"]["moderator"]
         src = self.cfg["sources"]
         pages = self._pages()
-        if src.get("avatar_idle"):
+        # Gabi beside the tables only when she / the voice is in the video -
+        # a reel Thomas voices himself has no Gabi (2026-12-18)
+        if src.get("avatar_idle") and (self.opts.get("gabi") or self.opts.get("voice")):
             self._obs(lambda: self.obs.set_visible(mod, src["avatar_idle"], True), "Gabi Ruhe")
         shown = None
         at = None
@@ -627,6 +755,7 @@ class HighlightRunner:
                 shown = key
             self.sleep(2.0)                               # the page follows the pin (polls ~1 s)
             self._rec_on(rec)
+            self._cue(key, self.phase, line)
             self._show("moderator")                       # crossfade in from the still
             self._note(f"Tafel {self.phase}")
             if self.opts.get("voice") and self.speaker is not None:
@@ -700,6 +829,8 @@ class HighlightRunner:
             self._nav("first")                       # grid graphic from page 1
         self._overlay(sc, True)
         self._rec_on(rec)
+        self._cue(sc["kind"], sc.get("title"), sc.get("text"), sc.get("driver"),
+                  sc.get("car_number"), sc.get("chapter"))
         self._show("race", wait=False)                   # fade in from black (or the cut)
         sc["state"] = "läuft"
         self.phase = f"Szene {i + 1}: {sc.get('title')}"
@@ -843,6 +974,7 @@ class HighlightRunner:
             self._obs(lambda: self.obs.set_visible(mod, src["avatar_idle"], True), "Gabi Ruhe")
         self._card = None
         self._rec_on(rec)
+        self._cue(seg, self.phase, text)
         self._show("moderator")                           # fade in from black (or the cut)
         self._note(f"{self.phase}: " + ("Gabi-Video" if path else "Stimme"))
         played = False

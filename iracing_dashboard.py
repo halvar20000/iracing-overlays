@@ -6863,6 +6863,14 @@ HIGHLIGHTS_HTML = r"""<!DOCTYPE html>
   <span id="pr" class="dim nowrap"></span>
 </div>
 <div id="out" class="box" style="display:none"></div>
+<div id="cuebox" class="box" style="display:none">
+  <div class="bar"><b>Sprechzettel</b> <span class="dim">– Zeit im fertigen Video, zum selbst Vertonen</span>
+    <a href="/highlights/cues.srt"><button class="s">⬇ .srt (Untertitel-Spur)</button></a>
+    <a href="/highlights/cues.txt"><button class="s">⬇ .txt</button></a>
+    <span id="cuefiles" class="dim"></span></div>
+  <table><thead><tr><th>Video</th><th>Dauer</th><th>Art</th><th>Szene</th><th style="width:48%">Vorschlag</th></tr></thead>
+  <tbody id="cuetb"></tbody></table>
+</div>
 <div class="box">
   <table><thead><tr><th>#</th><th>Zeit</th><th>Länge</th><th>Art</th><th>Fahrer</th><th style="width:44%">Text (Titelkarte / Stimme)</th><th></th></tr></thead>
   <tbody id="tb"><tr><td colspan="7" class="dim">noch keine Szenen</td></tr></tbody></table>
@@ -7002,6 +7010,18 @@ async function tick() {
   $('lg').textContent = (d.log || []).join('\n');
   $('out').style.display = (d.output || d.error) ? '' : 'none';
   $('out').innerHTML = d.error ? '<span class="err">' + esc(d.error) + '</span>' : 'Video: <b>' + esc(d.output) + '</b>';
+  const cues = d.cues || [];
+  $('cuebox').style.display = cues.length ? '' : 'none';
+  $('cuefiles').textContent = (d.cue_files || []).length ? 'gespeichert neben dem Video: ' + d.cue_files.join(', ') : '';
+  const csig = JSON.stringify(cues.map(c => [c.start, c.end]));
+  if (csig !== $('cuetb').dataset.sig) {
+    $('cuetb').dataset.sig = csig;
+    $('cuetb').innerHTML = cues.map(c => `<tr><td class="nowrap"><b>${esc(c.start_tc)}</b></td>`
+      + `<td class="nowrap">${c.end == null ? '…' : Math.round(c.end - c.start) + ' s'}</td>`
+      + `<td><span class="k ${esc(c.kind)}">${esc(KIND[c.kind] || ({results:'Ergebnis', standings:'Tabelle', intro:'Intro', outro:'Outro'})[c.kind] || c.kind)}</span></td>`
+      + `<td>${esc([c.chapter, c.title, c.car_number ? '#' + c.car_number + ' ' + (c.driver || '') : c.driver].filter(Boolean).join(' · '))}</td>`
+      + `<td class="dim">${esc(c.text)}</td></tr>`).join('');
+  }
   const av = d.avatar || {};
   $('gabi').textContent = Object.keys(av).map(k => `${k}: ${av[k].state}${av[k].saved ? ' (gespeichert, kostenlos)' : ''}${av[k].error ? ' (' + av[k].error + ')' : ''}`).join(' · ');
   render();
@@ -7150,6 +7170,18 @@ def highlights_start():
         opts["chapters"] = chs
     ok, msg = poller.highlights.start(scenes, opts)
     return jsonify({"ok": ok, "msg": msg})
+
+
+@app.route("/highlights/cues.<fmt>")
+def highlights_cues(fmt):
+    """Sprechzettel of the last run: .srt (subtitle track for the editor) or .txt."""
+    from flask import Response
+    if fmt not in ("srt", "txt"):
+        return jsonify({"ok": False}), 404
+    exp = poller.highlights.cue_export()
+    body = exp["srt"] if fmt == "srt" else exp["text"]
+    return Response(body, mimetype="text/plain; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="highlights_sprechzettel.{fmt}"'})
 
 
 @app.route("/highlights/stop", methods=["POST"])

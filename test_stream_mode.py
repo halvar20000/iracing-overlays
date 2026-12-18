@@ -26,24 +26,35 @@ class FakeObs:
                        "commentary_voice": ("browser_source", {"reroute_audio": False}),
                        "Streckenvideo": ("ffmpeg_source", {"local_file": "C:/x/summit.mp4"}),
                        "Streckenführung": ("image_source", {"file": "C:/x/summit.png"})}
-        self.muted = True
+        self.mutes = {"commentary_voice": True, "Elgato XLR Dock": False, "Discord": True}
         self.monitor = "OBS_MONITORING_TYPE_NONE"
+        self.rec = False
+        self.rec_quality = "Small"
+
+    @property
+    def muted(self):                       # the voice (older checks)
+        return self.mutes["commentary_voice"]
 
     def call(self, req, data=None):
         data = data or {}
         if req == "GetStreamStatus":
             return {"outputActive": self.live}
         if req == "GetRecordStatus":
-            return {"outputActive": False}
+            return {"outputActive": self.rec}
+        if req == "GetInputList":
+            return {"inputs": [{"inputName": n} for n in list(self.inputs) + ["Elgato XLR Dock", "Discord"]]}
+        if req == "GetProfileParameter":
+            vals = {("Output", "Mode"): "Simple", ("SimpleOutput", "RecQuality"): self.rec_quality}
+            return {"parameterValue": vals.get((data["parameterCategory"], data["parameterName"]))}
         if req == "GetProfileList":
             return {"currentProfileName": self.profile, "profiles": ["AI Streaming", "Human Streaming"]}
         if req == "SetCurrentProfile":
             self.profile = data["profileName"]
             return {}
         if req == "GetInputMute":
-            return {"inputMuted": self.muted}
+            return {"inputMuted": self.mutes[data["inputName"]]}
         if req == "SetInputMute":
-            self.muted = data["inputMuted"]
+            self.mutes[data["inputName"]] = data["inputMuted"]
             return {}
         if req == "GetInputAudioMonitorType":
             return {"monitorType": self.monitor}
@@ -245,5 +256,36 @@ with tempfile.TemporaryDirectory() as d:
     check("10b KI run names the macro time", bool(r["macro_at"]) and any("OBS-Makro" in i["name"] for i in r["items"]))
     r = sm.run("mensch", apply=False)
     check("10c Mensch run has no macro hint", r["macro_at"] == "")
+
+# 11 third mode: highlight video (2026-12-18) - no stream, Thomas voices it himself
+with tempfile.TemporaryDirectory() as d:
+    sm, obs, cfg, cfgfile, live, director, posted, champ = make(Path(d))
+    obs.items["Moderator"]["Gabi Ruhe"][1] = True
+    obs.rec_quality = "Stream"
+    r = sm.run("highlights", apply=False)
+    check("11 highlights: check only changes nothing", obs.items["Moderator"]["MyCam"][1] is True
+          and obs.mutes["Elgato XLR Dock"] is False and director["on"] is True and r["mode"] == "highlights")
+    check("11 highlights: 'cannot pause' reported", any("pausieren" in i["name"] and i["ok"] is False for i in r["items"]))
+    obs.rec_quality = "Small"
+    r = sm.run("highlights", apply=True)
+    check("11 highlights apply: KI show off, REGIE off",
+          json.loads(cfgfile.read_text())["ki_show"] is False and director["on"] is False)
+    check("11 highlights apply: MyCam, Gabi, Gabi Ruhe hidden",
+          not any(obs.items["Moderator"][n][1] for n in ("MyCam", "Gabi", "Gabi Ruhe")))
+    check("11 highlights apply: voice, mic, Discord muted",
+          all(obs.mutes[n] for n in ("commentary_voice", "Elgato XLR Dock", "Discord")), )
+    check("11 highlights apply: 5010 and track files untouched",
+          not posted and obs.inputs["Streckenvideo"][1]["local_file"] == "C:/x/summit.mp4")
+    check("11 highlights apply: nothing open", r["bad"] == 0)
+    obs.live = True
+    r = sm.run("highlights", apply=False)
+    check("11 highlights while streaming: refused", any(i["name"] == "OBS sendet nicht" and i["ok"] is False for i in r["items"]))
+    obs.live = False
+    sm.run("ki", apply=True)
+    check("11 back to KI: voice on, mic + Discord stay muted (KI never opens a mic)",
+          obs.mutes["commentary_voice"] is False and obs.mutes["Elgato XLR Dock"] and obs.mutes["Discord"])
+    sm.run("mensch", apply=True)
+    check("11 back to Mensch: mic + Discord + voice on again",
+          not any(obs.mutes[n] for n in ("commentary_voice", "Elgato XLR Dock", "Discord")))
 
 print("ALL PASS" if not FAILS else f"{len(FAILS)} FAIL")

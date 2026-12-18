@@ -25,6 +25,14 @@ What the two modes set:
     modes: "Frag Claude" needs it in a human stream too)
   * Streckenvideo / Streckenführung / Streckenort: today's file from
     show_notes/videos, track_maps, zoom_videos (same name rule as the show)
+Third mode "highlights" (2026-12-18): no stream - the highlight video from
+replay + race log (/highlights), voiced by Thomas afterwards. KI show off,
+REGIE off, MyCam / Gabi / Gabi Ruhe off, OBS neither streaming nor
+recording, the recording able to PAUSE, the voice + the mic / Discord
+(`mute_sources`) MUTED so the video carries only the iRacing sound; nothing
+for today's race (5010, track files) is touched. Mensch turns `mute_sources`
+back on; KI only shows their state (never opens a mic by itself). The voice
+is turned on again by both stream modes.
 Pure logic: OBS, HTTP and the dashboard parts are injected (test_stream_mode.py).
 """
 from __future__ import annotations
@@ -47,13 +55,19 @@ CLS_URL = "https://league.simracing-hub.com"
 UA = "iracing-overlays stream-mode"
 RACE_TTL_S = 600
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".svg")
-MODES = ("ki", "mensch")
+MODES = ("ki", "mensch", "highlights")
+MODE_NAMES = {"ki": "KI-Stream", "mensch": "Mensch-Stream", "highlights": "Highlight-Video"}
 AI_STREAMERS = ("ai-streamer", "ai", "ki", "ki-streamer")
 MONITOR_AND_OUTPUT = "OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT"
 
 DEFAULTS = {
     "profiles": {"ki": "AI Streaming", "mensch": "Human Streaming"},
     "cam_source": "MyCam",                 # Moderator: on for a human stream, off for AI
+    # audio inputs that must NOT be in a highlight video (Thomas voices it later)
+    # and must be on for a human stream
+    "mute_sources": ["Elgato XLR Dock", "Discord"],
+    # overlays the highlight video uses (grid scene, result + table pages)
+    "highlight_overlays": {"5001": "Startaufstellung", "5002": "Ergebnis", "5010": "Meisterschaft"},
     "voice_source": "commentary_voice",
     "track_map_dir": "track_maps",         # Streckenführung pictures, named after the track
     "champ_url": "http://127.0.0.1:5010",
@@ -288,6 +302,8 @@ class StreamMode:
         mode = mode if mode in MODES else (self.last_mode or suggested or "ki")
         if apply:
             self.last_mode = mode
+        if mode == "highlights":
+            return self._highlights(race, suggested, apply)
         cfg = self.show_cfg()
         mc = mode_cfg(cfg)
         items: list = []
@@ -338,6 +354,8 @@ class StreamMode:
         diff = {k: v for k, v in want.items() if cur.get(k) != v}
         label = ("KI-Show an, Auto-Start " + str(want.get("start_at") or cfg.get("start_at")) + " Uhr"
                  if mode == "ki" else "KI-Show aus (keine Moderation, kein Abspann)")
+        if mode == "highlights":
+            label = "KI-Show aus (kein Auto-Start, kein Abspann während des Replays)"
         if diff and apply:
             try:
                 try:
@@ -360,7 +378,7 @@ class StreamMode:
                 ("ist: " + ", ".join(f"{k} = {cur.get(k)}" for k in diff)) if diff else "")
         if self.director_on:
             on = bool(self.director_on())
-            if mode == "mensch" and on:
+            if mode in ("mensch", "highlights") and on:
                 if apply and self.set_director:
                     self.set_director(False)
                     add("Einstellungen", "REGIE aus", True, "ausgeschaltet", changed=True)
@@ -462,6 +480,10 @@ class StreamMode:
         voice = mc.get("voice_source")
         if voice:
             self._voice(G, voice, apply, add)
+        # mic / Discord: on for a human stream; a KI stream only SHOWS them (an
+        # open mic there would put the room on air - never switched on by itself)
+        for name in mc.get("mute_sources") or []:
+            self._mute(G, name, False, apply and mode == "mensch", add, needed=mode == "mensch")
         # track files into the sources
         track = (race or {}).get("track") or ""
         if not track:
@@ -474,6 +496,106 @@ class StreamMode:
                         track, "Streckenführung", apply, add, kind="image")
             self._media(G, srcs.get("track_location"), _dir(cfg.get("track_zoom_dir"), "zoom_videos"),
                         track, "Zoom-in", apply, add, kind="zoom")
+
+    def _input_names(self) -> list:
+        try:
+            return [i.get("inputName") for i in self.obs.call("GetInputList").get("inputs") or []]
+        except Exception:
+            return []
+
+    def _mute(self, G, name, muted, apply, add, needed=True):
+        """Audio input `name` muted (True) / on (False) in the OBS mixer."""
+        names = self._input_names()
+        real = show_runner.match_name(name, {n: None for n in names}) if names else name
+        label = f"{real or name}: " + ("stumm" if muted else "nicht stumm")
+        if not real:
+            add(G, label, None, "Quelle gibt es in OBS nicht")
+            return
+        try:
+            cur = bool(self.obs.call("GetInputMute", {"inputName": real}).get("inputMuted"))
+        except Exception as e:
+            add(G, label, None, f"nicht lesbar: {e}")
+            return
+        if cur == muted:
+            add(G, label, True)
+        elif apply:
+            try:
+                self.obs.call("SetInputMute", {"inputName": real, "inputMuted": muted})
+                add(G, label, True, "umgeschaltet", changed=True)
+            except Exception as e:
+                add(G, label, False, str(e))
+        else:
+            add(G, label, False if needed else None, "ist " + ("stumm" if cur else "an"))
+
+    # -- third mode: highlight video ------------------------------------------------------
+    def _highlights(self, race, suggested, apply) -> dict:
+        cfg = self.show_cfg()
+        mc = mode_cfg(cfg)
+        items: list = []
+
+        def add(group, name, ok, detail="", changed=False):
+            items.append({"group": group, "name": name, "ok": ok, "detail": detail, "changed": changed})
+
+        add("Highlight-Video", "Kein Stream: Video aus Replay + Race-Log, du vertonst es danach selbst", None,
+            "Nach dem Umstellen: /highlights öffnen, Rennen wählen, „Stimme“ und „Gabi“ aus lassen. "
+            "Am Ende liegen neben dem Video <Name>.srt (Untertitel-Spur zum Einsprechen) "
+            "und <Name>_sprechzettel.txt.")
+        self._settings("highlights", race, cfg, apply, add)
+        G = "OBS"
+        try:
+            live = bool(self.obs.call("GetStreamStatus").get("outputActive"))
+            rec = bool(self.obs.call("GetRecordStatus").get("outputActive"))
+        except Exception as e:
+            add(G, "OBS nicht erreichbar", False, f"{e} – OBS offen, WebSocket an?")
+            live = rec = None
+        if live is not None:
+            add(G, "OBS sendet nicht", not live, "OBS streamt gerade – erst den Stream beenden" if live else "")
+            add(G, "OBS nimmt noch nicht auf", not rec,
+                "eine Aufnahme läuft – beenden, das Highlight-Video startet seine eigene" if rec else "")
+            import highlight_runner
+            why = highlight_runner.pause_blocked(self.obs)
+            add(G, "Aufnahme kann pausieren (Spulen nicht im Video)", not why, why)
+            mod = (cfg.get("scenes") or {}).get("moderator") or "Moderator"
+            try:
+                sitems = self.obs.scene_items(mod)
+            except Exception as e:
+                add(G, f"Szene {mod}", False, f"nicht gefunden: {e}")
+                sitems = {}
+            srcs = cfg.get("sources") or {}
+            for name in (mc.get("cam_source"), srcs.get("avatar_talk"), srcs.get("avatar_idle")):
+                real = show_runner.match_name(name, sitems) if (name and sitems) else None
+                if not real:
+                    continue
+                label = f"{real} ausgeblendet"
+                if not sitems[real][1]:
+                    add(G, label, True)
+                elif apply:
+                    try:
+                        self.obs.set_visible(mod, real, False)
+                        add(G, label, True, "umgeschaltet", changed=True)
+                    except Exception as e:
+                        add(G, label, False, str(e))
+                else:
+                    add(G, label, False, "ist an – wäre bei den Ergebnistafeln im Video")
+            add("Ton", "Im Video nur der iRacing-Ton", None,
+                "Mikro, Discord und die KI-Stimme werden stumm geschaltet. Nach dem Video "
+                "„Mensch-Stream“ oder „KI-Stream“ wählen und umstellen – das schaltet sie wieder an.")
+            for name in [mc.get("voice_source")] + list(mc.get("mute_sources") or []):
+                if name:
+                    self._mute("Ton", name, True, apply, add)
+        G = "Läuft"
+        off = [f"{p} {n}" for p, n in (mc.get("highlight_overlays") or {}).items() if not self._port_open(int(p))]
+        add(G, "Overlays für Startaufstellung / Ergebnis / Tabelle", not off,
+            ("aus: " + ", ".join(off)) if off else "laufen")
+        if self.iracing:
+            ok, t = self.iracing()
+            add(G, f"iRacing: {t}" if ok else "iRacing", True if ok else False,
+                "Replay des Rennens offen?" if ok else "nicht verbunden – das Replay des Rennens in iRacing öffnen")
+        res = {"mode": "highlights", "suggested": suggested, "race": race, "applied": apply,
+               "macro_at": "", "at": self.clock(), "items": items,
+               "bad": sum(1 for i in items if i["ok"] is False)}
+        self.last_run = res
+        return res
 
     def _setting(self, G, source, label, key, value, apply, add):
         try:
@@ -631,6 +753,7 @@ PAGE_HTML = r"""<!doctype html>
 <div class="modes">
   <button id="m-ki" onclick="pick('ki')">🤖 KI-Stream<span class="sug" id="s-ki"></span></button>
   <button id="m-mensch" onclick="pick('mensch')">🎙 Mensch-Stream<span class="sug" id="s-mensch"></span></button>
+  <button id="m-highlights" onclick="pick('highlights')">🎬 Highlight-Video<span class="sug" id="s-highlights">ohne Stream</span></button>
   <button class="go" id="apply" onclick="apply()">✔ Alles umstellen</button>
   <button onclick="load()">↻ Nur prüfen</button>
 </div>
@@ -642,15 +765,17 @@ let mode = null;
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function show(d) {
   mode = d.mode;
-  for (const m of ["ki", "mensch"]) {
+  for (const m of ["ki", "mensch", "highlights"]) {
     document.getElementById("m-" + m).classList.toggle("sel", m === d.mode);
-    document.getElementById("s-" + m).textContent = d.suggested === m ? "laut CLS" : "";
+    if (m !== "highlights") document.getElementById("s-" + m).textContent = d.suggested === m ? "laut CLS" : "";
   }
   const r = d.race;
   document.getElementById("race").innerHTML = r
     ? `<b>${esc(r.league_name)} · Lauf ${esc(r.round)} · ${esc(r.track)}</b><br>`
       + `<span class="d">${esc(r.name)} · Stream ${esc(r.start_at || "?")} Uhr · Streamer laut CLS: ${esc(r.streamer || "–")}</span>`
     : `<b>Heute kein Rennen in CLS</b>`;
+  if (d.mode === "highlights") document.getElementById("race").innerHTML +=
+    `<div class="macro">🎬 Highlight-Video: danach <a href="/highlights" style="color:inherit"><b>/highlights</b></a> öffnen</div>`;
   if (d.macro_at) document.getElementById("race").innerHTML +=
     `<div class="macro">🎬 OBS-Makro: Stream spätestens um <b>${esc(d.macro_at)} Uhr</b> starten</div>`;
   const groups = {};
@@ -667,7 +792,7 @@ function show(d) {
   }
   document.getElementById("list").innerHTML = h;
   document.getElementById("sum").innerHTML = d.bad
-    ? `<span class="bad">${d.bad} Punkt(e) offen</span>` : `<span class="ok">Alles bereit für den ${d.mode === "ki" ? "KI" : "Mensch"}-Stream</span>`;
+    ? `<span class="bad">${d.bad} Punkt(e) offen</span>` : `<span class="ok">Alles bereit für ${d.mode === "ki" ? "den KI-Stream" : d.mode === "mensch" ? "den Mensch-Stream" : "das Highlight-Video"}</span>`;
 }
 async function load(m) {
   const q = m || mode ? "?mode=" + (m || mode) : "";

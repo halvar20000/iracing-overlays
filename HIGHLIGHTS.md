@@ -95,6 +95,35 @@ Dashboards. Nach „Szenen wählen“ steht dann „ready (gespeichert, kostenlo
 `fade_s` (0.6), `preroll_s` (1.5), `card_s` (5), `cam_every_s`
 (12 = nächste TV-Kamera in langen Szenen).
 
+## Selbst vertonen (ohne Gabi)
+
+1. **5000/stream → „🎬 Highlight-Video“ → „Alles umstellen“.** Das stellt die
+   KI-Show und REGIE aus, blendet MyCam / Gabi / Gabi Ruhe aus, schaltet
+   **Mikro (Elgato XLR Dock), Discord und die KI-Stimme stumm** (im Video ist nur
+   der iRacing-Ton) und prüft, dass OBS weder sendet noch aufnimmt und die
+   Aufnahme pausieren kann. Andere Mikro-Namen: show_config.json
+   `"stream_mode": {"mute_sources": ["…"]}`.
+2. Das Replay des Rennens in iRacing öffnen, **5000/highlights**: Rennen wählen,
+   „Stimme“ und „Gabi Intro / Outro“ **aus** lassen, Start.
+3. Am Ende liegen neben dem OBS-Video:
+   - **`<Video>.srt`** – der Sprechzettel als Untertitel-Spur: was wann im
+     Video passiert (Zeit im fertigen Video, nicht im Rennen) + ein
+     Vorschlag zum Sagen;
+   - **`<Video>_sprechzettel.txt`** – dasselbe zum Ausdrucken.
+   Ist der Video-Ordner nicht beschreibbar, landen sie in `logs/`. Auf der Seite
+   steht der Sprechzettel auch (⬇ .srt / .txt).
+4. **Vertonen** in einem Schnittprogramm, z. B. FilmCraft (kostenlos, noch
+   Alpha) oder DaVinci Resolve:
+   - Video in die Zeitleiste, die .srt als Untertitel-Spur dazu (nur als
+     Lesehilfe – beim Export weglassen);
+   - Mikro-Spur anlegen und einsprechen (FilmCraft: Voice-Over-Aufnahme);
+   - den Spielton unter der Stimme absenken (FilmCraft: Essential Sound →
+     Ducking; Resolve: Fairlight / Lautstärke-Kurve);
+   - exportieren.
+5. Danach auf 5000/stream wieder **Mensch-** oder **KI-Stream** umstellen:
+   Mensch schaltet Mikro, Discord und Stimme wieder an; KI nur die Stimme (ein
+   offenes Mikro im KI-Stream wird nie von selbst eingeschaltet).
+
 ## Gut zu wissen
 
 - **OBS muss pausieren können:** Einstellungen → Ausgabe → Aufnahme →

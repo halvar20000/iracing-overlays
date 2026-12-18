@@ -19,6 +19,8 @@ from pathlib import Path
 import highlight_runner as R
 NAVS = []
 R.page_nav = lambda cmd: NAVS.append(cmd)   # no real grid server in the tests
+import tempfile as _tf
+R.CUE_FALLBACK_DIR = _tf.mkdtemp()           # the fake C:/Videos path falls back here, not into logs/
 from fake_obs import FakeObs
 from obs_ws import ObsClient
 
@@ -883,6 +885,40 @@ check("pick_group: no TV -> Gyro, never Chase / Cockpit / Scenic",
       R.pick_group("pass", [g for g in GROUPS if not g["name"].startswith("TV")])["name"] == "Gyro")
 check("pick_group: only forbidden cams -> None",
       R.pick_group("pass", [g for g in GROUPS if g["name"] in ("Scenic", "Chase", "Cockpit")]) is None)
+
+# ---------------------------------------------------------------- Sprechzettel (2026-12-18): Thomas voices
+# the reel himself - cues carry the time IN THE VIDEO (pauses between scenes left out)
+import tempfile
+tmpd = tempfile.mkdtemp()
+fake, rp, obs, r, ok = run(SCENES, {"record": True, "card": True},
+                           pre=lambda f: setattr(f, "rec_path", os.path.join(tmpd, "reel.mp4")))
+r.wait(30)
+st = r.status()
+cues = st["cues"]
+check("cues: one per scene, in order", [c["kind"] for c in cues] == ["start", "pass", "finish"], cues)
+check("cues: first at 0:00, each starts where the previous ended",
+      cues and cues[0]["start"] < 0.3 and all(abs(a["end"] - b["start"]) < 0.01 for a, b in zip(cues, cues[1:])), cues)
+check("cues: the last ends at the recorded length", cues and abs(cues[-1]["end"] - st["recorded_s"]) < 0.3,
+      (cues[-1] if cues else None, st["recorded_s"]))
+check("cues: video time, not race time (the 3300 s gap between scenes is not in it)",
+      cues and cues[-1]["start"] < 60, cues)
+check("cues: scene text + driver kept", cues and cues[1]["text"] == "Becker geht vorbei!"
+      and cues[1]["driver"] == "Maurice Becker" and cues[1]["start_tc"].count(":") == 1, cues[1] if cues else None)
+srt_p, txt_p = R.cue_paths(st["output"])
+check("cues: written next to the video", st["output"].endswith("reel.mp4") and os.path.isfile(srt_p)
+      and os.path.isfile(txt_p) and st["cue_files"] == [srt_p, txt_p], (st["output"], st["cue_files"]))
+srt = open(srt_p, encoding="utf-8").read() if srt_p and os.path.isfile(srt_p) else ""
+check("srt: 3 numbered blocks with --> timecodes", srt.count(" --> ") == 3 and srt.startswith("1\n00:00:00,"), srt[:120])
+check("srt: block shows scene + driver + suggestion", "Überholmanöver · #49 Maurice Becker\nBecker geht vorbei!" in srt, srt)
+txt = open(txt_p, encoding="utf-8-sig").read() if txt_p and os.path.isfile(txt_p) else ""
+check("txt: Sprechzettel with video times", txt.startswith("SPRECHZETTEL") and "0:00" in txt and "Zocher gewinnt!" in txt, txt)
+check("fmt_tc", R.fmt_tc(102.4) == "1:42" and R.fmt_tc(3725) == "1:02:05" and R.fmt_tc(61.9996, True) == "00:01:02,000",
+      (R.fmt_tc(102.4), R.fmt_tc(3725), R.fmt_tc(61.9996, True)))
+r2 = R.HighlightRunner(FakeReplay(), None, cfg=CFG)
+r2.start(SCENES[:1], {"record": False})
+r2.wait(30)
+check("rehearsal (no recording): no cues, nothing written", r2.status()["cues"] == [] and r2.status()["cue_files"] == [],
+      r2.status()["cues"])
 
 print(f"\n{passes} PASS, {len(fails)} FAIL")
 for f in fails:

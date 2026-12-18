@@ -191,6 +191,28 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 18, 2026 (HIGHLIGHT VIDEO voiced by Thomas himself - Sprechzettel +
+third /stream mode):** Thomas wants the reel recorded WITHOUT Gabi / voice and
+voices it afterwards (editor: FilmCraft, github.com/storytold/filmcraft, Rust NLE,
+alpha, voice-over record + ducking + SRT captions; DaVinci Resolve as fallback).
+(1) SPRECHZETTEL: highlight_runner keeps `cues` at the RECORDING's own clock
+(video_time() = rec_seconds + running part; pauses between scenes left out) - one
+per scene (`_scene` after _rec_on), table page and Gabi / voice intro / outro; a
+cue ends where the next starts, the last at the end of the recording; rehearsal
+(no recording) = no cues. After StopRecord `_write_cues()` writes <video>.srt +
+<video>_sprechzettel.txt (utf-8-sig) NEXT TO OBS's outputPath, else into
+CUE_FALLBACK_DIR (logs/). status() carries cues (start_tc / end_tc) + cue_files;
+/highlights shows them, GET /highlights/cues.srt|txt downloads. Gabi Ruhe beside
+the tables only with gabi / voice on. pause check = module `pause_blocked(obs)`.
+(2) stream_mode third mode "highlights" (button "🎬 Highlight-Video"): KI show off,
+REGIE off, MyCam / Gabi / Gabi Ruhe hidden, OBS not streaming / recording, record
+can pause, commentary_voice + `mute_sources` (default "Elgato XLR Dock",
+"Discord") MUTED, overlays 5001 / 5002 / 5010 running, iRacing connected; 5010 and
+the track files are NOT touched. Mensch mode unmutes mute_sources, KI only shows
+them (never opens a mic). HIGHLIGHTS.md "Selbst vertonen". test_highlight_runner
+132, test_stream_mode block 11, dashboard routes via the Flask test client. NOT
+tried on the real OBS (mute source names unverified). Restart 5000.
+
 **December 17, 2026 (STREAM VORBEREITEN `5000/stream` - KI / Mensch-Stream
 umstellen + prüfen; voice fix):** Thomas: switching AI <-> human stream by hand
 is error-prone. NEW `stream_mode.py` (`StreamMode`, page PAGE_HTML, routes in the
