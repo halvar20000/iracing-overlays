@@ -7012,7 +7012,7 @@ async function tick() {
   $('out').innerHTML = d.error ? '<span class="err">' + esc(d.error) + '</span>' : 'Video: <b>' + esc(d.output) + '</b>';
   const cues = d.cues || [];
   $('cuebox').style.display = cues.length ? '' : 'none';
-  $('cuefiles').textContent = (d.cue_files || []).length ? 'gespeichert neben dem Video: ' + d.cue_files.join(', ') : '';
+  $('cuefiles').textContent = (d.cue_files || []).length ? 'gespeichert (Ordner Sprechzettel beim Video): ' + d.cue_files.join(', ') : '';
   const csig = JSON.stringify(cues.map(c => [c.start, c.end]));
   if (csig !== $('cuetb').dataset.sig) {
     $('cuetb').dataset.sig = csig;

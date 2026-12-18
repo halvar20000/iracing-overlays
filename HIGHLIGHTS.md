@@ -105,11 +105,15 @@ Dashboards. Nach „Szenen wählen“ steht dann „ready (gespeichert, kostenlo
    `"stream_mode": {"mute_sources": ["…"]}`.
 2. Das Replay des Rennens in iRacing öffnen, **5000/highlights**: Rennen wählen,
    „Stimme“ und „Gabi Intro / Outro“ **aus** lassen, Start.
-3. Am Ende liegen neben dem OBS-Video:
+3. Am Ende liegen im Ordner **`Sprechzettel`** neben dem OBS-Video (nicht
+   direkt daneben: VLC und der Windows-Player laden eine `<Video>.srt` von
+   selbst und zeigen sie als Untertitel):
    - **`<Video>.srt`** – der Sprechzettel als Untertitel-Spur: was wann im
      Video passiert (Zeit im fertigen Video, nicht im Rennen) + ein
      Vorschlag zum Sagen;
    - **`<Video>_sprechzettel.txt`** – dasselbe zum Ausdrucken.
+   Hat ein älteres Video schon Untertitel: die `.srt` neben dem Video löschen
+   oder in den Ordner `Sprechzettel` schieben.
    Ist der Video-Ordner nicht beschreibbar, landen sie in `logs/`. Auf der Seite
    steht der Sprechzettel auch (⬇ .srt / .txt).
 4. **Vertonen** in einem Schnittprogramm, z. B. FilmCraft (kostenlos, noch

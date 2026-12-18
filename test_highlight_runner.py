@@ -190,13 +190,20 @@ check("recorded seconds ~ reel length in wall time",
 GRID = [{"kind": "grid", "title": "Startaufstellung", "t": 268.5, "t_start": 245.5, "t_end": 260.5, "car_number": "49",
          "driver": "Maurice Becker", "session_num": 3, "text": "Die Startaufstellung", "overlay": "grid"},
         dict(SCENES[0])]
+pushed = []
+_old_push = R.grid_push
+R.grid_push = lambda rows: pushed.append(rows)
+GRID[0]["grid"] = [{"car_idx": 1, "car_number": "49", "position": 1}, {"car_idx": 2, "car_number": "7", "position": 2}]
 fake, rp, obs, r, ok = run(GRID, {"record": True, "card": True})
 time.sleep(0.3)
+check("grid: the log's grid handed to 5001 before the scene", pushed and pushed[0] == GRID[0]["grid"], pushed)
 check("grid: source Startaufstellung visible, no title card over it",
       fake.scenes["iRacing"]["Startaufstellung"] and r.status()["card"] is None, r.status()["card"])
 r.wait(30)
 st = r.status()
 check("grid: done", st["state"] == "done", st["error"])
+check("grid: cleared on 5001 after the scene", pushed[-1] is None and len(pushed) == 2, pushed)
+R.grid_push = _old_push
 rc = [c for c, _ in obs.trace if c != "GetRecordStatus"]
 check("grid: one recording, no pause between grid and start", rc == ["StartRecord", "PauseRecord", "StopRecord"], rc)
 check("grid: one seek only (start plays on from the grid)", [c for c in rp.calls if c[0] == "seek"]
@@ -905,7 +912,12 @@ check("cues: video time, not race time (the 3300 s gap between scenes is not in 
 check("cues: scene text + driver kept", cues and cues[1]["text"] == "Becker geht vorbei!"
       and cues[1]["driver"] == "Maurice Becker" and cues[1]["start_tc"].count(":") == 1, cues[1] if cues else None)
 srt_p, txt_p = R.cue_paths(st["output"])
-check("cues: written next to the video", st["output"].endswith("reel.mp4") and os.path.isfile(srt_p)
+check("cues: in the folder Sprechzettel beside the video, NOT next to it (players load <video>.srt)",
+      os.path.dirname(srt_p) == os.path.join(os.path.dirname(st["output"]), "Sprechzettel")
+      and not os.path.isfile(os.path.splitext(st["output"])[0] + ".srt"), srt_p)
+check("cue_paths: Windows path", R.cue_paths(r"C:\Videos\2026-12-18 20-15-33.mkv")[0].replace("\\", "/")
+      == "C:/Videos/Sprechzettel/2026-12-18 20-15-33.srt", R.cue_paths(r"C:\Videos\x.mkv"))
+check("cues: written", st["output"].endswith("reel.mp4") and os.path.isfile(srt_p)
       and os.path.isfile(txt_p) and st["cue_files"] == [srt_p, txt_p], (st["output"], st["cue_files"]))
 srt = open(srt_p, encoding="utf-8").read() if srt_p and os.path.isfile(srt_p) else ""
 check("srt: 3 numbered blocks with --> timecodes", srt.count(" --> ") == 3 and srt.startswith("1\n00:00:00,"), srt[:120])

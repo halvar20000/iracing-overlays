@@ -63,6 +63,19 @@ from race_director import NEVER_CAMS
 GRID_NAV = "http://127.0.0.1:5001/nav/"
 
 
+GRID_OVERRIDE = "http://127.0.0.1:5001/grid/override"
+
+
+def grid_push(rows):
+    """Hand the race's grid (from the log) to the grid server; None / [] clears.
+    5001 uses it only while its own board is empty (race 2 before the green)."""
+    import json
+    import urllib.request
+    body = json.dumps({"rows": rows, "ttl": 600, "only_if_empty": True} if rows else {"clear": True}).encode()
+    urllib.request.urlopen(urllib.request.Request(GRID_OVERRIDE, data=body, method="POST",
+                                                  headers={"Content-Type": "application/json"}), timeout=2).read()
+
+
 def page_nav(cmd):
     """Page command to the grid server (same as the Stream Deck page keys)."""
     import urllib.request
@@ -204,13 +217,23 @@ def cues_text(cues: list, video: str = "") -> str:
 CUE_FALLBACK_DIR = str(__import__("pathlib").Path(__file__).resolve().parent / "logs")  # video folder not writable
 
 
+CUE_SUBDIR = "Sprechzettel"
+
+
 def cue_paths(video: str):
-    """(srt, txt) next to the OBS recording (same folder, same name)."""
+    """(srt, txt) in the folder "Sprechzettel" beside the OBS recording.
+    Not straight next to it: VLC / the Windows player load a <video>.srt (VLC
+    any .srt carrying the video's name) by themselves, and the reel played
+    with subtitles (Thomas 2026-12-18). VLC only also looks in subtitles /
+    subs, never in "Sprechzettel"."""
     if not video:
         return None, None
     import os
-    base, _ext = os.path.splitext(video)
-    return base + ".srt", base + "_sprechzettel.txt"
+    v = video.replace("\\", "/")
+    folder, name = os.path.split(v)
+    base = os.path.splitext(name)[0]
+    sub = os.path.join(folder, CUE_SUBDIR) if folder else CUE_SUBDIR
+    return os.path.join(sub, base + ".srt"), os.path.join(sub, base + "_sprechzettel.txt")
 
 
 def pause_blocked(obs) -> str:
@@ -241,12 +264,13 @@ def pause_blocked(obs) -> str:
 
 class HighlightRunner:
     def __init__(self, replay, obs=None, speaker=None, avatar=None, cfg: dict | None = None,
-                 clock=time.time, sleep=time.sleep, pin=None, nav=None):
+                 clock=time.time, sleep=time.sleep, pin=None, nav=None, grid=None):
         self.replay, self.obs, self.speaker, self.avatar = replay, obs, speaker, avatar
         self.pin = pin                 # pin(cls or None): Pro/Am class of the 5002 / 5010 pages
         # nav(cmd): page command to the grid server (the grid has no timer
         # any more since 2026-10-25 — the reel turns its page itself)
         self.nav = nav if nav is not None else page_nav
+        self.grid = grid if grid is not None else grid_push
         self.cfg = {**DEFAULTS, **(cfg or {})}
         self.cfg["scenes"] = {**DEFAULTS["scenes"], **((cfg or {}).get("scenes") or {})}
         self.cfg["sources"] = {**DEFAULTS["sources"], **((cfg or {}).get("sources") or {})}
@@ -384,6 +408,7 @@ class HighlightRunner:
         for path, body in ((srt, exp["srt"]), (txt, exp["text"])):
             for target in (path, os.path.join(fallback, os.path.basename(path.replace("\\", "/")))):
                 try:
+                    os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
                     with open(target, "w", encoding="utf-8-sig" if target.endswith(".txt") else "utf-8") as f:
                         f.write(body)
                     self.cue_files.append(target)
@@ -788,6 +813,13 @@ class HighlightRunner:
         except Exception as e:
             self._note(f"Seitenwechsel {cmd}: {e}")
 
+    def _grid(self, rows):
+        try:
+            self.grid(rows)
+        except Exception as e:
+            if rows:
+                self._note(f"Startaufstellung an 5001: {e}")
+
     def _overlay(self, sc, on: bool):
         """The scene's own OBS source (grid scene: the starting grid)."""
         key = sc.get("overlay")
@@ -800,6 +832,8 @@ class HighlightRunner:
 
     def _scene(self, sc, i, rec, cont_prev=False, cont_next=False, last=False):
         sn = sc.get("session_num")
+        if sc.get("overlay") == "grid":
+            self._grid(sc.get("grid"))           # before the seek: 5001 polls every 2 s
         t0, t1 = float(sc["t_start"]), float(sc["t_end"])
         groups = self.replay.camera_groups()
         k = 0
@@ -858,6 +892,8 @@ class HighlightRunner:
             self._rec_off(rec)
         else:
             self._overlay(sc, False)
+        if sc.get("overlay") == "grid" and sc.get("grid"):
+            self._grid(None)
 
     def _wait_time(self, target: float, timeout: float) -> bool:
         """Wait until the replay's SessionTime reaches `target`. Kicks play

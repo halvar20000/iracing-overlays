@@ -43,6 +43,59 @@ class GridPoller(SDKPoller):
 
     raw = {}     # CarIdx -> DriverInfo dict, for the /car livery renders
 
+    # Grid handed in from outside (highlight reel, 2026-12-18): race 2 of a
+    # two-race round has no qualifying, and iRacing fills the race's own
+    # StartingPosition only once it is green - in a replay of the pace lap
+    # the board was empty. The highlight reel knows the grid from the race
+    # log and pushes it here: {"rows": [{car_idx, car_number, position,
+    # note}], "until": epoch, "only_if_empty": bool}.
+    override = None
+
+    def set_override(self, rows, ttl=600.0, only_if_empty=True):
+        import time as _t
+        clean = []
+        for r in rows or []:
+            try:
+                pos = int(r.get("position"))
+            except (TypeError, ValueError, AttributeError):
+                continue
+            if pos < 1:
+                continue
+            idx = r.get("car_idx")
+            clean.append({"car_idx": int(idx) if isinstance(idx, int) or str(idx).lstrip("-").isdigit() else None,
+                          "car_number": str(r.get("car_number") or ""),
+                          "position": pos, "note": str(r.get("note") or "")})
+        if not clean:
+            self.override = None
+            return 0
+        clean.sort(key=lambda r: r["position"])
+        self.override = {"rows": clean, "until": _t.time() + max(10.0, min(float(ttl), 3600.0)),
+                         "only_if_empty": bool(only_if_empty)}
+        return len(clean)
+
+    def clear_override(self):
+        self.override = None
+
+    def _override_rows(self, drivers: dict) -> list:
+        import time as _t
+        ov = self.override
+        if not ov:
+            return []
+        if _t.time() > ov["until"]:
+            self.override = None
+            return []
+        by_num = {str(d.get("car_number")): d for d in drivers.values()}
+        rows = []
+        for r in ov["rows"]:
+            drv = drivers.get(r["car_idx"]) if r["car_idx"] is not None else None
+            if drv is None or (r["car_number"] and str(drv.get("car_number")) != r["car_number"]):
+                drv = by_num.get(r["car_number"]) or drv      # another session: same car number
+            if not drv:
+                continue
+            rows.append({**drv, "position": r["position"], "class_position": 0, "best_time": 0.0,
+                         "lap_count": 0, "interval": 0.0, "note": r["note"]})
+        return rows
+
     def _driver_map(self) -> dict:
         info = self.ir["DriverInfo"] or {}
         out = {}
@@ -216,6 +269,12 @@ class GridPoller(SDKPoller):
                     "lap_count":    r.get("LapsComplete", 0) or 0,
                     "interval":     r.get("Time", 0.0) or 0.0,
                 })
+
+        ov = self.override
+        if ov and (not rows or not ov.get("only_if_empty", True)):
+            ov_rows = self._override_rows(drivers)
+            if ov_rows:
+                source, rows = "override", ov_rows
 
         rows.sort(key=lambda d: (d["position"] == 0, d["position"]))
         # single-class hosted sessions send an empty class name: one car
@@ -547,7 +606,9 @@ function renderGrid(rows) {
                     <span class="car-num">#${r.car_number}</span>
                     ${r.irating ? `<span class="irating">${r.irating} iR</span>` : ""}
                     ${r.license ? `<span class="license">${r.license}</span>` : ""}
-                    ${r.best_time > 0
+                    ${r.note !== undefined && !(r.best_time > 0)
+                        ? `<span class="qual-time">${r.note}</span>`
+                        : r.best_time > 0
                         ? `<span class="qual-time">${fmtLap(r.best_time)}</span>`
                         : `<span class="no-time">NO TIME</span>`}
                 </div>
@@ -623,6 +684,7 @@ window.addEventListener("resize", () => {
 const SOURCE_LABELS = {
     "qualifying": { label: "FROM QUALIFYING", cls: "qualifying" },
     "race_grid":  { label: "RACE STARTING GRID", cls: "race_grid" },
+    "override":   { label: "RACE STARTING GRID", cls: "race_grid" },
 };
 
 async function tick() {
@@ -801,7 +863,7 @@ function slotHtml(r, n, i) {
   return '<div class="slot in" style="animation-delay:' + (i * 0.06).toFixed(2) + 's">' +
     '<div class="r1"><div class="pos">' + n + '</div><div class="name"' + (String(nm || "").length > 19 ? ' style="font-size:12px"' : '') + '><span>' + esc(nm || "—") + '</span></div></div>' +
     '<div class="r2"><div class="num">' + esc(r.car_number) + '</div>' +
-    (t ? '<div class="time">' + t + '</div>' : '<div class="time none">NO TIME</div>') + '</div></div>';
+    (t ? '<div class="time">' + t + '</div>' : r.note !== undefined ? '<div class="time">' + esc(r.note) + '</div>' : '<div class="time none">NO TIME</div>') + '</div></div>';
 }
 function draw() {
   const main = document.getElementById("main");
@@ -1034,7 +1096,8 @@ function slotHtml(r, n, i, pg, multi) {
   const x = i % 2 === 0 ? 0 : 450, y = Math.floor(i / 2) * 142 + (i % 2 ? 66 : 0);
   const nm = data.team_event && r.team_name ? r.team_name : r.name;
   let val, lbl = "LAP", none = false;
-  if (!(r.best_time > 0)) { val = "NO TIME"; none = true; }
+  if (!(r.best_time > 0) && r.note !== undefined) { val = esc(r.note); lbl = ""; }
+  else if (!(r.best_time > 0)) { val = "NO TIME"; none = true; }
   else if (n === 1 || !pg.pole || r.best_time <= pg.pole) val = fmtLap(r.best_time);
   else val = "+" + (r.best_time - pg.pole).toFixed(3);
   const numStyle = multi && r.class_color ? ' style="background:' + r.class_color + '"' : '';
@@ -1334,7 +1397,8 @@ function slotHtml(r, i, pg) {
   const n = pg.start + i + 1;
   const nm = data.team_event && r.team_name ? r.team_name : r.name;
   let tm, none = false;
-  if (!(r.best_time > 0)) { tm = "NO TIME"; none = true; }
+  if (!(r.best_time > 0) && r.note !== undefined) tm = esc(r.note);
+  else if (!(r.best_time > 0)) { tm = "NO TIME"; none = true; }
   else if (n === 1 || !pg.pole || r.best_time <= pg.pole) tm = fmtLap(r.best_time);
   else tm = "+" + (r.best_time - pg.pole).toFixed(3);
   let car;
@@ -1517,6 +1581,24 @@ def brand_logo(slug: str):
 @app.route("/grid")
 def grid():
     return jsonify({**poller.get(), "event": event.data})
+
+
+# Grid pushed in by the highlight reel (race 2: no qualifying, and the race's
+# own StartingPosition is empty before the green). POST {"rows": [{car_idx,
+# car_number, position, note}], "ttl": s, "only_if_empty": true}; DELETE clears.
+@app.route("/grid/override", methods=["GET", "POST", "DELETE"])
+def grid_override():
+    if request.method == "DELETE":
+        poller.clear_override()
+        return jsonify({"ok": True, "rows": 0})
+    if request.method == "POST":
+        body = request.get_json(silent=True) or {}
+        if body.get("clear"):
+            poller.clear_override()
+            return jsonify({"ok": True, "rows": 0})
+        n = poller.set_override(body.get("rows"), body.get("ttl", 600), body.get("only_if_empty", True))
+        return jsonify({"ok": n > 0, "rows": n})
+    return jsonify({"override": poller.override})
 
 
 # The page commands are shared by every WCT-look page (5002 /wct, 5010

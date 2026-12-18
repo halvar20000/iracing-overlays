@@ -72,6 +72,10 @@ if os.path.exists(INDY):
     check("opens with the starting grid over the pace lap", kinds[0] == "grid" and sc[0]["overlay"] == "grid"
           and sc[0]["t_end"] <= 268.48 - 7 and sc[0]["t_end"] - sc[0]["t_start"] >= 12, sc[0])
     check("grid: pole sitter Maurice Becker", sc[0]["driver"] == "Maurice Becker", sc[0]["driver"])
+    gr = sc[0].get("grid") or []
+    check("grid scene carries the whole grid from the log (for race 2: 5001 has none)",
+          len(gr) >= 10 and [g["position"] for g in gr] == sorted(g["position"] for g in gr)
+          and gr[0]["position"] == 1 and gr[0]["car_number"] == sc[0]["car_number"], gr[:3])
     check("then the start, seamlessly", kinds[1] == "start" and covers(sc[1], 268.48)
           and sc[1]["t_start"] == sc[0]["t_end"], sc[:2])
     cau = [s for s in sc if s["kind"] == "caution"]

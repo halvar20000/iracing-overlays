@@ -565,7 +565,11 @@ def candidates(race: Race) -> list[dict]:
             txt = f"Die Startaufstellung — {race.name(pole)} auf der Pole."
         # the grid graphic (5001) shows the grid of the race the replay is in: race 2's own
         # StartingPosition, not the qualifying order
-        out.append(_scene("grid", race.green_t, pole, race, 1000, must=True, overlay="grid", text=txt))
+        # ... except race 2 of a round: no qualifying, and iRacing fills StartingPosition only
+        # after the green, so in the replay's pace lap 5001 had nothing (Red Bull Ring 17.12.).
+        # The log's grid_pos goes along; the runner hands it to 5001 when its board is empty.
+        out.append(_scene("grid", race.green_t, pole, race, 1000, must=True, overlay="grid", text=txt,
+                          grid=_grid_rows(race)))
         lead = race.leader_at(race.green_t + 3) or pole
         out.append(_scene("start", race.green_t, lead, race, 1000, must=True,
                           text=f"Grüne Flagge — {race.name(lead)} führt das Feld in die erste Kurve."))
@@ -674,6 +678,17 @@ def _grid_top(race, n) -> list:
         if g and e["car_idx"] not in slot and e["car_idx"] in race.drivers:
             slot[e["car_idx"]] = g
     return [i for i, _ in sorted(slot.items(), key=lambda kv: kv[1])][:n]
+
+
+def _grid_rows(race) -> list:
+    """The whole grid from the lap events' grid_pos: [{car_idx, car_number, position}]."""
+    slot = {}
+    for e in race.laps:
+        g = e.get("grid_pos")
+        if g and e["car_idx"] not in slot and e["car_idx"] in race.drivers:
+            slot[e["car_idx"]] = int(g)
+    return [{"car_idx": i, "car_number": race.number(i), "position": p}
+            for i, p in sorted(slot.items(), key=lambda kv: kv[1])]
 
 
 def _grid_pole(race):

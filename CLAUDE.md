@@ -213,6 +213,20 @@ them (never opens a mic). HIGHLIGHTS.md "Selbst vertonen". test_highlight_runner
 132, test_stream_mode block 11, dashboard routes via the Flask test client. NOT
 tried on the real OBS (mute source names unverified). Restart 5000.
 
+**December 18, 2026, later (first self-voiced reel, PCCD Red Bull Ring 17.12.):**
+(1) the reel "had subtitles": players (VLC fuzzy match, Windows player) load
+<video>.srt by themselves -> cue_paths() now writes into the folder
+"Sprechzettel" beside the video (VLC only searches subtitles / subs). (2) race 2's
+grid graphic was EMPTY: no qualifying for race 2 and iRacing fills the race's
+StartingPosition only after the green (race logger: grid_pos null on the pace lap,
+set from lap 0/1 on). highlights.py grid scenes carry `grid` (the log's grid_pos,
+= the real reverse-top-8 grid); the runner POSTs it to NEW 5001 /grid/override
+({rows, ttl, only_if_empty}) before the scene and clears it after; 5001 uses it
+only while its own board is empty (source "override", rows matched by car_idx,
+else car number; `note` "" = no time cell instead of NO TIME). Same cap fix as
+11a9421 noted: pass / incident caps scale with the budget. test_highlights 57,
+test_highlight_runner 136, 5001 override via Flask test client. Restart 5000 + 5001.
+
 **December 17, 2026 (STREAM VORBEREITEN `5000/stream` - KI / Mensch-Stream
 umstellen + prüfen; voice fix):** Thomas: switching AI <-> human stream by hand
 is error-prone. NEW `stream_mode.py` (`StreamMode`, page PAGE_HTML, routes in the
