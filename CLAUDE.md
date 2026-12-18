@@ -226,6 +226,14 @@ only while its own board is empty (source "override", rows matched by car_idx,
 else car number; `note` "" = no time cell instead of NO TIME). Same cap fix as
 11a9421 noted: pass / incident caps scale with the budget. test_highlights 57,
 test_highlight_runner 136, 5001 override via Flask test client. Restart 5000 + 5001.
+(3) Driver of the Day came before race 1's finish: each race log carries its OWN
+per-race driver_of_day event, so the program showed one per race. Now with 2+
+races pick_program shows ONE DotD, in the LAST race (before its finish): CLS's
+official winner (`cls_round_dotd`: round-info lastRound.driverOfTheDay of the
+round raced on the log's date, winner in the field - 17.12. = Christopher
+Strasser), else `round_dotd` = driver_of_the_day.analyze_round over all races
+(previous winner = race 1 event's previous_winner); pick(dotd=) override.
+test_highlights 61.
 
 **December 17, 2026 (STREAM VORBEREITEN `5000/stream` - KI / Mensch-Stream
 umstellen + prüfen; voice fix):** Thomas: switching AI <-> human stream by hand

@@ -271,11 +271,42 @@ with tempfile.TemporaryDirectory() as td:
     check("session logs: quali + both races of the same event, live files, in order",
           [(l["kind"], l["session_num"], _os.path.basename(l["path"])[:15]) for l in sl]
           == [("quali", 1, "20261118-194500"), ("race", 2, "20261118-200716"), ("race", 4, "20261118-203824")], sl)
-    pr = H.pick_program(_os.path.join(td, "20261118-200716_osch_race.jsonl"))
+    pr = H.pick_program(_os.path.join(td, "20261118-200716_osch_race.jsonl"), cls_dotd=None)
     chs = pr["info"]["chapters"]
     check("program: chapters QUALIFYING / RENNEN 1 / RENNEN 2",
           [c["label"] for c in chs][:1] == ["QUALIFYING"] and pr["scenes"][0]["chapter"] == "QUALIFYING"
           and pr["scenes"][0]["chapter_start"] and pr["info"]["program"], chs)
+
+# ---- two races in one round (Thomas 2026-12-18): ONE Driver of the Day from both races,
+# shown in race 2 only (each log carries its own per-race DotD - race 1's was shown before its finish)
+if os.path.exists(INDY):
+    with tempfile.TemporaryDirectory() as td:
+        evi = H.load_log(INDY)
+        for name, num in (("20261020-195328_indy_race.jsonl", 2), ("20261020-205328_indy_race.jsonl", 4)):
+            with open(_os.path.join(td, name), "w", encoding="utf-8") as f:
+                for e in evi:
+                    if e.get("type") == "session_start":
+                        e = dict(e, session_num=num, subsession_id=4242)
+                    f.write(_json.dumps(e) + "\n")
+        pr2 = H.pick_program(_os.path.join(td, "20261020-195328_indy_race.jsonl"), 240, cls_dotd=None)
+        dd = [s for s in pr2["scenes"] if s["kind"] == "dotd"]
+        check("round: exactly one DotD scene, in RENNEN 2",
+              len(dd) == 1 and dd[0]["chapter"] == "RENNEN 2", [(s["chapter"], s["driver"]) for s in dd])
+        r2 = [s for s in pr2["scenes"] if s["chapter"] == "RENNEN 2"]
+        fi = next(i for i, s in enumerate(r2) if s["kind"] == "finish")
+        check("round: DotD right before race 2's finish", fi > 0 and r2[fi - 1]["kind"] == "dotd",
+              [s["kind"] for s in r2])
+        rd = H.round_dotd([evi, evi])
+        check("round: winner from both races together", rd and rd.get("round")
+              and "beiden Rennen" in dd[0]["text"], dd and dd[0]["text"])
+        print("  round DotD:", dd and dd[0]["text"])
+        asked = []
+        pr3 = H.pick_program(_os.path.join(td, "20261020-195328_indy_race.jsonl"), 240,
+                             cls_dotd=lambda day, names: asked.append(day) or "Mike Zocher")
+        d3 = [s for s in pr3["scenes"] if s["kind"] == "dotd"]
+        check("round: CLS's official winner wins over our own sum",
+              asked == ["2026-10-20"] and len(d3) == 1 and d3[0]["driver"] == "Mike Zocher"
+              and d3[0]["chapter"] == "RENNEN 2", (asked, [(s["chapter"], s["driver"]) for s in d3]))
 
 # a late "stopped on track" (Oschersleben R1, 2026-11-19): contact at 239 s with a car beside it,
 # reported at 258 s -> the scene starts before 239 and the other car is named

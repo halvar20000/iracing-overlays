@@ -659,14 +659,15 @@ def candidates(race: Race) -> list[dict]:
                           text=f"Schnellste Runde für {race.name(idx)}: {_laptime(lap_t)}."))
     # Driver of the Day
     if dotd_idx is not None and dotd_idx in race.drivers:
-        why = (race.dotd.get("winner") or {}).get("why") or ""
+        w = race.dotd.get("winner") or {}
+        why = w.get("why_de") or _why_de(w.get("why") or "")
         if dotd_pass:
             t = dotd_pass["t"]
         else:
             t = _dotd_fallback_t(race)
         if t is not None:
             out.append(_scene("dotd", t, dotd_idx, race, 80,
-                              text=f"Fahrer des Tages: {race.name(dotd_idx)}" + (f" — {_why_de(why)}." if why else ".")))
+                              text=f"Fahrer des Tages: {race.name(dotd_idx)}" + (f" — {why}." if why else ".")))
     return out
 
 
@@ -861,9 +862,16 @@ def select(cands: list[dict], budget_s=DEFAULT_BUDGET_S) -> list[dict]:
     return chosen
 
 
-def pick(events: list[dict], budget_s=DEFAULT_BUDGET_S, classes: dict | None = None) -> dict:
-    """events -> {scenes, total_s, info}. `classes` = {car_idx: 'PRO'/'AM'}."""
+_NO_DOTD = object()
+
+
+def pick(events: list[dict], budget_s=DEFAULT_BUDGET_S, classes: dict | None = None,
+         dotd=_NO_DOTD) -> dict:
+    """events -> {scenes, total_s, info}. `classes` = {car_idx: 'PRO'/'AM'}.
+    `dotd` replaces the log's own driver_of_day event (None = no DotD scene)."""
     race = Race(events, classes)
+    if dotd is not _NO_DOTD:
+        race.dotd = dotd
     cands = candidates(race)
     scenes = select(cands, budget_s)
     return {
@@ -958,13 +966,101 @@ def session_logs(race_log) -> list[dict]:
     return [by_num[k] for k in sorted(by_num, key=lambda n: (n is None, n or 0))]
 
 
-def pick_program(race_log, budget_s=DEFAULT_BUDGET_S, proam_cache="proam_cache.json") -> dict:
+def _round_why(w: dict) -> str:
+    bits = []
+    if (w.get("positions_gained") or 0) > 0:
+        bits.append(f"{w['positions_gained']} Plätze gutgemacht")
+    if w.get("overtakes"):
+        bits.append(f"{w['overtakes']} Überholmanöver")
+    bits.append(f"{w.get('incidents') or 0} Incident(s)")
+    return "in beiden Rennen zusammen " + ", ".join(bits)
+
+
+CLS_API = "https://league.simracing-hub.com"
+
+
+def cls_round_dotd(race_date: str, names: set) -> str | None:
+    """The OFFICIAL Driver of the Day from CLS (/api/overlay/round-info
+    lastRound.driverOfTheDay) of the round raced on `race_date` (YYYY-MM-DD)
+    whose winner drove in this field (`names`, lower case); None when CLS has
+    not published that round yet or is unreachable. CLS is the authority
+    (PCCD Red Bull Ring 17.12.: CLS Christopher Strasser)."""
+    import urllib.parse
+    import urllib.request
+
+    def get(path, **q):
+        url = CLS_API + path + ("?" + urllib.parse.urlencode(q) if q else "")
+        req = urllib.request.Request(url, headers={"User-Agent": "cas-highlights/1.0"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            return json.load(r)
+    try:
+        for lg in get("/api/overlay/leagues").get("leagues") or []:
+            for se in lg.get("seasons") or []:
+                lr = (get("/api/overlay/round-info", league=lg.get("slug"), season=se.get("id"))
+                      .get("lastRound") or {})
+                win = (lr.get("driverOfTheDay") or {}).get("winnerName")
+                if win and (lr.get("startsAt") or "")[:10] == race_date and win.strip().lower() in names:
+                    return win
+    except Exception as e:
+        print(f"[highlights] CLS Driver of the Day not read: {e}")
+    return None
+
+
+def round_dotd(race_events: list[list[dict]], official: str | None = None):
+    """Driver of the Day of a round with several races (PCCD / SFL / Combined
+    Cup): ONE winner from all races together (driver_of_the_day.analyze_round,
+    the CLS method) as a driver_of_day-like dict with the car_idx of the LAST
+    race, or None. Each race log carries its own per-race DotD - the reel used
+    to show one after race 1 already (Thomas 2026-12-18). The previous round's
+    winner (no back-to-back) = what race 1's own event blocked."""
+    try:
+        import driver_of_the_day as dotd
+    except Exception:
+        return None
+    first = next((e for e in race_events[0] if e.get("type") == "driver_of_day"), None) or {}
+    prev = first.get("previous_winner")
+    try:
+        res = dotd.analyze_round(race_events, exclude_names=[prev] if prev else [])
+    except Exception:
+        return None
+    w = res.get("winner") if res.get("ok") else None
+    if official:            # CLS has decided - its winner, with his numbers of the round
+        w = next((d for d in res.get("drivers") or []
+                  if (d.get("name") or "").strip().lower() == official.strip().lower()),
+                 None) or {"name": official}
+    if not w:
+        return None
+    start = next((e for e in race_events[-1] if e.get("type") == "session_start"), {}) or {}
+    drivers = start.get("drivers") or []
+    name = (w.get("name") or "").strip().lower()
+    d = (next((d for d in drivers if (d.get("name") or "").strip().lower() == name), None)
+         or next((d for d in drivers if str(d.get("car_number")) == str(w.get("car_number"))), None))
+    if d is None:
+        return None
+    return {"type": "driver_of_day", "ok": True, "round": True, "official": bool(official),
+            "winner": {**w, "car_idx": d["car_idx"], "why": "",
+                       "why_de": _round_why(w) if "score" in w else ""}}
+
+
+def pick_program(race_log, budget_s=DEFAULT_BUDGET_S, proam_cache="proam_cache.json",
+                 cls_dotd=cls_round_dotd) -> dict:
     """Highlights of the whole evening: qualifying (top 3, pole last), then
     every race of the session (RENNEN 1, RENNEN 2 …) with `budget_s` each.
     Scenes carry `chapter`; info["chapters"] lists them for the result pages."""
     logs = session_logs(race_log)
     races = [l for l in logs if l["kind"] == "race"]
     scenes, chapters, last_info, cands = [], [], {}, 0
+    # several races = one Driver of the Day for the round, shown in the last race
+    rdotd = None
+    if len(races) > 1:
+        rev = [load_log(l["path"]) for l in races]
+        official = None
+        m = re.match(r"(\d{4})(\d{2})(\d{2})-", Path(races[-1]["path"]).name)
+        if cls_dotd and m:
+            st = next((e for e in rev[-1] if e.get("type") == "session_start"), {}) or {}
+            names = {(d.get("name") or "").strip().lower() for d in st.get("drivers") or []}
+            official = cls_dotd("-".join(m.groups()), names)
+        rdotd = round_dotd(rev, official)
     for l in logs:
         events = load_log(l["path"])
         if l["kind"] == "quali":
@@ -978,7 +1074,12 @@ def pick_program(race_log, budget_s=DEFAULT_BUDGET_S, proam_cache="proam_cache.j
             label = f"RENNEN {n}" if len(races) > 1 else "RENNEN"
             start = next((e for e in events if e.get("type") == "session_start"), {}) or {}
             classes = classes_for(start.get("drivers") or [], proam_by_name(proam_cache))
-            res = pick(events, budget_s, classes)
+            if len(races) > 1:
+                last = n == len(races)
+                res = pick(events, budget_s, classes,
+                           dotd=(rdotd or _NO_DOTD) if last else None)
+            else:
+                res = pick(events, budget_s, classes)
             part, info, last_info = res["scenes"], res["info"], res["info"]
             cands += res["candidates"]
             if not part:
