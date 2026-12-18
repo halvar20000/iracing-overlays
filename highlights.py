@@ -755,6 +755,10 @@ def _dur(s) -> float:
 
 def select(cands: list[dict], budget_s=DEFAULT_BUDGET_S) -> list[dict]:
     budget_s = max(MIN_BUDGET_S, min(MAX_BUDGET_S, float(budget_s)))
+    # the caps are made for the default 4 minutes; a longer reel may take
+    # more (Thomas 2026-12-18: 600 s asked, 3:43 came out - the caps were full)
+    scale = max(1.0, budget_s / DEFAULT_BUDGET_S)
+    max_pass, max_inc = round(MAX_PASSES * scale), round(MAX_INCIDENTS * scale)
     chosen: list[dict] = []
     total = 0.0
     n = {"pass": 0, "inc": 0}
@@ -818,9 +822,9 @@ def select(cands: list[dict], budget_s=DEFAULT_BUDGET_S) -> list[dict]:
     while pool:
         pool.sort(key=lambda c: (-score(c), c["t"]))
         s = pool.pop(0)
-        if s["kind"] == "pass" and n["pass"] >= MAX_PASSES:
+        if s["kind"] == "pass" and n["pass"] >= max_pass:
             continue
-        if s["kind"] in ("contact", "spin") and n["inc"] >= MAX_INCIDENTS:
+        if s["kind"] in ("contact", "spin") and n["inc"] >= max_inc:
             continue
         if try_add(s):
             per_car[s["car_idx"]] = per_car.get(s["car_idx"], 0) + 1
