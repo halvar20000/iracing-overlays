@@ -1,6 +1,6 @@
-import zipfile, json, uuid, shutil
-SRC="template.zip"; OUTDIR="/sessions/great-happy-einstein/mnt/SimHub"; OUTPUTS="/sessions/great-happy-einstein/mnt/outputs"; NAME="ProDash DDU"
-PP="ProDashPlugin.ProDash."; G="DataCorePlugin.GameData."; T="DataCorePlugin.GameRawData.Telemetry."
+import os, zipfile, json, uuid, shutil
+SRC=os.path.join(os.path.dirname(os.path.abspath(__file__)),"template.zip"); NAME="CAS DDU"
+PP="CASPlugin.CAS."; G="DataCorePlugin.GameData."; T="DataCorePlugin.GameRawData.Telemetry."
 z=zipfile.ZipFile(SRC); base=json.loads(z.read('TEST\\TEST.djson').decode()); meta=json.loads(z.read('TEST\\TEST.djson.metadata').decode()); js=z.read('TEST\\JavascriptExtensions\\sample.js')
 def bs(r=0,bc="#00000000",bt=0):
     if bt>0:
@@ -69,8 +69,7 @@ I.append(text("fA",by+30,650,60,40,"—",30,WHITE,1,te="var v=$prop('DataCorePlu
 I.append(text("fLap",by+30,712,64,40,"—",30,WHITE,1,te="var l=$prop('DataCorePlugin.Computed.Fuel_RemainingLaps');return l>0?Math.floor(l):'—'")); I.append(text("fLapu",by+66,712,64,20,"LAPS",14,LBL,1))
 d=json.loads(json.dumps(base)); d["Id"]=str(uuid.uuid4()); d["BaseWidth"]=800; d["BaseHeight"]=480; d["BackgroundColor"]="#FF0B0D10"; d["Screens"][0]["ScreenId"]=str(uuid.uuid4()); d["Screens"][0]["Items"]=I
 m=json.loads(json.dumps(meta)); m["Title"]=NAME; m["Width"]=800.0; m["Height"]=480.0
-out=f"{NAME}.simhubdash"
+out=os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","release",f"{NAME}.simhubdash")
 with zipfile.ZipFile(out,"w",zipfile.ZIP_DEFLATED) as zo:
     zo.writestr(f"{NAME}\\{NAME}.djson",json.dumps(d)); zo.writestr(f"{NAME}\\{NAME}.djson.metadata",json.dumps(m,indent=2)); zo.writestr(f"{NAME}\\JavascriptExtensions\\sample.js",js)
-shutil.copy(out,f"{OUTDIR}/{NAME}.simhubdash"); shutil.copy(out,f"{OUTPUTS}/{NAME}.simhubdash")
 print("items:",len(I),"-> DDU rebuilt with new tyre panel")

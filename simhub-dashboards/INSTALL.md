@@ -1,45 +1,67 @@
-# Installing SimHub Pro Dash
+# Installing the CAS Community SimHub plugin
 
-Two parts: the **plugin** (a DLL that computes the pro telemetry) and the
-**dashboards** (six `.simhubdash` layouts). The one-click installer does both.
+Two parts: the **plugin** (`User.CASCommunity.dll` — Race Control messages from
+iCASControl, PRO / AM rivals, incidents, flags, fuel, relative …) and the
+**dashboards** (`.simhubdash` layouts). The one-click installer does both.
 
 ## Quick install (Windows)
 
-1. **Get the plugin DLL.** Open `plugin/SimHubProDash.sln` in Visual Studio 2022
-   and Build (Release). This drops `User.SimHubProDash.dll` into `install/dist/`
-   (and into your SimHub folder). *If someone already committed the DLL to
-   `install/dist/`, skip this step.*
+1. Download this repository (GitHub → Code → Download ZIP) or update your copy.
+   The built plugin is already in `install/dist/User.CASCommunity.dll`.
 2. **Close SimHub completely** (also exit it from the system tray — it locks the DLL).
-3. Double-click **`install/Install ProDash.bat`** and approve the admin prompt.
+3. Double-click **`install/Install CAS Plugin.bat`** and approve the admin prompt.
    It will:
-   - copy `User.SimHubProDash.dll` into your SimHub program folder, and
-   - extract all six dashboards into `Documents\SimHub\DashTemplates\`.
-4. Start SimHub. If it asks to enable the **SimHub Pro Dash** plugin, click **Yes**.
-5. The dashboards appear in **Dash Studio** as `ProDash ...`. Add one as an OBS
-   Browser source or show it on your wheel/DDU.
+   - copy `User.CASCommunity.dll` into your SimHub program folder,
+   - take the old **SimHub Pro Dash** plugin out (renames `User.SimHubProDash.dll`
+     to `.old` — otherwise SimHub loads both), and
+   - extract all dashboards into `Documents\SimHub\DashTemplates\`.
+4. Start SimHub. If it asks to enable the **CAS Community** plugin, click **Yes**.
+   The plugin has its own page in SimHub's left menu ("CAS Community") with status,
+   the last Race Control messages and the settings.
+5. Dash Studio: the dashboards are named `CAS ...`.
 
 If the installer can't find SimHub, run it pointing at your install folder:
 
 ```
-powershell -ExecutionPolicy Bypass -File "install\Install-ProDash.ps1" -SimHubDir "D:\SimHub"
+powershell -ExecutionPolicy Bypass -File "install\Install-CAS.ps1" -SimHubDir "D:\SimHub"
 ```
 
-## The dashboards
+## Race Control on your screen / in VR
+
+| Dashboard                 | Size     | Use |
+|---------------------------|----------|-----|
+| CAS Race Control          | 900×300  | **Overlay** (transparent): Race Control message, flag bar, car ahead / behind with PRO / AM, incidents to the next penalty. Show it as a SimHub overlay; in VR through SimHub's VR overlay support or a tool such as OpenKneeboard |
+| CAS Race Control Screen   | 800×480  | The same for an **extra display** / tablet, plus the last 5 Race Control lines |
+
+Messages come from **iCASControl** (the stewards' tool) through **CLS**
+(league.simracing-hub.com) — no connection to the steward's PC, no login. What you see:
+
+- everything Race Control sends to all drivers (`/all`, caution, penalties),
+- your **private** messages (blue flag hints, "PRO car behind you", fast repair …) —
+  matched by your car number and iRacing ID,
+- only in a hosted session (the plugin asks by iRacing's SubSessionID).
+
+The stewards switch it on in iCASControl ("DRIVER DASH" in the chat box, with a CLS
+token of a steward / admin account).
+
+## The other dashboards
 
 | Dashboard            | Size      | Use                                                    |
 |----------------------|-----------|--------------------------------------------------------|
-| ProDash DDU          | 800×480   | In-car GT3 DDU (gear, delta, tyres, fuel, controls)    |
-| ProDash Round        | 800×800   | Round wheel display (RPM/throttle/brake arcs, controls)|
-| ProDash Pit Wall     | 1920×1080 | Full pit-wall (leaderboard, tyres, charts, status, map)|
-| ProDash Relative     | 800×480   | Relative — 4 ahead / 4 behind, you centred             |
-| ProDash Leaderboard  | 800×480   | Full-field leaderboard (POS/#/driver/iR/best/gap)      |
-| ProDash Standings    | 1280×720  | Session standings overlay                              |
+| CAS DDU              | 800×480   | In-car GT3 DDU (gear, delta, tyres, fuel, controls)    |
+| CAS Round            | 800×800   | Round wheel display (RPM/throttle/brake arcs, controls)|
+| CAS Pit Wall         | 1920×1080 | Full pit-wall (leaderboard, tyres, charts, status, map)|
+| CAS Relative         | 800×480   | Relative — 4 ahead / 4 behind, you centred             |
+| CAS Leaderboard      | 800×480   | Full-field leaderboard (POS/#/driver/iR/best/gap)      |
+| CAS Standings        | 1280×720  | Session standings overlay                              |
 
-Most values are cross-sim (native SimHub); iRacing-only values (SoF, per-car
-iRating, computed sectors, relative) come from the plugin. See `PROPERTIES.md`.
+These were "ProDash …" before. Your own dashboards that use `ProDashPlugin.ProDash.*`
+properties need the new names: `CASPlugin.CAS.*` (same names after the prefix). See
+`PROPERTIES.md`.
 
 ## Editing & re-generating
 
 The `.simhubdash` files in `release/` are the shipped versions. They're produced
-by the Python generators in `generators/` (run from that folder). If you tweak a
-dashboard in Dash Studio, export it and it becomes the new release copy.
+by the Python generators in `generators/` (`python3 gen_race_control.py` etc., they
+write into `release/`). If you tweak a dashboard in Dash Studio, export it and it
+becomes the new release copy.

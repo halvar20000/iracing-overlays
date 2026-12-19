@@ -1,17 +1,74 @@
-# Property reference — SimHub Pro Dash
+# Property reference — CAS Community SimHub plugin
 
-All properties are published under `ProDash.*`. In Dash Studio / NCalc they appear as
-`SimHubProDash.ProDash.<...>`. Values refresh every frame during a live iRacing session and
+All properties are published under `CAS.*`. In Dash Studio / NCalc / JavaScript they appear as
+`CASPlugin.CAS.<...>` (e.g. `$prop('CASPlugin.CAS.RC.Text')`). Values refresh every frame during a live iRacing session and
 hold their last value otherwise.
 
 ## Global
 
 | Property | Type | Meaning |
 |----------|------|---------|
-| `ProDash.Active` | bool | True when a live iRacing session is feeding data |
-| `ProDash.Version` | string | Plugin version |
+| `CAS.Active` | bool | True when a live iRacing session is feeding data |
+| `CAS.Version` | string | Plugin version |
 
-## Fuel (`ProDash.Fuel.*`)
+## Race Control (`CAS.RC.*`) — messages from iCASControl
+
+iCASControl (steward PC) → CLS → this plugin, polled every 3 s while you are in a hosted
+session (by SubSessionID; your car number / iRacing ID pick your private lines). No login.
+
+| Property | Type | Meaning |
+|----------|------|---------|
+| `RC.Show` | bool | A message is on screen now (general 12 s, for me 20 s — settings) |
+| `RC.Text` / `RC.Header` | string | The message / "RACE CONTROL", "RACE CONTROL - PRIVATE", "PENALTY", "WARNING", "PENALTY CLEARED", "FULL COURSE YELLOW" |
+| `RC.Kind` | string | message / private / penalty / warning / clear / caution / test |
+| `RC.Color` | #AARRGGBB | Banner colour (private violet, penalty red, warning amber, caution yellow …) |
+| `RC.Private` / `RC.ForMe` | bool | Sent only to me / private or a penalty / warning about my car (wins over general lines) |
+| `RC.Age` | s | Seconds since iCAS sent it |
+| `RC.Seq` | int | +1 for every new message (trigger a flash / sound on change) |
+| `RC.Count` | int | Messages kept this session (max 30) |
+| `RC.Connected` / `RC.Status` | bool / string | CLS answered / "OK", "no hosted session", "CLS not reachable (…)", "off (settings)" |
+| `RC.Line{1..5}.Text` / `.Header` / `.Color` / `.Time` / `.ForMe` | | History, newest first; Time = "19:42" local |
+
+A driver who joins late sees older lines in the history only (no pop-up for lines older
+than 20 s at the first answer).
+
+## Rivals (`CAS.Behind.*`, `CAS.Ahead.*`, `CAS.RaceBehind.*`, `CAS.RaceAhead.*`)
+
+`Behind` / `Ahead` = nearest car on TRACK (any class). `RaceBehind` / `RaceAhead` = one
+CLASS position behind / ahead in the race (gap from iRacing's F2Time).
+
+| Property | Type | Meaning |
+|----------|------|---------|
+| `Valid` | bool | Slot has a car |
+| `Name` / `Number` | string | Driver (team in team events) / car number |
+| `ProAm` / `ProAmColor` | string | "PRO" / "AM" / "NR" (not rated yet) / "" (not a Pro/Am field) — red / green / black |
+| `ClassName` / `ClassColor` | string | Car class |
+| `Gap` / `GapText` | s / string | Gap (always positive), "0.6" / "1:02.4" |
+| `IRating` | int | iRating |
+| `InPit` | bool | On pit road |
+| `Faster` | bool | A faster class (≥ 1 % by iRacing's class lap estimate) |
+| `Lapping` | bool | Behind me on track but a lap+ ahead in the race (let him by) |
+| `Lapped` | bool | I am a lap+ ahead of him |
+| `Position` | int | His class position |
+
+`CAS.Me.ProAm` / `.ProAmColor` / `.ClassPosition`, `CAS.ProAm.Active` (this session is a
+Pro/Am league field). PRO / AM come from CLS: every league with a Pro/Am season (GT3 WCT),
+its ACTIVE season, else the one in registration; reloaded every 10 min. A field counts as
+Pro/Am when at least 3 drivers and half the field are on that roster (same rule as the
+stream overlays).
+
+## Incidents, flags, fast repairs
+
+| Property | Type | Meaning |
+|----------|------|---------|
+| `Inc.Count` | int | My incidents (team events: the car's) |
+| `Inc.NextPenaltyAt` / `Inc.ToNextPenalty` | int | Next penalty threshold / incidents left (rule in settings: 15, then every 6 = GT3 WCT; 0 = no limit) |
+| `Inc.Text` | string | "12x · 3x TO PENALTY" |
+| `Flag.Text` / `Flag.Color` / `Flag.Show` | | Most important flag for me: DQ, black, meatball, full course yellow, one to green, blue, furled (slow down), checkered, white |
+| `Flag.Black` / `.Blue` / `.Repair` / `.Caution` / `.Furled` | bool | The single flags |
+| `FastRepair.Left` / `.Used` | int | Fast repairs available (−1 = unknown) / used |
+
+## Fuel (`CAS.Fuel.*`)
 
 | Property | Type | Meaning |
 |----------|------|---------|
@@ -25,7 +82,7 @@ hold their last value otherwise.
 | `MarginLaps` | laps | `LapsLeftOnFuel − LapsToFinish` (+ spare / − short) |
 | `Status` | string | `OK` / `TIGHT` / `SAVE` / `PIT` / `--` |
 
-## Relative + field (`ProDash.Rel.*`, `ProDash.Field.*`)
+## Relative + field (`CAS.Rel.*`, `CAS.Field.*`)
 
 Rows `n = 1..Rows` (default 7: 3 ahead, player centred, 3 behind — set by
 `RelativeAhead` / `RelativeBehind`). Top row is furthest ahead.
@@ -48,7 +105,7 @@ Rows `n = 1..Rows` (default 7: 3 ahead, player centred, 3 behind — set by
 | `Field.AvgIRating` | int | Mean iRating of the field |
 | `Field.CarCount` | int | Cars in session (excl. pace car) |
 
-## Pit predictor (`ProDash.Pit.*`) — estimates
+## Pit predictor (`CAS.Pit.*`) — estimates
 
 | Property | Type | Meaning |
 |----------|------|---------|
@@ -63,7 +120,7 @@ Rows `n = 1..Rows` (default 7: 3 ahead, player centred, 3 behind — set by
 | `ExitGapBehind` | s | `GapBehind − TotalLoss` (+ = rejoin ahead of them) |
 | `Window` | string | `CLEAR` / `RISK` / `--` |
 
-## Proximity / spotter (`ProDash.Prox.*`)
+## Proximity / spotter (`CAS.Prox.*`)
 
 iRacing exposes no per-car lateral position, so side awareness uses iRacing's own
 `CarLeftRight` spotter channel; a dot-radar isn't possible from iRacing telemetry.

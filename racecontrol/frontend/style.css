@@ -167,6 +167,8 @@ button { font-family: var(--sans); cursor: pointer; }
 .chat-toggle.na  { opacity: .45; }
 .chat-toggle.steward.on { background: #2a1d08; border-color: #ffb020; color: #ffd27a; }
 .chat-toggle.stream.on { background: #10222e; border-color: #4fc3ff; color: #a8e2ff; }
+.chat-toggle.dfeed.on { background: #0e2a1a; border-color: #3ddc84; color: #a6f0c6; }
+.chat-toggle.dfeed.on.err { border-color: #ff5a5a; color: #ffb3b3; }
 .chat-sub { display: flex; gap: 3px; }
 .chat-sub select, .chat-sub button { flex: 1; font-size: 9.5px; padding: 2px 4px;
   background: var(--panel-2); color: var(--dim); border: 1px solid var(--border);

@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests of the pure plugin logic (Core/*.cs) without SimHub: dotnet run -->
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><NoWarn>SYSLIB0014</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Core/RcFeed.cs;../Core/ProAmRoster.cs;../Core/RaceLogic.cs;../Core/ClsClient.cs" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+</Project>

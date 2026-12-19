@@ -9,3 +9,6 @@ plugin/obj/
 .writetest
 *.bak_*
 release/*.bak_*
+plugin/refs/
+plugin/tests/bin/
+plugin/tests/obj/

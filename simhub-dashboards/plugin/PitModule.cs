@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using GameReaderCommon;
 
-namespace SimHubProDash
+namespace CASCommunity
 {
     /// <summary>
     /// Pit-stop predictor. Estimates service time (fuel fill + tyre change, done in
@@ -13,7 +13,7 @@ namespace SimHubProDash
     /// per-track configurable estimate (PluginSettings.PitLaneLossSeconds). Everything here
     /// is an ESTIMATE and is labelled as such — it is refined live against real stops.
     ///
-    /// Properties (ProDash.Pit.*):
+    /// Properties (CAS.Pit.*):
     ///   FuelToAdd / FuelFillTime / TyreChangeTime / StationaryTime
     ///   PitLaneLoss / TotalLoss / GapAhead / GapBehind / ExitGapBehind / Window
     /// </summary>
@@ -21,26 +21,26 @@ namespace SimHubProDash
     {
         public string Name => "Pit";
 
-        public void Init(ProDashPlugin p)
+        public void Init(CASPlugin p)
         {
-            p.AddProp("ProDash.Pit.FuelToAdd", 0.0);
-            p.AddProp("ProDash.Pit.FuelFillTime", 0.0);
-            p.AddProp("ProDash.Pit.TyreChangeTime", 0.0);
-            p.AddProp("ProDash.Pit.StationaryTime", 0.0);
-            p.AddProp("ProDash.Pit.PitLaneLoss", 0.0);
-            p.AddProp("ProDash.Pit.TotalLoss", 0.0);
-            p.AddProp("ProDash.Pit.GapAhead", 0.0);
-            p.AddProp("ProDash.Pit.GapBehind", 0.0);
-            p.AddProp("ProDash.Pit.ExitGapBehind", 0.0);
-            p.AddProp("ProDash.Pit.Window", "--");
+            p.AddProp("CAS.Pit.FuelToAdd", 0.0);
+            p.AddProp("CAS.Pit.FuelFillTime", 0.0);
+            p.AddProp("CAS.Pit.TyreChangeTime", 0.0);
+            p.AddProp("CAS.Pit.StationaryTime", 0.0);
+            p.AddProp("CAS.Pit.PitLaneLoss", 0.0);
+            p.AddProp("CAS.Pit.TotalLoss", 0.0);
+            p.AddProp("CAS.Pit.GapAhead", 0.0);
+            p.AddProp("CAS.Pit.GapBehind", 0.0);
+            p.AddProp("CAS.Pit.ExitGapBehind", 0.0);
+            p.AddProp("CAS.Pit.Window", "--");
         }
 
         public void Reset() { }
 
-        public void Update(ProDashPlugin p, GameData data, IRacingRaw raw, int frame)
+        public void Update(CASPlugin p, GameData data, IRacingRaw raw, int frame)
         {
             // Fuel-to-add is computed by FuelModule (runs before us this frame).
-            double fuelToAdd = ToDouble(p.PluginManager.GetPropertyValue("ProDash.Fuel.ToAdd"));
+            double fuelToAdd = ToDouble(p.PluginManager.GetPropertyValue("CAS.Fuel.ToAdd"));
 
             double fillRate = Math.Max(0.1, p.Settings.RefuelLitresPerSecond);
             double fillTime = fuelToAdd / fillRate;
@@ -60,16 +60,16 @@ namespace SimHubProDash
             if (gapBehind > 0.1)
                 window = exitGapBehind >= 0 ? "CLEAR" : "RISK";
 
-            p.SetProp("ProDash.Pit.FuelToAdd", Round(fuelToAdd, 2));
-            p.SetProp("ProDash.Pit.FuelFillTime", Round(fillTime, 1));
-            p.SetProp("ProDash.Pit.TyreChangeTime", Round(tyreTime, 1));
-            p.SetProp("ProDash.Pit.StationaryTime", Round(stationary, 1));
-            p.SetProp("ProDash.Pit.PitLaneLoss", Round(laneLoss, 1));
-            p.SetProp("ProDash.Pit.TotalLoss", Round(totalLoss, 1));
-            p.SetProp("ProDash.Pit.GapAhead", Round(gapAhead, 1));
-            p.SetProp("ProDash.Pit.GapBehind", Round(gapBehind, 1));
-            p.SetProp("ProDash.Pit.ExitGapBehind", Round(exitGapBehind, 1));
-            p.SetProp("ProDash.Pit.Window", window);
+            p.SetProp("CAS.Pit.FuelToAdd", Round(fuelToAdd, 2));
+            p.SetProp("CAS.Pit.FuelFillTime", Round(fillTime, 1));
+            p.SetProp("CAS.Pit.TyreChangeTime", Round(tyreTime, 1));
+            p.SetProp("CAS.Pit.StationaryTime", Round(stationary, 1));
+            p.SetProp("CAS.Pit.PitLaneLoss", Round(laneLoss, 1));
+            p.SetProp("CAS.Pit.TotalLoss", Round(totalLoss, 1));
+            p.SetProp("CAS.Pit.GapAhead", Round(gapAhead, 1));
+            p.SetProp("CAS.Pit.GapBehind", Round(gapBehind, 1));
+            p.SetProp("CAS.Pit.ExitGapBehind", Round(exitGapBehind, 1));
+            p.SetProp("CAS.Pit.Window", window);
         }
 
         /// <summary>Nearest car ahead/behind on track in seconds (both classes).</summary>

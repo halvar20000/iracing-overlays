@@ -1,4 +1,13 @@
-# SimHub Pro Dashboards (free & open)
+# CAS Community SimHub plugin + dashboards (free & open)
+
+The plugin every CAS iRacing Community driver installs (formerly "SimHub Pro Dash").
+Besides the dash data below it brings **Race Control onto the driver's screen**:
+messages of the stewards' tool iCASControl (to all, private to you, penalties, caution)
+arrive through CLS — no tunnel, no login — plus the car behind / ahead with its
+**PRO / AM** class in GT3 WCT, incidents to the next penalty and your flags.
+Dashboards `CAS Race Control` (overlay, also VR) and `CAS Race Control Screen`
+(extra display). Properties: `CASPlugin.CAS.*` — see `PROPERTIES.md`.
+
 
 On-rig driver dashboards for **iRacing** inside **SimHub** — the tablet / 2nd-monitor /
 USB-DDU counterpart to this project's OBS overlays. Same philosophy as the overlays:
@@ -18,6 +27,7 @@ does not expose natively for iRacing:
 - **Relative with iRating / SoF** — the cars around you, their iRating, licence, live gap
 - **Pit-stop predictor** — service time, pit loss, undercut/overcut window
 - **Proximity / spotter** — side awareness + closing car ahead/behind
+- **Race Control** — iCASControl messages via CLS, PRO / AM rivals, incident limit, flags
 
 Commercial packs precompute these in a **closed-source** plugin, which is why their dashes
 can't run without it. To match that tier while staying free and open, this project ships
@@ -30,8 +40,8 @@ and bind to those properties.
 ```
 simhub-dashboards/
 ├── plugin/                     # C# SimHub plugin — the computed "pro" properties (the engine)
-│   ├── SimHubProDash.sln
-│   ├── SimHubProDash.csproj
+│   ├── CASCommunity.sln
+│   ├── CASCommunity.csproj
 │   ├── Plugin.cs               # IPlugin / IDataPlugin / IWPFSettingsV2 entry point
 │   ├── PluginSettings.cs
 │   ├── IRacingRaw.cs           # safe access to the raw iRacing SDK data (Telemetry + SessionData)
@@ -40,25 +50,29 @@ simhub-dashboards/
 │   ├── RelativeModule.cs       # relative + iRating / SoF
 │   ├── PitModule.cs            # pit-stop predictor
 │   ├── ProximityModule.cs      # spotter / proximity
-│   ├── LeaderboardModule.cs     # full-field leaderboard (ProDash.Board.*)
+│   ├── LeaderboardModule.cs    # full-field leaderboard (CAS.Board.*)
+│   ├── RaceControlModule.cs    # iCASControl messages via CLS + PRO / AM roster (CAS.RC.*)
+│   ├── RivalsModule.cs         # car behind / ahead with PRO / AM (CAS.Behind.* …)
+│   ├── RaceInfoModule.cs       # incidents to the next penalty, flags, fast repairs
+│   ├── FieldInfo.cs            # session id + field from DriverInfo (shared)
+│   ├── Core/                   # pure logic (no SimHub) — tested by tests/
+│   ├── tests/                  # dotnet run (offline) / dotnet run -- --live (CLS)
+│   ├── refs/                   # (gitignored) copy of the SimHub folder for off-PC builds
 │   ├── SectorModule.cs         # live S1/S2/S3 sector timing
 │   ├── AssemblyInfo.cs
 │   └── BUILD.md                # compile in Visual Studio + install into SimHub
-├── release/                    # the six installable dashboards (.simhubdash) — SHIP THESE
-│   ├── ProDash DDU.simhubdash
-│   ├── ProDash Round.simhubdash
-│   ├── ProDash Pit Wall.simhubdash
-│   ├── ProDash Relative.simhubdash
-│   ├── ProDash Leaderboard.simhubdash
-│   └── ProDash Standings.simhubdash
+├── release/                    # the installable dashboards (.simhubdash) — SHIP THESE
+│   ├── CAS Race Control.simhubdash          # overlay (transparent, VR)
+│   ├── CAS Race Control Screen.simhubdash   # extra display
+│   ├── CAS DDU / Round / Pit Wall / Relative / Leaderboard / Standings
 ├── generators/                 # Python generators that produce the .simhubdash files
 │   ├── gen_ddu.py  gen_round.py  gen_pitwall.py
-│   ├── gen_relative_ddu.py  gen_leaderboard_ddu.py
+│   ├── gen_relative_ddu.py  gen_leaderboard_ddu.py  gen_race_control.py
 │   └── template.zip            # base SimHub export the generators build from
 ├── install/                    # one-click installer
-│   ├── Install ProDash.bat     # double-click (elevates)
-│   ├── Install-ProDash.ps1     # copies DLL to SimHub + extracts dashboards to DashTemplates
-│   └── dist/                   # put the built User.SimHubProDash.dll here (build does this)
+│   ├── Install CAS Plugin.bat  # double-click (elevates)
+│   ├── Install-CAS.ps1         # copies DLL to SimHub, retires User.SimHubProDash.dll, extracts dashboards
+│   └── dist/                   # the built User.CASCommunity.dll (the build copies it here)
 ├── dashboards/                 # layout specs (design notes)
 │   ├── tyre-fuel/SPEC.md
 │   └── relative-standings/SPEC.md
@@ -70,21 +84,24 @@ simhub-dashboards/
 
 ## Status — shipping
 
-All six dashboards are built and verified live in iRacing, on top of the plugin:
+The six original dashboards were verified live in iRacing (as "ProDash …"). The Race
+Control part (0.2.0, December 2026) is built and unit-tested, NOT yet tried in SimHub /
+iRacing.
 
-| Dashboard            | Size      |
-|----------------------|-----------|
-| ProDash DDU          | 800×480   |
-| ProDash Round        | 800×800   |
-| ProDash Pit Wall     | 1920×1080 |
-| ProDash Relative     | 800×480   |
-| ProDash Leaderboard  | 800×480   |
-| ProDash Standings    | 1280×720  |
+| Dashboard                | Size      |
+|--------------------------|-----------|
+| CAS Race Control         | 900×300   |
+| CAS Race Control Screen  | 800×480   |
+| CAS DDU                  | 800×480   |
+| CAS Round                | 800×800   |
+| CAS Pit Wall             | 1920×1080 |
+| CAS Relative             | 800×480   |
+| CAS Leaderboard          | 800×480   |
+| CAS Standings            | 1280×720  |
 
-**Install:** see `INSTALL.md`. Build the plugin once (Visual Studio → drops
-`User.SimHubProDash.dll` into `install/dist/`), then double-click
-`install/Install ProDash.bat` — it copies the plugin into SimHub and extracts all
-six dashboards into `Documents\SimHub\DashTemplates\`.
+**Install:** see `INSTALL.md` — close SimHub, double-click
+`install/Install CAS Plugin.bat`; it copies the plugin into SimHub and extracts the
+dashboards into `Documents\SimHub\DashTemplates\`.
 
 ## How it fits the rest of the project
 

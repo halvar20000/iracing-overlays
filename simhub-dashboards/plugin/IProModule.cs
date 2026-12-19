@@ -1,6 +1,6 @@
 using GameReaderCommon;
 
-namespace SimHubProDash
+namespace CASCommunity
 {
     /// <summary>
     /// A single computed-feature module. Each module registers its properties in
@@ -12,13 +12,13 @@ namespace SimHubProDash
         string Name { get; }
 
         /// <summary>Register the module's properties (called once per game load).</summary>
-        void Init(ProDashPlugin plugin);
+        void Init(CASPlugin plugin);
 
         /// <summary>
         /// Recompute and publish values. Called only when a live iRacing session is running.
         /// <paramref name="frame"/> is a 0..59 counter for cheap rate-limiting.
         /// </summary>
-        void Update(ProDashPlugin plugin, GameData data, IRacingRaw raw, int frame);
+        void Update(CASPlugin plugin, GameData data, IRacingRaw raw, int frame);
 
         /// <summary>Reset internal state (new session / game stopped).</summary>
         void Reset();

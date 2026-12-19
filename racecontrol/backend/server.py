@@ -28,7 +28,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from backend import APP_NAME, __version__
-from backend import access, chat, follow, league, proam, startban, steward, stream, tunnel
+from backend import access, chat, driverfeed, follow, league, proam, startban, steward, stream, tunnel
 from backend.race_state import RaceState, save_json
 from backend.sources.base import DataSource
 from backend.sources.simulator import SimulatorSource
@@ -86,6 +86,9 @@ class Engine:
         self._stream_lock = threading.Lock()
         self._stream_log: list[str] = []
         self.banner = stream.BannerOut(self._banner_done)
+        # the same lines onto the drivers' dashes (CAS SimHub plugin, via CLS)
+        self.driverfeed = driverfeed.DriverFeed(on_result=self._driverfeed_done)
+        self._driverfeed_err = ""
         # multi-steward: follow a main iCAS (SUPP) / internet access (tunnel)
         self.follower = follow.Follower()
         self.tunnel = tunnel.Tunnel()
@@ -578,9 +581,41 @@ class Engine:
             return f"chat OFF - not sent: {text}"
         if isinstance(verify, str):
             verify = (verify, car.car_idx if car else -1)
+        self.to_drivers(kind, car=car, msg=msg, sec=sec)
         return self.source.send_chat(
             text, self.chat_cfg.get("method", "post"),
             float(self.chat_cfg.get("char_delay_ms", 6) or 6), verify)
+
+    # -- the drivers' dashes (CAS SimHub plugin via CLS) ----------------------
+
+    def to_drivers(self, kind: str, car=None, msg: str = "", sec: float = 0) -> bool:
+        """The driver-facing part of a chat line also to CLS -> the drivers'
+        SimHub plugin.  Only what really goes into the iRacing chat (called
+        from to_iracing after the ON / capable checks)."""
+        st = self.state
+        line = driverfeed.driver_line(
+            kind, num=car.number if car else "",
+            driver=car.driver if car else "", msg=msg, sec=sec)
+        return self.driverfeed.send(
+            driverfeed.subsession_of(st.session_key), st.session_num, line,
+            cust_id=int(getattr(car, "user_id", 0) or 0) if car else 0,
+            t_session=st.session_time)
+
+    def _driverfeed_done(self, ok: bool, info: str, n: int) -> None:
+        # one log line per new problem / recovery, not per message
+        line = None
+        if not ok and info != self._driverfeed_err:
+            line = (f"Drivers' dashes (CLS) NOT reached ({info}) - "
+                    f"{n} line(s) lost. Check the CLS token (DRIVER DASH).")
+        elif ok and self._driverfeed_err:
+            line = "Drivers' dashes (CLS) reachable again"
+        self._driverfeed_err = "" if ok else info
+        if line:
+            with self._stream_lock:
+                self._stream_log.append(line)
+
+    def driverfeed_status(self) -> dict:
+        return self.driverfeed.status()
 
     # -- decisions onto the stream (step 3) -----------------------------------
 
@@ -737,6 +772,7 @@ class Engine:
         return {"type": "snapshot", **self.state.snapshot(),
                 "running": self.running, "chat": self.chat_status(),
                 "stream": self.stream_status(),
+                "driverfeed": self.driverfeed_status(),
                 "steward": self.steward_status(),
                 "camera": self.camera_info(), "net": self.net_status()}
 
@@ -947,6 +983,36 @@ class Engine:
                     if c["blue_enabled"] else "")))
             return {"type": "ack", "text": "Auto Steward "
                     + ("ON" if c["enabled"] else "OFF")}
+
+        if action == "set_driverfeed":
+            cfg = self.driverfeed.cfg
+            if "enabled" in msg:
+                cfg["enabled"] = bool(msg.get("enabled"))
+            if "token" in msg:
+                tok = str(msg.get("token") or "").strip()
+                if tok and not tok.startswith("cls_rl_"):
+                    return {"type": "ack", "text": "That is not a CLS token "
+                            "(starts with cls_rl_ - CLS profile page)"}
+                cfg["token"] = tok
+            if msg.get("url"):
+                cfg["url"] = str(msg.get("url")).strip().rstrip("/")
+            driverfeed.save_config(cfg)
+            st.note_system(
+                f"Race Control to the drivers' dashes "
+                f"{'ON' if self.driverfeed.active else 'OFF'}"
+                + ("" if cfg.get("token") else " (no CLS token)"))
+            return {"type": "ack", "text": "driver dash "
+                    + ("ON" if self.driverfeed.active else "OFF")}
+
+        if action == "driverfeed_test":
+            text = self.driverfeed.test()
+            st.note_system("Driver dash: " + text)
+            sub = driverfeed.subsession_of(st.session_key)
+            if sub and self.driverfeed.active:
+                self.driverfeed.send(sub, st.session_num, {
+                    "kind": "test", "text": "RACE CONTROL TEST - PLEASE IGNORE"})
+                text += f" - test line sent to session {sub}"
+            return {"type": "ack", "text": text}
 
         if action == "stream_test":
             return {"type": "ack", "text": self.to_stream(

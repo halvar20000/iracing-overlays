@@ -1,4 +1,4 @@
-namespace SimHubProDash
+namespace CASCommunity
 {
     /// <summary>
     /// Persisted, user-tunable settings. Saved by SimHub via SaveCommonSettings and
@@ -6,7 +6,27 @@ namespace SimHubProDash
     /// </summary>
     public class PluginSettings
     {
-        public const string Version = "0.1.0";
+        public const string Version = Core.PluginVersion.Value;
+
+        // ---- CAS: Race Control (iCASControl -> CLS -> this plugin) ----
+        /// <summary>CLS address (the bridge between iCASControl and the drivers).</summary>
+        public string ClsUrl { get; set; } = Core.ClsClient.DefaultUrl;
+
+        /// <summary>Fetch Race Control messages at all.</summary>
+        public bool RcEnabled { get; set; } = true;
+
+        /// <summary>Seconds between two CLS polls during a session.</summary>
+        public double RcPollSeconds { get; set; } = 3.0;
+
+        /// <summary>Seconds a general Race Control line stays on screen.</summary>
+        public double RcShowSeconds { get; set; } = 12.0;
+
+        /// <summary>Seconds a line FOR ME (private, my penalty) stays on screen.</summary>
+        public double RcForMeSeconds { get; set; } = 20.0;
+
+        // ---- CAS: incident rule (GT3 WCT: penalty at 15x, then every 6x) ----
+        public int IncFirstPenalty { get; set; } = 15;
+        public int IncEveryPenalty { get; set; } = 6;
 
         // ---- fuel ----
         /// <summary>Extra laps of fuel to target beyond the exact finish (safety margin).</summary>
@@ -23,7 +43,7 @@ namespace SimHubProDash
         public int RelativeBehind { get; set; } = 3;
 
         // ---- leaderboard ----
-        /// <summary>Rows exposed by the full-field leaderboard (ProDash.Board.*).</summary>
+        /// <summary>Rows exposed by the full-field leaderboard (CAS.Board.*).</summary>
         public int BoardRows { get; set; } = 32;
 
         // ---- pit ----

@@ -1,6 +1,6 @@
-import zipfile, json, uuid, shutil
-SRC="template.zip"; OUT="/sessions/great-happy-einstein/mnt/SimHub"; OUTPUTS="/sessions/great-happy-einstein/mnt/outputs"; NAME="ProDash Relative"
-PP="ProDashPlugin.ProDash."
+import os, zipfile, json, uuid, shutil
+SRC=os.path.join(os.path.dirname(os.path.abspath(__file__)),"template.zip"); NAME="CAS Relative"
+PP="CASPlugin.CAS."
 z=zipfile.ZipFile(SRC); base=json.loads(z.read('TEST\\TEST.djson').decode()); meta=json.loads(z.read('TEST\\TEST.djson.metadata').decode()); js=z.read('TEST\\JavascriptExtensions\\sample.js')
 def BS(r=0,bc="#00000000",bt=0):
     if bt>0: return {"BorderTop":bt,"BorderBottom":bt,"BorderLeft":bt,"BorderRight":bt,"RadiusTopLeft":r,"RadiusTopRight":r,"RadiusBottomLeft":r,"RadiusBottomRight":r}
@@ -46,8 +46,7 @@ for n in range(1,ROWS+1):
                 ce=f"var pl=$prop('{b}IsPlayer');if(pl)return '#FFFFB020';var g=$prop('{b}Gap');return g>0?'#FF39D98A':'#FFFF5D5D'"))
 d=json.loads(json.dumps(base)); d["Id"]=str(uuid.uuid4()); d["BaseWidth"]=W; d["BaseHeight"]=H; d["BackgroundColor"]=BG; d["Screens"][0]["ScreenId"]=str(uuid.uuid4()); d["Screens"][0]["Items"]=I
 m=json.loads(json.dumps(meta)); m["Title"]=NAME; m["Width"]=float(W); m["Height"]=float(H)
-out=f"{NAME}.simhubdash"
+out=os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","release",f"{NAME}.simhubdash")
 with zipfile.ZipFile(out,"w",zipfile.ZIP_DEFLATED) as zo:
     zo.writestr(f"{NAME}\\{NAME}.djson",json.dumps(d)); zo.writestr(f"{NAME}\\{NAME}.djson.metadata",json.dumps(m,indent=2)); zo.writestr(f"{NAME}\\JavascriptExtensions\\sample.js",js)
-shutil.copy(out,f"{OUT}/{NAME}.simhubdash"); shutil.copy(out,f"{OUTPUTS}/{NAME}.simhubdash")
 print("items:",len(I),"-> Relative DDU 800x480 (Rel.1..9, player centred row 5)")

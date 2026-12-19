@@ -1,6 +1,6 @@
-import zipfile, json, uuid, shutil, math
-SRC="template.zip"; OUT="/sessions/great-happy-einstein/mnt/SimHub"; OUTPUTS="/sessions/great-happy-einstein/mnt/outputs"; NAME="ProDash Round"
-G="DataCorePlugin.GameData."; T="DataCorePlugin.GameRawData.Telemetry."; P="ProDashPlugin.ProDash."
+import os, zipfile, json, uuid, shutil, math
+SRC=os.path.join(os.path.dirname(os.path.abspath(__file__)),"template.zip"); NAME="CAS Round"
+G="DataCorePlugin.GameData."; T="DataCorePlugin.GameRawData.Telemetry."; P="CASPlugin.CAS."
 z=zipfile.ZipFile(SRC); base=json.loads(z.read('TEST\\TEST.djson').decode()); meta=json.loads(z.read('TEST\\TEST.djson.metadata').decode()); js=z.read('TEST\\JavascriptExtensions\\sample.js')
 def BS(r=0,bt=0,bc=None):
     if bt>0:
@@ -80,8 +80,7 @@ for lab,acc,expr,L,Tp,rt in mods:
     I.append(TX("val"+lab,y+24,x,BW,44,"-",40,WHT,1,1,rot=rt,te=expr)) # value below
 d=json.loads(json.dumps(base)); d["Id"]=str(uuid.uuid4()); d["BaseWidth"]=800; d["BaseHeight"]=800; d["BackgroundColor"]=BLK; d["Screens"][0]["ScreenId"]=str(uuid.uuid4()); d["Screens"][0]["Items"]=I
 m=json.loads(json.dumps(meta)); m["Title"]=NAME; m["Width"]=800.0; m["Height"]=800.0
-out=f"{NAME}.simhubdash"
+out=os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","release",f"{NAME}.simhubdash")
 with zipfile.ZipFile(out,"w",zipfile.ZIP_DEFLATED) as zo:
     zo.writestr(f"{NAME}\\{NAME}.djson",json.dumps(d)); zo.writestr(f"{NAME}\\{NAME}.djson.metadata",json.dumps(m,indent=2)); zo.writestr(f"{NAME}\\JavascriptExtensions\\sample.js",js)
-shutil.copy(out,f"{OUT}/{NAME}.simhubdash"); shutil.copy(out,f"{OUTPUTS}/{NAME}.simhubdash")
 print("items:",len(I),"-> round v9 (baked user tweak: speed+KMH nudged down)")

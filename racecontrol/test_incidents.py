@@ -2620,5 +2620,101 @@ check("MO7 unknown mode refused", "?" in em.handle_client_message(
 check("MO8 rights check is quiet off Windows", chat.admin_rights_problem() == ""
       and em.chat_status()["rights"] == "")
 
+# ---- 0.1.44: Race Control lines onto the drivers' dashes (CLS -> SimHub) --
+from backend import driverfeed  # noqa: E402
+dl = driverfeed.driver_line
+check("DF1 private notice -> private line for that car",
+      dl("notify", "14", "Max", "BLUE FLAG - LET PASS") ==
+      {"kind": "private", "car": "14", "text": "BLUE FLAG - LET PASS"})
+check("DF2 RC to all -> public message; /rc admin line -> nothing",
+      dl("message_all", msg="GREEN FLAG") == {"kind": "message", "text": "GREEN FLAG"}
+      and dl("message_rc", msg="x") is None and dl("test") is None)
+check("DF3 penalties named for the car",
+      dl("drive_through", "14", "Max")["text"] == "#14 Max: DRIVE THROUGH PENALTY"
+      and dl("stop_go", "7", "", sec=10)["text"] == "#7: STOP AND GO PENALTY (10 S)"
+      and dl("clear_penalties", "7")["kind"] == "clear"
+      and dl("penalty_reason", "14", "Max", "DRIVE THROUGH - Track Limits")["text"]
+      == "#14 Max: DRIVE THROUGH - Track Limits")
+check("DF4 pit open / chat rights / remove = nothing for the dash",
+      dl("pit_open") is None and dl("chat_off", "7") is None
+      and dl("remove", "7") is None and dl("pace_deploy")["kind"] == "caution")
+check("DF5 subsession from the session key",
+      driverfeed.subsession_of("123-456789") == 456789
+      and driverfeed.subsession_of("0-0") == 0 and driverfeed.subsession_of("") == 0)
+posts = []
+def fpost(url, tok, body):
+    posts.append((url, tok, body))
+    return (True, "HTTP 200")
+dfeed = driverfeed.DriverFeed({"enabled": True, "url": "league.example", "token": ""},
+                              post=fpost, start=False)
+check("DF6 no token = nothing queued",
+      not dfeed.send(5, 1, {"kind": "message", "text": "x"}) and dfeed.q.empty())
+dfeed.cfg["token"] = "cls_rl_abc"
+check("DF7 no subsession (sim / offline) = nothing",
+      not dfeed.send(0, 1, {"kind": "message", "text": "x"}))
+dfeed.send(5, 2, {"kind": "private", "car": "14", "text": "a"}, cust_id=99, driver="Max", t_session=12.34)
+dfeed.send(5, 2, {"kind": "message", "text": "b"})
+dfeed.flush_once()
+check("DF8 two lines -> ONE request, token + url, cust id on the car line",
+      len(posts) == 1 and posts[0][0] == "https://league.example/api/race-control/message"
+      and posts[0][1] == "cls_rl_abc"
+      and posts[0][2]["subsession_id"] == 5 and posts[0][2]["session_num"] == 2
+      and posts[0][2]["messages"][0] == {"kind": "private", "car": "14", "text": "a",
+                                          "cust_id": 99, "driver": "Max", "t_session": 12.3}
+      and "cust_id" not in posts[0][2]["messages"][1] and dfeed.sent == 2, posts)
+tries = []
+def f403(url, tok, body):
+    tries.append(1)
+    return (False, "HTTP 403 Only stewards")
+results = []
+dfeed2 = driverfeed.DriverFeed({"enabled": True, "url": "x", "token": "cls_rl_t"},
+                               post=f403, start=False,
+                               on_result=lambda ok, info, n: results.append((ok, info, n)))
+dfeed2.send(5, 0, {"kind": "message", "text": "b"})
+dfeed2.flush_once()
+check("DF9 a 4xx is not retried, reported with CLS's reason",
+      len(tries) == 1 and results == [(False, "HTTP 403 Only stewards", 1)]
+      and dfeed2.status()["last_error"].startswith("HTTP 403"), (tries, results))
+
+# engine: what really goes into the chat also goes to the dashes
+_dfdir = Path(tempfile.mkdtemp())
+driverfeed.CONFIG_PATH = _dfdir / "driverfeed_config.json"
+edf = server.Engine(force_sim=True)
+edf.driverfeed = driverfeed.DriverFeed({"enabled": True, "url": "x", "token": "cls_rl_t"},
+                                       post=fpost, start=False)
+edf.state = RaceState()
+edf.state.ingest(frame(10, [cf(0, "7"), cf(1, "14")]))
+edf.state.session_key = "11-55555"
+dsent = []
+edf.source = type("S", (), {"name": "iracing",
+                            "send_chat": lambda self, *a: dsent.append(a[0]) or "typed",
+                            "send_command": lambda self, c, **k: "x"})()
+edf.handle_client_message({"action": "set_chat", "enabled": False})
+edf.handle_client_message({"action": "car", "car_idx": 1, "command": "drive_through",
+                           "message": "", "seconds": 0})
+check("DF10 chat OFF: nothing to the dashes either", edf.driverfeed.q.empty())
+edf.handle_client_message({"action": "set_chat", "enabled": True})
+edf.handle_client_message({"action": "car", "car_idx": 1, "command": "drive_through",
+                           "message": "Track Limits", "seconds": 0})
+edf.handle_client_message({"action": "rc_message", "target": "PRIVATE",
+                           "text": "slow down in the pits", "car_idx": 1})
+queued = []
+while not edf.driverfeed.q.empty():
+    queued.append(edf.driverfeed.q.get())
+kinds = [(q[0], q[2]["kind"], q[2].get("car"), q[2]["text"]) for q in queued]
+check("DF11 DT + reason + private: all for subsession 55555, car 14",
+      dsent[:2] == ["!black #14 D", "/all #14 D14: DRIVE THROUGH - Track Limits"]
+      and [k[1] for k in kinds] == ["penalty", "penalty", "private"]
+      and all(k[0] == 55555 and k[2] == "14" for k in kinds)
+      and kinds[2][3] == "slow down in the pits", (dsent, kinds))
+r = edf.handle_client_message({"action": "set_driverfeed", "token": "abc"})
+check("DF12 a non-CLS token is refused",
+      "not a CLS token" in r["text"] and edf.driverfeed.cfg["token"] == "cls_rl_t")
+r = edf.handle_client_message({"action": "set_driverfeed", "token": "cls_rl_newtoken1234567"})
+check("DF13 token saved (file) and masked in the status",
+      json.load(open(driverfeed.CONFIG_PATH))["token"] == "cls_rl_newtoken1234567"
+      and edf.snapshot_message()["driverfeed"]["token"] == "cls_rl_new…4567"
+      and "cls_rl_newtoken1234567" not in json.dumps(edf.snapshot_message()["driverfeed"]))
+
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

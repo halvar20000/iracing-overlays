@@ -3,13 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using GameReaderCommon;
 
-namespace SimHubProDash
+namespace CASCommunity
 {
     /// <summary>
     /// Fuel-to-finish. Learns per-lap burn from clean (non-pit) laps and projects whether
     /// the current fuel load reaches the flag, how much to add, and a fuel-save target.
     ///
-    /// Properties (ProDash.Fuel.*):
+    /// Properties (CAS.Fuel.*):
     ///   Remaining      litres in the tank now
     ///   PerLap         average litres burned per clean lap (learned)
     ///   LapsLeftOnFuel laps the current fuel will last at PerLap
@@ -29,17 +29,17 @@ namespace SimHubProDash
         private double _fuelAtLapStart = double.NaN;
         private bool _sawPitThisLap;
 
-        public void Init(ProDashPlugin p)
+        public void Init(CASPlugin p)
         {
-            p.AddProp("ProDash.Fuel.Remaining", 0.0);
-            p.AddProp("ProDash.Fuel.PerLap", 0.0);
-            p.AddProp("ProDash.Fuel.LapsLeftOnFuel", 0.0);
-            p.AddProp("ProDash.Fuel.LapsToFinish", 0.0);
-            p.AddProp("ProDash.Fuel.ToFinish", 0.0);
-            p.AddProp("ProDash.Fuel.ToAdd", 0.0);
-            p.AddProp("ProDash.Fuel.SaveTarget", 0.0);
-            p.AddProp("ProDash.Fuel.MarginLaps", 0.0);
-            p.AddProp("ProDash.Fuel.Status", "--");
+            p.AddProp("CAS.Fuel.Remaining", 0.0);
+            p.AddProp("CAS.Fuel.PerLap", 0.0);
+            p.AddProp("CAS.Fuel.LapsLeftOnFuel", 0.0);
+            p.AddProp("CAS.Fuel.LapsToFinish", 0.0);
+            p.AddProp("CAS.Fuel.ToFinish", 0.0);
+            p.AddProp("CAS.Fuel.ToAdd", 0.0);
+            p.AddProp("CAS.Fuel.SaveTarget", 0.0);
+            p.AddProp("CAS.Fuel.MarginLaps", 0.0);
+            p.AddProp("CAS.Fuel.Status", "--");
         }
 
         public void Reset()
@@ -50,7 +50,7 @@ namespace SimHubProDash
             _sawPitThisLap = false;
         }
 
-        public void Update(ProDashPlugin p, GameData data, IRacingRaw raw, int frame)
+        public void Update(CASPlugin p, GameData data, IRacingRaw raw, int frame)
         {
             double fuel = raw.TelFloat("FuelLevel", 0f);
             int lap = raw.TelInt("Lap", -1);
@@ -99,15 +99,15 @@ namespace SimHubProDash
                 else status = "PIT";
             }
 
-            p.SetProp("ProDash.Fuel.Remaining", Round(fuel, 2));
-            p.SetProp("ProDash.Fuel.PerLap", Round(perLap, 2));
-            p.SetProp("ProDash.Fuel.LapsLeftOnFuel", Round(lapsLeftOnFuel, 1));
-            p.SetProp("ProDash.Fuel.LapsToFinish", Round(lapsToFinish, 1));
-            p.SetProp("ProDash.Fuel.ToFinish", Round(toFinish, 2));
-            p.SetProp("ProDash.Fuel.ToAdd", Round(toAdd, 2));
-            p.SetProp("ProDash.Fuel.SaveTarget", Round(saveTarget, 2));
-            p.SetProp("ProDash.Fuel.MarginLaps", Round(margin, 1));
-            p.SetProp("ProDash.Fuel.Status", status);
+            p.SetProp("CAS.Fuel.Remaining", Round(fuel, 2));
+            p.SetProp("CAS.Fuel.PerLap", Round(perLap, 2));
+            p.SetProp("CAS.Fuel.LapsLeftOnFuel", Round(lapsLeftOnFuel, 1));
+            p.SetProp("CAS.Fuel.LapsToFinish", Round(lapsToFinish, 1));
+            p.SetProp("CAS.Fuel.ToFinish", Round(toFinish, 2));
+            p.SetProp("CAS.Fuel.ToAdd", Round(toAdd, 2));
+            p.SetProp("CAS.Fuel.SaveTarget", Round(saveTarget, 2));
+            p.SetProp("CAS.Fuel.MarginLaps", Round(margin, 1));
+            p.SetProp("CAS.Fuel.Status", status);
         }
 
         /// <summary>

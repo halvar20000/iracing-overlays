@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using GameReaderCommon;
 
-namespace SimHubProDash
+namespace CASCommunity
 {
     /// <summary>
     /// Full-field leaderboard. Publishes the whole classified field (sorted by position,
@@ -12,10 +12,10 @@ namespace SimHubProDash
     /// third-party plugin is required.
     ///
     /// Row properties (n = 1..Rows, PluginSettings.BoardRows):
-    ///   ProDash.Board.{n}.Valid / .Pos / .CarNumber / .Name / .IRating / .License
-    ///   ProDash.Board.{n}.Gap (s to leader) / .Interval (s to car ahead)
-    ///   ProDash.Board.{n}.BestLap / .LastLap (strings m:ss.mmm) / .InPit / .IsPlayer / .ClassColor
-    ///   ProDash.Board.Count
+    ///   CAS.Board.{n}.Valid / .Pos / .CarNumber / .Name / .IRating / .License
+    ///   CAS.Board.{n}.Gap (s to leader) / .Interval (s to car ahead)
+    ///   CAS.Board.{n}.BestLap / .LastLap (strings m:ss.mmm) / .InPit / .IsPlayer / .ClassColor
+    ///   CAS.Board.Count
     /// </summary>
     public class LeaderboardModule : IProModule
     {
@@ -39,13 +39,13 @@ namespace SimHubProDash
             public bool InPit;
         }
 
-        public void Init(ProDashPlugin p)
+        public void Init(CASPlugin p)
         {
             _rows = Math.Max(1, p.Settings.BoardRows);
-            p.AddProp("ProDash.Board.Count", 0);
+            p.AddProp("CAS.Board.Count", 0);
             for (int n = 1; n <= _rows; n++)
             {
-                string b = "ProDash.Board." + n + ".";
+                string b = "CAS.Board." + n + ".";
                 p.AddProp(b + "Valid", false);
                 p.AddProp(b + "Pos", 0);
                 p.AddProp(b + "CarNumber", "");
@@ -64,7 +64,7 @@ namespace SimHubProDash
 
         public void Reset() => _drivers.Clear();
 
-        public void Update(ProDashPlugin p, GameData data, IRacingRaw raw, int frame)
+        public void Update(CASPlugin p, GameData data, IRacingRaw raw, int frame)
         {
             if (frame % 15 != 0) return; // board updates a few times/sec — plenty
 
@@ -114,10 +114,10 @@ namespace SimHubProDash
                 entries[k] = e;
             }
 
-            p.SetProp("ProDash.Board.Count", entries.Count);
+            p.SetProp("CAS.Board.Count", entries.Count);
             for (int n = 1; n <= _rows; n++)
             {
-                string b = "ProDash.Board." + n + ".";
+                string b = "CAS.Board." + n + ".";
                 if (n <= entries.Count)
                 {
                     var e = entries[n - 1];

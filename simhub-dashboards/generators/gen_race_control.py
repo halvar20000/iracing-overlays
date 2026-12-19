@@ -1,0 +1,171 @@
+"""CAS Race Control dashboards (CAS Community plugin, CASPlugin.CAS.*).
+
+  CAS Race Control         900 x 300 overlay, transparent background (SimHub overlay / VR):
+                           Race Control line from iCASControl, flag bar, car behind + ahead
+                           on track with PRO / AM bar, incidents to the next penalty.
+  CAS Race Control Screen  800 x 480 for an extra display: the same plus the last 5 lines.
+
+python3 gen_race_control.py  -> ../release/
+"""
+import os, zipfile, json, uuid
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.join(HERE, "template.zip")
+PP = "CASPlugin.CAS."
+
+z = zipfile.ZipFile(SRC)
+base = json.loads(z.read('TEST\\TEST.djson').decode())
+meta = json.loads(z.read('TEST\\TEST.djson.metadata').decode())
+js = z.read('TEST\\JavascriptExtensions\\sample.js')
+
+
+def BS(r=0, bc="#00000000", bt=0):
+    s = {"BorderColor": bc, "RadiusTopLeft": r, "RadiusTopRight": r, "RadiusBottomLeft": r, "RadiusBottomRight": r}
+    if bt > 0:
+        s.update({"BorderTop": bt, "BorderBottom": bt, "BorderLeft": bt, "BorderRight": bt})
+    return s
+
+
+def bnd(e, t):
+    return {"Formula": {"Interpreter": 1, "Expression": e}, "Mode": 2, "TargetPropertyName": t}
+
+
+def TX(name, top, left, w, h, static="", size=26, color="#FFFFFFFF", align=0, weight="Bold", te=None, ce=None, ve=None):
+    it = {"$type": "SimHub.Plugins.OutputPlugins.GraphicalDash.Models.TextItem, SimHub.Plugins", "IsTextItem": True,
+          "Font": "Roboto", "FontWeight": weight, "FontSize": float(size), "Text": static, "TextColor": color,
+          "HorizontalAlignment": align, "VerticalAlignment": 1, "BackgroundColor": "#00000000", "BorderStyle": BS(),
+          "Height": float(h), "Left": float(left), "Top": float(top), "Visible": True, "Width": float(w),
+          "Name": name, "Bindings": {}}
+    if te: it["Bindings"]["Text"] = bnd(te, "Text")
+    if ce: it["Bindings"]["TextColor"] = bnd(ce, "TextColor")
+    if ve: it["Bindings"]["Visible"] = bnd(ve, "Visible")
+    return it
+
+
+def RC(name, top, left, w, h, color, r=0, bc="#00000000", bt=0, ce=None, ve=None, be=None):
+    it = {"$type": "SimHub.Plugins.OutputPlugins.GraphicalDash.Models.RectangleItem, SimHub.Plugins",
+          "IsRectangleItem": True, "BackgroundColor": color, "BorderStyle": BS(r, bc, bt), "Height": float(h),
+          "Left": float(left), "Top": float(top), "Visible": True, "Width": float(w), "Name": name, "Bindings": {}}
+    if ce: it["Bindings"]["BackgroundColor"] = bnd(ce, "BackgroundColor")
+    if ve: it["Bindings"]["Visible"] = bnd(ve, "Visible")
+    if be: it["Bindings"]["BorderColor"] = bnd(be, "BorderColor")
+    return it
+
+
+PANEL = "#E6101218"; BORD = "#FF2A313A"; LBL = "#FF8B949E"; WHT = "#FFFFFFFF"; GRY = "#FFCFD3D8"
+AMB = "#FFFFB020"; GRN = "#FF39D98A"; RED = "#FFFF5D5D"
+
+# dark text on the light banner colours (yellow caution, white flags)
+def dark_on(colprop):
+    return (f"var c=String($prop('{colprop}')||'').toUpperCase();"
+            f"return (c=='#FFFDD835'||c=='#FFFFFFFF'||c=='#FFFFA000')?'#FF000000':'#FFFFFFFF'")
+
+
+def rc_banner(I, top, left, w, h):
+    show = f"return $prop('{PP}RC.Show')"
+    I.append(RC("rcbg", top, left, w, h, "#00000000", 8, ve=show, ce=f"return $prop('{PP}RC.Color')"))
+    I.append(RC("rcme", top, left, 10, h, AMB, 0, ve=f"return $prop('{PP}RC.Show') && $prop('{PP}RC.ForMe')"))
+    I.append(TX("rchead", top + 4, left + 20, w - 40, 26, "", 18, WHT, 0, ve=show,
+                te=f"return $prop('{PP}RC.Header')", ce=dark_on(PP + "RC.Color")))
+    I.append(TX("rctext", top + 28, left + 20, w - 40, h - 32, "", 30, WHT, 0, ve=show,
+                te=f"return $prop('{PP}RC.Text')", ce=dark_on(PP + "RC.Color")))
+
+
+def flag_bar(I, top, left, w, h):
+    show = f"return $prop('{PP}Flag.Show')"
+    I.append(RC("flbg", top, left, w, h, "#00000000", 6, bc="#FF404040", bt=1, ve=show,
+                ce=f"return $prop('{PP}Flag.Color')"))
+    I.append(TX("fltext", top, left, w, h, "", 24, WHT, 1, ve=show,
+                te=f"return $prop('{PP}Flag.Text')", ce=dark_on(PP + "Flag.Color")))
+
+
+def rival(I, key, label, top, left, w, h, small=False):
+    b = f"{PP}{key}."
+    ns, gs, nx = (19, 22, 138) if small else (24, 26, 158)
+    valid = f"return $prop('{b}Valid')"
+    I.append(RC(f"{key}bg", top, left, w, h, PANEL, 8, BORD, 1, be=(
+        f"if(!$prop('{b}Valid'))return '{BORD}';if($prop('{b}Lapping'))return '#FF1E88E5';"
+        f"if($prop('{b}Faster'))return '#FF7E57C2';return '{BORD}'")))
+    I.append(TX(f"{key}lbl", top + 4, left + 14, 120, 22, label, 15, LBL, 0))
+    I.append(TX(f"{key}tag", top + 4, left + 120, w - 134, 22, "", 15, AMB, 2, ve=valid, te=(
+        f"if($prop('{b}InPit'))return 'IN PIT';if($prop('{b}Lapping'))return 'LAPPING YOU';"
+        f"if($prop('{b}Faster'))return 'FASTER CLASS';if($prop('{b}Lapped'))return 'LAPPED';return ''")))
+    # class colour strip, PRO / AM bar
+    I.append(RC(f"{key}cls", top + 30, left + 10, 6, h - 40, "#00000000", 0, ve=valid,
+                ce=f"return $prop('{b}ClassColor')"))
+    I.append(RC(f"{key}pa", top + 34, left + 22, 10, h - 48, "#00000000", 2, bc="#00000000", bt=1,
+                ve=f"return $prop('{b}Valid') && $prop('{b}ProAm')!=''",
+                ce=f"return $prop('{b}ProAmColor')",
+                be=f"return $prop('{b}ProAm')=='NR'?'#FFFFFFFF':'#00000000'"))
+    I.append(TX(f"{key}pat", top + 30, left + 38, 54, h - 40, "", 20, WHT, 0, ve=valid,
+                te=f"return $prop('{b}ProAm')", ce=(
+                    f"var p=$prop('{b}ProAm');return p=='PRO'?'{RED}':(p=='AM'?'{GRN}':'{LBL}')")))
+    I.append(TX(f"{key}num", top + 30, left + 88, 56, h - 40, "", 20 if small else 22, GRY, 0, ve=valid,
+                te=f"var n=$prop('{b}Number');return n?'#'+n:''"))
+    I.append(TX(f"{key}name", top + 30, left + nx, w - nx - 100, h - 40, "", ns, WHT, 0, ve=valid,
+                te=f"return $prop('{b}Name')"))
+    I.append(TX(f"{key}gap", top + 30, left + w - 100, 88, h - 40, "", gs, WHT, 2, ve=valid,
+                te=f"var g=$prop('{b}GapText');return g?g+'s':''"))
+    I.append(TX(f"{key}none", top + 30, left + 22, w - 40, h - 40, "-", 22, LBL, 0,
+                ve=f"return !$prop('{b}Valid')"))
+
+
+def inc_line(I, top, left, w, h, size=22):
+    I.append(TX("inc", top, left, w, h, "", size, GRY, 0, te=f"return 'INC  '+$prop('{PP}Inc.Text')", ce=(
+        f"var t=$prop('{PP}Inc.ToNextPenalty');var n=$prop('{PP}Inc.NextPenaltyAt');"
+        f"if(n<=0)return '{GRY}';return t<=2?'{RED}':(t<=4?'{AMB}':'{GRY}')")))
+
+
+def status_line(I, top, left, w, h):
+    I.append(TX("rcst", top, left, w, h, "", 14, LBL, 2, te=(
+        f"if(!$prop('{PP}Active'))return 'CAS · waiting for iRacing';"
+        f"return 'RACE CONTROL · '+($prop('{PP}RC.Connected')?'connected':$prop('{PP}RC.Status'))"),
+        ce=f"return $prop('{PP}RC.Connected')?'{GRN}':'{LBL}'"))
+
+
+def write(name, W, H, items, bg):
+    d = json.loads(json.dumps(base)); d["Id"] = str(uuid.uuid4()); d["BaseWidth"] = W; d["BaseHeight"] = H
+    d["BackgroundColor"] = bg; d["Screens"][0]["ScreenId"] = str(uuid.uuid4()); d["Screens"][0]["Items"] = items
+    m = json.loads(json.dumps(meta)); m["Title"] = name; m["Width"] = float(W); m["Height"] = float(H)
+    out = os.path.join(HERE, "..", "release", f"{name}.simhubdash")
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zo:
+        zo.writestr(f"{name}\\{name}.djson", json.dumps(d))
+        zo.writestr(f"{name}\\{name}.djson.metadata", json.dumps(m, indent=2))
+        zo.writestr(f"{name}\\JavascriptExtensions\\sample.js", js)
+    print(name, W, "x", H, "items:", len(items))
+
+
+# ---- overlay: transparent, only what matters ------------------------------------
+W, H = 900, 300
+I = []
+rc_banner(I, 0, 0, W, 86)
+flag_bar(I, 94, 0, W, 40)
+rival(I, "Ahead", "AHEAD", 142, 0, W // 2 - 4, 92)
+rival(I, "Behind", "BEHIND", 142, W // 2 + 4, W // 2 - 4, 92)
+I.append(RC("incbg", 242, 0, W, 36, PANEL, 6, BORD, 1))
+inc_line(I, 242, 14, 420, 36, 20)
+status_line(I, 242, 430, W - 444, 36)
+write("CAS Race Control", W, H, I, "#00000000")
+
+# ---- extra screen: everything + the last 5 lines ----------------------------------
+W, H = 800, 480
+I = [RC("bg", 0, 0, W, H, "#FF000000")]
+rc_banner(I, 6, 6, W - 12, 86)
+I.append(TX("rcidle", 6, 20, W - 40, 86, "RACE CONTROL", 22, "#FF3A4048", 1,
+            ve=f"return !$prop('{PP}RC.Show')"))
+flag_bar(I, 98, 6, W - 12, 38)
+rival(I, "Ahead", "AHEAD", 142, 6, W // 2 - 9, 86, small=True)
+rival(I, "Behind", "BEHIND", 142, W // 2 + 3, W // 2 - 9, 86, small=True)
+inc_line(I, 232, 14, 400, 32, 20)
+status_line(I, 232, 400, W - 414, 32)
+I.append(RC("logbg", 268, 6, W - 12, H - 274, PANEL, 8, BORD, 1))
+for n in range(1, 6):
+    b = f"{PP}RC.Line{n}."
+    y = 274 + (n - 1) * 40
+    has = f"return $prop('{b}Text')!=''"
+    I.append(RC(f"l{n}c", y + 6, 16, 6, 28, "#00000000", 0, ve=has, ce=f"return $prop('{b}Color')"))
+    I.append(TX(f"l{n}t", y, 30, 70, 40, "", 16, LBL, 0, ve=has, te=f"return $prop('{b}Time')"))
+    I.append(TX(f"l{n}x", y, 100, W - 120, 40, "", 19, WHT, 0, ve=has,
+                te=f"var h=$prop('{b}Header');var t=$prop('{b}Text');return (h&&h!='RACE CONTROL'?h+': ':'')+t",
+                ce=f"return $prop('{b}ForMe')?'{AMB}':'{WHT}'"))
+write("CAS Race Control Screen", W, H, I, "#FF000000")

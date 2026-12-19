@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using GameReaderCommon;
 
-namespace SimHubProDash
+namespace CASCommunity
 {
     /// <summary>
     /// Relative box + Strength of Field. Publishes the cars physically nearest to the
@@ -11,10 +11,10 @@ namespace SimHubProDash
     /// live time gap, class colour and pit state — plus the field's SoF and average iRating.
     ///
     /// Row properties (n = 1..Rows, top = furthest ahead, middle = player, bottom = furthest behind):
-    ///   ProDash.Rel.{n}.CarIdx / .Position / .CarNumber / .Name / .IRating / .License
-    ///   ProDash.Rel.{n}.ClassColor / .Gap (s, +ahead/-behind) / .LapsDiff / .InPit / .IsPlayer / .Valid
+    ///   CAS.Rel.{n}.CarIdx / .Position / .CarNumber / .Name / .IRating / .License
+    ///   CAS.Rel.{n}.ClassColor / .Gap (s, +ahead/-behind) / .LapsDiff / .InPit / .IsPlayer / .Valid
     /// Field properties:
-    ///   ProDash.Field.SoF / .AvgIRating / .CarCount
+    ///   CAS.Field.SoF / .AvgIRating / .CarCount
     /// </summary>
     public class RelativeModule : IProModule
     {
@@ -48,7 +48,7 @@ namespace SimHubProDash
             public bool InPit;
         }
 
-        public void Init(ProDashPlugin p)
+        public void Init(CASPlugin p)
         {
             // Fixed 4 ahead / 4 behind (9 rows, player centred) — the ProDash Relative
             // DDU dashboard binds Rel.1..9. Decoupled from persisted settings so a rebuild
@@ -59,7 +59,7 @@ namespace SimHubProDash
 
             for (int n = 1; n <= _rows; n++)
             {
-                string b = "ProDash.Rel." + n + ".";
+                string b = "CAS.Rel." + n + ".";
                 p.AddProp(b + "CarIdx", -1);
                 p.AddProp(b + "Position", 0);
                 p.AddProp(b + "CarNumber", "");
@@ -73,9 +73,9 @@ namespace SimHubProDash
                 p.AddProp(b + "IsPlayer", false);
                 p.AddProp(b + "Valid", false);
             }
-            p.AddProp("ProDash.Field.SoF", 0);
-            p.AddProp("ProDash.Field.AvgIRating", 0);
-            p.AddProp("ProDash.Field.CarCount", 0);
+            p.AddProp("CAS.Field.SoF", 0);
+            p.AddProp("CAS.Field.AvgIRating", 0);
+            p.AddProp("CAS.Field.CarCount", 0);
         }
 
         public void Reset()
@@ -85,7 +85,7 @@ namespace SimHubProDash
             _avgIr = 0;
         }
 
-        public void Update(ProDashPlugin p, GameData data, IRacingRaw raw, int frame)
+        public void Update(CASPlugin p, GameData data, IRacingRaw raw, int frame)
         {
             // Refresh driver roster + SoF ~once a second (session YAML changes rarely).
             if (frame % 30 == 0 || _drivers.Count == 0)
@@ -142,7 +142,7 @@ namespace SimHubProDash
 
             for (int n = 1; n <= _rows; n++)
             {
-                string b = "ProDash.Rel." + n + ".";
+                string b = "CAS.Rel." + n + ".";
                 RelCar? slot = (n - 1) < ordered.Count ? ordered[n - 1] : null;
                 bool isPlayerRow = (n - 1) == _ahead;
 
@@ -161,12 +161,12 @@ namespace SimHubProDash
                 }
             }
 
-            p.SetProp("ProDash.Field.SoF", _sof);
-            p.SetProp("ProDash.Field.AvgIRating", _avgIr);
-            p.SetProp("ProDash.Field.CarCount", _drivers.Values.Count(d => !d.IsPace));
+            p.SetProp("CAS.Field.SoF", _sof);
+            p.SetProp("CAS.Field.AvgIRating", _avgIr);
+            p.SetProp("CAS.Field.CarCount", _drivers.Values.Count(d => !d.IsPace));
         }
 
-        private void PublishRow(ProDashPlugin p, string b, int carIdx, double gap, int lapsDiff,
+        private void PublishRow(CASPlugin p, string b, int carIdx, double gap, int lapsDiff,
             bool inPit, bool isPlayer, IRacingRaw raw, int[] classPos, int[] pos)
         {
             _drivers.TryGetValue(carIdx, out var di);
@@ -191,7 +191,7 @@ namespace SimHubProDash
             p.SetProp(b + "Valid", carIdx >= 0);
         }
 
-        private void ClearRow(ProDashPlugin p, string b)
+        private void ClearRow(CASPlugin p, string b)
         {
             p.SetProp(b + "CarIdx", -1);
             p.SetProp(b + "Position", 0);

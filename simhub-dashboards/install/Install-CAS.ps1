@@ -1,15 +1,18 @@
 <#
-    Install-ProDash.ps1  —  SimHub Pro Dash installer
-    - Copies the User.SimHubProDash.dll into your SimHub program folder
+    Install-CAS.ps1  —  CAS Community SimHub plugin installer
+    - Copies User.CASCommunity.dll into your SimHub program folder
+    - Takes the old "SimHub Pro Dash" plugin out (User.SimHubProDash.dll -> .old),
+      otherwise SimHub would load both
     - Extracts every dashboard in ..\release into your SimHub DashTemplates folder
-    Run by double-clicking "Install ProDash.bat" (it launches this, elevating if needed).
+    Run by double-clicking "Install CAS Plugin.bat" (it launches this, elevating if needed).
+    Close SimHub first.
 #>
 [CmdletBinding()] param([string]$SimHubDir)
 
 $ErrorActionPreference = 'Stop'
 $root      = Split-Path -Parent $MyInvocation.MyCommand.Path      # ...\install
 $repo      = Split-Path -Parent $root                              # ...\simhub-dashboards
-$dll       = Join-Path $root 'dist\User.SimHubProDash.dll'
+$dll       = Join-Path $root 'dist\User.CASCommunity.dll'
 $releaseDir= Join-Path $repo 'release'
 
 function Find-SimHub {
@@ -29,7 +32,12 @@ function Find-SimHub {
     return $null
 }
 
-Write-Host "== SimHub Pro Dash installer ==" -ForegroundColor Cyan
+Write-Host "== CAS Community SimHub plugin installer ==" -ForegroundColor Cyan
+
+if (Get-Process -Name SimHubWPF -EA SilentlyContinue) {
+    Write-Host "  ! SimHub is running - close it first, then run this again." -ForegroundColor Red
+    Read-Host "Press Enter to close"; exit 1
+}
 
 # 1) Dashboards -> DashTemplates
 $docs = [Environment]::GetFolderPath('MyDocuments')
@@ -58,19 +66,25 @@ if (Test-Path $dll) {
         Write-Host "  ! Could not locate SimHub. Re-run with:  -SimHubDir 'C:\Path\To\SimHub'" -ForegroundColor Red
     } else {
         try {
-            Copy-Item $dll (Join-Path $sh 'User.SimHubProDash.dll') -Force
-            Write-Host "  plugin installed: $sh\User.SimHubProDash.dll" -ForegroundColor Green
+            Copy-Item $dll (Join-Path $sh 'User.CASCommunity.dll') -Force
+            Write-Host "  plugin installed: $sh\User.CASCommunity.dll" -ForegroundColor Green
+            $old = Join-Path $sh 'User.SimHubProDash.dll'
+            if (Test-Path $old) {
+                Move-Item $old "$old.old" -Force
+                Write-Host "  old 'SimHub Pro Dash' plugin taken out (User.SimHubProDash.dll.old)" -ForegroundColor DarkYellow
+            }
         } catch {
             Write-Host "  ! Could not copy the DLL (need admin?). $_" -ForegroundColor Red
         }
     }
 } else {
-    Write-Host "  (no dist\User.SimHubProDash.dll found - skipping plugin copy; build it or drop the DLL there)" -ForegroundColor DarkYellow
+    Write-Host "  (no dist\User.CASCommunity.dll found - skipping plugin copy; build it or drop the DLL there)" -ForegroundColor DarkYellow
 }
 
 Write-Host ""
 Write-Host "Done. Next steps:" -ForegroundColor Cyan
-Write-Host "  1. Start SimHub. If it asks to enable the 'SimHub Pro Dash' plugin, click YES."
-Write-Host "  2. Dashboards appear under Dash Studio / Add > they are named 'ProDash ...'."
-Write-Host "  3. Add a dashboard as an OBS Browser source or on your DDU as usual."
+Write-Host "  1. Start SimHub. If it asks to enable the 'CAS Community' plugin, click YES."
+Write-Host "  2. Dash Studio: the dashboards are named 'CAS ...'. 'CAS Race Control' = overlay"
+Write-Host "     (also VR), 'CAS Race Control Screen' = extra display."
+Write-Host "  3. Old dashboards that use 'ProDash...' properties show nothing now - use the CAS ones."
 Read-Host "Press Enter to close"

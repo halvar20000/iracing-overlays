@@ -450,6 +450,36 @@ verschwindet aus dem Tower, sobald iRacing die schwarze Flagge des Autos wegnimm
 Im Log steht „On the stream banner: …“ oder „Stream banner NOT reached“. Im zweiten
 Fall: Läuft 5019 auf dem Stream-PC? Stimmt die Adresse?
 
+### Nachrichten auf das Dash der Fahrer (DRIVER DASH)
+
+Die Fahrer sehen die Race-Control-Nachrichten im **CAS Community SimHub Plugin**
+(Dashboards „CAS Race Control“ als Overlay / VR und „CAS Race Control Screen“ für ein
+Extra-Display). Der Weg geht über CLS: iCASControl → CLS → Plugin. Es braucht also keinen
+Tunnel zu deinem PC, und die Fahrer müssen sich nirgends anmelden.
+
+1. Auf <https://league.simracing-hub.com/race-logger> mit deinem CLS-Konto anmelden
+   (das Konto muss **Admin** oder **Steward** sein) und den Token kopieren
+   (`cls_rl_…`, derselbe wie für den Race Logger).
+2. In iCASControl im Chat-Kasten auf **Token** klicken und ihn einfügen.
+3. **DRIVER DASH** einschalten (grün). **Test** prüft den Token und schickt
+   „RACE CONTROL TEST“ an alle Fahrer dieser Session.
+
+Gesendet wird nur, was **wirklich in den iRacing-Chat geht**: Bei **iRACING CHAT** aus
+geht auch nichts aufs Dash. Im Folgemodus schickt nur der Haupt-PC.
+
+| In iCASControl | Auf dem Dash |
+|---|---|
+| RC-Nachricht an alle (`/all`) | RACE CONTROL + Text, bei allen |
+| Private Nachricht (Notify, Blue-Flag-Hinweis, PRO hinter dir, Fast Repair) | RACE CONTROL - PRIVATE, nur bei diesem Fahrer |
+| Drive Thru / Stop&Go / DSQ / Warning mit Grund | PENALTY / WARNING, bei allen, für den Fahrer hervorgehoben |
+| Clear Penalties | PENALTY CLEARED |
+| Deploy Pace Car | FULL COURSE YELLOW |
+| EOL / Wave-by | private Zeile an das Auto |
+
+Private Zeilen findet das Plugin über die **Startnummer** und die **iRacing-ID** des
+Fahrers, und nur in derselben iRacing-Session (SubSessionID). CLS behält die Nachrichten
+6 Stunden lang, nur im Speicher. Probleme stehen einmal im Log („Driver dash …“).
+
 ---
 
 ## 12. Mehrere Stewards
@@ -559,6 +589,9 @@ auch dort abgefragt.
 | Folgemodus „refused“ | Falsches Passwort – oder der Link zeigt auf den eigenen PC. |
 | Stream banner NOT reached | 5019 auf dem Stream-PC starten, Adresse prüfen (LAN-IP, Port 5019). |
 | Seite zeigt SIMULATOR statt IRACING | iRacing hat noch keine Session geladen, oder iRacing läuft mit anderen Rechten (Admin) als iCASControl. |
+| Driver dash: „That is not a CLS token“ / 401 | Token von league.simracing-hub.com/race-logger neu kopieren (`cls_rl_…`). |
+| Driver dash: 403 | Das CLS-Konto ist weder Admin noch Steward. |
+| Fahrer sieht nichts | Plugin-Seite in SimHub: „Race Control: OK“? „no hosted session“ = kein gehostetes Rennen. iRACING CHAT und DRIVER DASH an? |
 | Port 8080 belegt | Ein altes iCASControl läuft noch: Launcher → Stop, oder im Task-Manager „python“ beenden. |
 
 ---
@@ -572,6 +605,7 @@ Alles im Ordner `racecontrol/data/`. Updates überschreiben ihn nie.
 | `steward_config.json` | Auto-Steward-Regeln und Sequencer |
 | `chat_config.json` | iRACING CHAT an/aus, Methode, eigene Befehlsvorlagen |
 | `stream_config.json` | Stream-Banner an/aus, Adresse |
+| `driverfeed_config.json` | DRIVER DASH an/aus, CLS-Token, CLS-Adresse |
 | `access_config.json` | Hash des Access-Passworts |
 | `follow_config.json` | Adresse und Name für den Folgemodus (kein Passwort) |
 | `tunnel_config.json` | optional: fester Cloudflare-Tunnel (`token`, `hostname`) |

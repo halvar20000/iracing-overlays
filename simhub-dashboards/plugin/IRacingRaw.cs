@@ -3,7 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 
-namespace SimHubProDash
+namespace CASCommunity
 {
     /// <summary>
     /// Reflection-based accessor for the raw iRacing SDK sample that SimHub hands us via

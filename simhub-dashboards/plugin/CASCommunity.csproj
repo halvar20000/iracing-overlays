@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    SimHub Pro Dash plugin.
+    CAS Community SimHub plugin (formerly "Pro Dash").
     Target framework MUST be .NET Framework 4.8 (SimHub is a .NET Framework 4.8 app).
     UseWPF is on because IWPFSettingsV2 returns a WPF Control.
 
@@ -15,14 +15,18 @@
     <TargetFramework>net48</TargetFramework>
     <UseWPF>true</UseWPF>
     <LangVersion>latest</LangVersion>
-    <AssemblyName>User.SimHubProDash</AssemblyName>
-    <RootNamespace>SimHubProDash</RootNamespace>
+    <AssemblyName>User.CASCommunity</AssemblyName>
+    <RootNamespace>CASCommunity</RootNamespace>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <Deterministic>true</Deterministic>
+    <!-- refs\ = a copy of the SimHub folder for building off the race PC (gitignored) -->
+    <SimHubDir Condition="'$(SimHubDir)' == '' And Exists('$(MSBuildProjectDirectory)/refs/SimHub.Plugins.dll')">$(MSBuildProjectDirectory)/refs/</SimHubDir>
     <SimHubDir Condition="'$(SimHubDir)' == ''">C:\Program Files (x86)\SimHub\</SimHubDir>
     <!-- Copy the built DLL straight into SimHub after each build. Set to false to skip. -->
-    <InstallToSimHub Condition="'$(InstallToSimHub)' == ''">true</InstallToSimHub>
+    <InstallToSimHub Condition="'$(InstallToSimHub)' == '' And '$(OS)' == 'Windows_NT' And !Exists('$(MSBuildProjectDirectory)/refs/SimHub.Plugins.dll')">true</InstallToSimHub>
+    <!-- building on Linux / without Visual Studio's targeting pack -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
 
   <!--
@@ -31,6 +35,16 @@
     and GameReaderCommon; the raw iRacing sample is read via reflection (see
     IRacingRaw.cs) so we don't hard-bind to IRacingReader / iRacingSDK types.
   -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="tests/**" />
+    <Compile Remove="refs/**" />
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
+
   <ItemGroup>
     <Reference Include="SimHub.Plugins">
       <HintPath>$(SimHubDir)SimHub.Plugins.dll</HintPath>

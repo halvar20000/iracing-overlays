@@ -130,10 +130,12 @@ function handleMessage(msg) {
       State.running = msg.running;
       State.chat = msg.chat || null;
       State.stream = msg.stream || null;
+      State.dfeed = msg.driverfeed || null;
       State.steward = msg.steward || null;
       updateChatToggle();
       updateModeToggle();
       updateStreamToggle();
+      updateDfeedToggle();
       updateStewardToggle();
       renderNet(msg.net);
       render();
@@ -277,6 +279,30 @@ function updateStreamToggle() {
   t.textContent = s.enabled ? 'STREAM BANNER ON' : 'STREAM BANNER OFF';
   t.className = 'chat-toggle stream ' + (s.enabled ? 'on' : 'off');
   t.title = 'Race Control overlay: ' + (s.banner_url || '-');
+}
+
+// Race Control onto the drivers' dashes (CAS SimHub plugin via CLS)
+function updateDfeedToggle() {
+  const s = State.dfeed;
+  if (!s) return;
+  const t = $('#dfeed-toggle');
+  t.textContent = s.active ? 'DRIVER DASH ON' : 'DRIVER DASH OFF';
+  t.className = 'chat-toggle dfeed ' + (s.active ? 'on' : 'off')
+    + (s.active && s.last_error ? ' err' : '');
+  t.title = !s.token_set ? 'No CLS token - press Token'
+    : (s.last_error ? 'CLS problem: ' + s.last_error
+       : 'Sent to CLS: ' + s.sent + ' line(s)' + (s.failed ? ', failed ' + s.failed : ''));
+}
+
+async function askDfeedToken() {
+  const r = await askReason({
+    title: "Drivers' dashes - CLS token",
+    label: 'Your CLS token (CLS profile page, Race Logger section, starts with cls_rl_). Only stewards / admins are accepted.',
+    value: '',
+    required: true,
+  });
+  if (r) send({ action: 'set_driverfeed', token: r.text.trim(), enabled: true });
+  return r;
 }
 
 // ---- Auto Steward (step 3c) ------------------------------------------------
@@ -1079,6 +1105,13 @@ function wire() {
     send({ action: 'set_stream', enabled: on });
   });
   $('#stream-url').addEventListener('click', askStreamUrl);
+  $('#dfeed-toggle').addEventListener('click', () => {
+    const s = State.dfeed;
+    if (s && !s.token_set) { askDfeedToken(); return; }
+    send({ action: 'set_driverfeed', enabled: !(s && s.enabled) });
+  });
+  $('#dfeed-token').addEventListener('click', askDfeedToken);
+  $('#dfeed-test').addEventListener('click', () => send({ action: 'driverfeed_test' }));
 
   // Auto Steward (step 3c)
   $('#steward-toggle').addEventListener('click', () =>

@@ -1,32 +1,39 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using GameReaderCommon;
 using SimHub.Plugins;
 
-namespace SimHubProDash
+namespace CASCommunity
 {
     /// <summary>
-    /// SimHub Pro Dash — a free, open-source plugin that computes the "pro tier" iRacing
-    /// telemetry SimHub doesn't expose natively (fuel-to-finish, relative + iRating/SoF,
-    /// pit-stop predictor, proximity/spotter) and publishes them as SimHub properties for
-    /// Dash Studio dashboards, LEDs and shakers to bind to.
+    /// CAS Community SimHub plugin (formerly "SimHub Pro Dash") - the plugin every CAS
+    /// iRacing driver installs. Publishes SimHub properties for Dash Studio dashboards /
+    /// overlays (also VR):
+    ///   - Race Control messages of iCASControl, via CLS (CAS.RC.*)
+    ///   - who is behind / ahead, with PRO / AM in GT3 WCT (CAS.Behind.*, CAS.Ahead.* ...)
+    ///   - incidents to the next penalty, my flags, fast repairs (CAS.Inc.*, CAS.Flag.*)
+    ///   - the old Pro Dash data: fuel, relative + SoF, pit, proximity, board, sectors
     ///
-    /// Property namespace: everything is published under "ProDash.*".
-    /// (SimHub prefixes plugin properties, so in Dash Studio they appear as
-    ///  [SimHubProDash.ProDash.Fuel.LapsToFinish] etc.)
+    /// SimHub prefixes plugin properties with the class name, so in Dash Studio they are
+    /// [CASPlugin.CAS.RC.Text] etc.
     /// </summary>
-    [PluginDescription("Free, open-source computed iRacing telemetry (fuel-to-finish, relative + iRating/SoF, pit predictor, proximity) for pro-grade dashboards.")]
-    [PluginAuthor("Thomas Herbrig")]
-    [PluginName("SimHub Pro Dash")]
-    public class ProDashPlugin : IPlugin, IDataPlugin, IWPFSettingsV2
+    [PluginDescription("CAS iRacing Community: Race Control messages from iCASControl, rivals with PRO / AM, incidents to the next penalty, flags, fuel, relative.")]
+    [PluginAuthor("CAS iRacing Community")]
+    [PluginName("CAS Community")]
+    public class CASPlugin : IPlugin, IDataPlugin, IWPFSettingsV2
     {
         public PluginManager PluginManager { get; set; }
-        public string LeftMenuTitle => "Pro Dash";
+        public string LeftMenuTitle => "CAS Community";
         public ImageSource PictureIcon => null;
 
         public PluginSettings Settings;
+        public readonly FieldInfo Field = new FieldInfo();
+        public RaceControlModule RaceControl { get; private set; }
 
         private readonly List<IProModule> _modules = new List<IProModule>();
         private readonly IRacingRaw _raw = new IRacingRaw();
@@ -40,11 +47,15 @@ namespace SimHubProDash
 
         public void Init(PluginManager pluginManager)
         {
-            System.Diagnostics.Trace.WriteLine("[ProDash] starting");
+            System.Diagnostics.Trace.WriteLine("[CAS] starting " + Core.PluginVersion.Value);
 
             Settings = this.ReadCommonSettings("GeneralSettings", () => new PluginSettings());
 
             _modules.Clear();
+            RaceControl = new RaceControlModule();
+            _modules.Add(RaceControl);
+            _modules.Add(new RivalsModule());
+            _modules.Add(new RaceInfoModule());
             _modules.Add(new FuelModule());
             _modules.Add(new RelativeModule());
             _modules.Add(new PitModule());
@@ -52,13 +63,13 @@ namespace SimHubProDash
             _modules.Add(new LeaderboardModule());
             _modules.Add(new SectorModule());
 
-            AddProp("ProDash.Active", false);
-            AddProp("ProDash.Version", PluginSettings.Version);
+            AddProp("CAS.Active", false);
+            AddProp("CAS.Version", PluginSettings.Version);
 
             foreach (var m in _modules)
             {
                 try { m.Init(this); }
-                catch (Exception e) { System.Diagnostics.Trace.WriteLine("[ProDash] init " + m.Name + ": " + e.Message); }
+                catch (Exception e) { System.Diagnostics.Trace.WriteLine("[CAS] init " + m.Name + ": " + e.Message); }
             }
         }
 
@@ -69,22 +80,21 @@ namespace SimHubProDash
             bool active = data != null && data.GameRunning && data.NewData != null
                           && string.Equals(data.GameName, "IRacing", StringComparison.OrdinalIgnoreCase);
 
-            SetProp("ProDash.Active", active);
+            SetProp("CAS.Active", active);
 
             if (!active)
             {
                 if (_wasRunning) ResetAll();
                 _wasRunning = false;
+                Field.SubsessionId = 0;    // Race Control stops polling
                 return;
             }
             _wasRunning = true;
 
-            // Feed the raw iRacing sample to the reflection accessor.
             _raw.Update(data.NewData.GetRawDataObject());
             if (!_raw.Valid) return;
 
-            // Session-change reset (same lesson as the Python overlays): clear all per-car
-            // trackers when the session identity changes, else stale state poisons deltas.
+            // Session-change reset (same lesson as the Python overlays)
             double uid = _raw.TelDouble("SessionUniqueID", double.NaN);
             int snum = _raw.TelInt("SessionNum", int.MinValue);
             if (uid != _lastSessionUid || snum != _lastSessionNum)
@@ -92,6 +102,17 @@ namespace SimHubProDash
                 ResetAll();
                 _lastSessionUid = uid;
                 _lastSessionNum = snum;
+                Field.Cars.Clear();
+            }
+
+            if (_frame % 30 == 0 || Field.Cars.Count == 0)
+            {
+                try { Field.Refresh(_raw); }
+                catch (Exception e) { if (_frame == 0) System.Diagnostics.Trace.WriteLine("[CAS] field: " + e.Message); }
+            }
+            else
+            {
+                Field.PlayerIdx = _raw.PlayerCarIdx();
             }
 
             foreach (var m in _modules)
@@ -99,37 +120,104 @@ namespace SimHubProDash
                 try { m.Update(this, data, _raw, _frame); }
                 catch (Exception e)
                 {
-                    if (_frame == 0) System.Diagnostics.Trace.WriteLine("[ProDash] update " + m.Name + ": " + e.Message);
+                    if (_frame == 0) System.Diagnostics.Trace.WriteLine("[CAS] update " + m.Name + ": " + e.Message);
                 }
             }
         }
 
         public void End(PluginManager pluginManager)
         {
+            RaceControl?.Stop();
             this.SaveCommonSettings("GeneralSettings", Settings);
         }
 
+        // ---- settings page (code only, no XAML) --------------------------------
+
         public Control GetWPFSettingsControl(PluginManager pluginManager)
         {
-            // Minimal, code-only settings panel (no XAML) so the project builds without a
-            // compiled resource. Replace with a proper UserControl later if needed.
-            var panel = new StackPanel { Margin = new System.Windows.Thickness(16) };
-            panel.Children.Add(new TextBlock
+            var root = new StackPanel { Margin = new Thickness(16) };
+            root.Children.Add(new TextBlock
             {
-                Text = "SimHub Pro Dash",
-                FontSize = 20,
-                FontWeight = System.Windows.FontWeights.Bold,
-                Margin = new System.Windows.Thickness(0, 0, 0, 8)
+                Text = "CAS Community " + PluginSettings.Version,
+                FontSize = 20, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 6)
             });
-            panel.Children.Add(new TextBlock
+            root.Children.Add(new TextBlock
             {
-                Text = "Free, open-source computed iRacing telemetry. Bind the ProDash.* "
-                     + "properties in Dash Studio. See PROPERTIES.md in the repo.",
-                TextWrapping = System.Windows.TextWrapping.Wrap,
-                Opacity = 0.8
+                Text = "Race Control messages from iCASControl (via CLS), rivals with PRO / AM, "
+                     + "incidents to the next penalty, flags. Import the \"CAS Race Control\" dashboard "
+                     + "in Dash Studio and use it as a dash or as an overlay (also VR). "
+                     + "Properties: [CASPlugin.CAS.*] - see PROPERTIES.md.",
+                TextWrapping = TextWrapping.Wrap, Opacity = 0.8, Margin = new Thickness(0, 0, 0, 12)
             });
-            // IWPFSettingsV2 requires a Control; StackPanel is not one, so wrap it.
-            return new UserControl { Content = panel };
+
+            var status = new TextBlock { TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), Margin = new Thickness(0, 0, 0, 8) };
+            root.Children.Add(Section("Status"));
+            root.Children.Add(status);
+            var history = new TextBlock { TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), Opacity = 0.85, Margin = new Thickness(0, 0, 0, 12) };
+            root.Children.Add(Section("Last Race Control messages"));
+            root.Children.Add(history);
+
+            root.Children.Add(Section("Settings"));
+            var rcOn = new CheckBox { Content = "Show Race Control messages", IsChecked = Settings.RcEnabled, Margin = new Thickness(0, 2, 0, 2) };
+            rcOn.Checked += (s, e) => { Settings.RcEnabled = true; Save(); };
+            rcOn.Unchecked += (s, e) => { Settings.RcEnabled = false; Save(); };
+            root.Children.Add(rcOn);
+            root.Children.Add(NumberRow("Seconds a message stays on screen", Settings.RcShowSeconds, v => Settings.RcShowSeconds = v));
+            root.Children.Add(NumberRow("Seconds a message FOR ME stays on screen", Settings.RcForMeSeconds, v => Settings.RcForMeSeconds = v));
+            root.Children.Add(NumberRow("Incidents: first penalty at (0 = no limit)", Settings.IncFirstPenalty, v => Settings.IncFirstPenalty = (int)v));
+            root.Children.Add(NumberRow("Incidents: then every", Settings.IncEveryPenalty, v => Settings.IncEveryPenalty = (int)v));
+            root.Children.Add(TextRow("CLS address", Settings.ClsUrl, v => Settings.ClsUrl = string.IsNullOrWhiteSpace(v) ? Core.ClsClient.DefaultUrl : v.Trim()));
+
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            timer.Tick += (s, e) =>
+            {
+                var me = Field.Me;
+                status.Text = (me == null ? "iRacing: no car" : "iRacing: #" + me.Number + " " + me.Name
+                               + (Field.SubsessionId > 0 ? " · subsession " + Field.SubsessionId : " · no hosted session"))
+                              + "\n" + (RaceControl?.StatusLine() ?? "");
+                var lines = new List<string>();
+                foreach (var m in RaceControl?.History(10) ?? new List<Core.RcMessage>())
+                    lines.Add((m.SentLocalUtc.Year < 2000 ? "--:--" : m.SentLocalUtc.ToLocalTime().ToString("HH:mm:ss"))
+                              + (m.ForMe ? "  ME  " : "      ") + Core.RcFeed.Header(m) + ": " + m.Text);
+                history.Text = lines.Count == 0 ? "(none in this session yet)" : string.Join("\n", lines);
+            };
+            timer.Start();
+            var uc = new UserControl { Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } };
+            uc.Unloaded += (s, e) => timer.Stop();
+            uc.Loaded += (s, e) => timer.Start();
+            return uc;
+        }
+
+        private void Save() => this.SaveCommonSettings("GeneralSettings", Settings);
+
+        private static TextBlock Section(string text) => new TextBlock
+        {
+            Text = text, FontSize = 15, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 8, 0, 4)
+        };
+
+        private UIElement NumberRow(string label, double value, Action<double> set)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 2) };
+            row.Children.Add(new TextBlock { Text = label, Width = 330, VerticalAlignment = VerticalAlignment.Center });
+            var box = new TextBox { Text = value.ToString(CultureInfo.InvariantCulture), Width = 70 };
+            box.LostFocus += (s, e) =>
+            {
+                if (double.TryParse(box.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && v >= 0)
+                { set(v); Save(); }
+                else box.Text = value.ToString(CultureInfo.InvariantCulture);
+            };
+            row.Children.Add(box);
+            return row;
+        }
+
+        private UIElement TextRow(string label, string value, Action<string> set)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 2) };
+            row.Children.Add(new TextBlock { Text = label, Width = 330, VerticalAlignment = VerticalAlignment.Center });
+            var box = new TextBox { Text = value, Width = 260 };
+            box.LostFocus += (s, e) => { set(box.Text); Save(); };
+            row.Children.Add(box);
+            return row;
         }
 
         private void ResetAll()
@@ -140,7 +228,7 @@ namespace SimHubProDash
             }
         }
 
-        // ---- property helpers (mirror the community convention) ----------------
+        // ---- property helpers ----------------------------------------------------
 
         public void AddProp(string name, object defaultValue)
             => PluginManager.AddProperty(name, GetType(), defaultValue);

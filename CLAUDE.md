@@ -191,6 +191,52 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 19, 2026 (CAS Community SimHub plugin = Race Control on the DRIVERS' dash,
+for the GT3 WCT season start 22.12.; iCASControl 0.1.44, CLS v2.83.0):** Thomas: a driver
+overlay (extra screen / overlay / VR) with who is behind (PRO / AM, driver), iCAS messages
+to all and private ones; ALL drivers use SimHub -> a SimHub plugin, the CAS community
+plugin, with CLS as the bridge (no tunnel to whoever runs iCAS). Decisions: rename +
+extend the old Pro Dash plugin; private lines by car number / iRacing ID, no login;
+build here on Unraid.
+(1) CLS (league-manager, local commit 0279b50, NOT pushed = not deployed, needs Thomas's
+OK): `src/lib/race-control-store.ts` in memory (6 h, 5000, 1500/h per sender, 300 chars,
+kinds message / private / penalty / warning / clear / caution / test), POST
+`/api/race-control/message` (race-logger token `cls_rl_` of an ADMIN or STEWARD; GET =
+token check), public GET `/api/overlay/race-control?subsession=&car=&cust=&after=`
+(public lines + private / car lines of that car; car numbers compared as exact strings,
+"07" != "7"). scripts/lm_test_race_control.ts 19 PASS (gitignored), full tsc OK.
+(2) iCAS: NEW `racecontrol/backend/driverfeed.py` (`DriverFeed`, data/
+driverfeed_config.json {enabled, token, url}, batched thread, no retry on 4xx;
+`driver_line()` maps chat kinds -> dash lines; only what really goes into the iRacing
+chat - hook in Engine.to_iracing after the chat on / capable checks -> iRACING CHAT off =
+nothing, follow mode = main iCAS only). Chat box: DRIVER DASH toggle + Token + Test
+(actions set_driverfeed / driverfeed_test). test_incidents DF1-DF13, 454/454. Guide
+section "Nachrichten auf das Dash der Fahrer".
+(3) SimHub plugin `simhub-dashboards/plugin/` renamed SimHubProDash -> CASCommunity
+(User.CASCommunity.dll, class CASPlugin, properties `CASPlugin.CAS.*` - dashboards using
+`ProDashPlugin.ProDash.*` must change), 0.2.0. NEW RaceControlModule (polls CLS every 3 s
+by WeekendInfo.SubSessionID + own number + UserID; CAS.RC.Show/Text/Header/Color/ForMe/
+Seq, Line1..5; first answer of a session = history only, no pop-up for lines > 20 s;
+age from the SERVER clock difference, not the PC clock; also loads the PRO / AM roster:
+every league's Pro/Am season, ACTIVE else first listed, 10 min, field rule >= 3 and >= 50 %
+like cls_proam), RivalsModule (CAS.Behind/Ahead = nearest on track any class,
+RaceBehind/RaceAhead = class position +-1, ProAm PRO/AM/NR, Faster class, Lapping,
+Lapped, gap), RaceInfoModule (CAS.Inc.* incidents to the next penalty, setting 15 then
+every 6; CAS.Flag.* own flags incl. one-to-green only after a caution; fast repairs),
+FieldInfo (DriverInfo, field names checked against SimHub's iRacingSDK.dll). Pure logic
+in plugin/Core (RcFeed, ProAmRoster, RaceLogic, ClsClient) - plugin/tests `dotnet run`
+36/36, `-- --live` roster 62 drivers (WCT 15th). Settings page in SimHub (status, last
+10 lines, show seconds, incident rule, CLS address). BUILD ON LINUX: plugin/refs/ = copy
+of the SimHub folder (gitignored, Thomas copied it), csproj uses it + NuGet net48
+reference assemblies + EnableWindowsTargeting; `~/.dotnet/dotnet build
+plugin/CASCommunity.csproj -c Release` -> install/dist/User.CASCommunity.dll (committed).
+Dashboards: generators now write to release/ with "CAS …" names; NEW gen_race_control.py
+-> "CAS Race Control" (900x300 transparent overlay: RC banner, flag bar, ahead / behind
+with PRO / AM, incidents) + "CAS Race Control Screen" (800x480 + last 5 lines); previews
+rendered with all bindings evaluated in node (0 JS errors). Installer "Install CAS
+Plugin.bat" / Install-CAS.ps1 (refuses while SimHub runs, renames an old
+User.SimHubProDash.dll to .old). NOT tried in SimHub / iRacing at all.
+
 **December 18, 2026 (HIGHLIGHT VIDEO voiced by Thomas himself - Sprechzettel +
 third /stream mode):** Thomas wants the reel recorded WITHOUT Gabi / voice and
 voices it afterwards (editor: FilmCraft, github.com/storytold/filmcraft, Rust NLE,

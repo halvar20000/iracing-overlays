@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using GameReaderCommon;
 
-namespace SimHubProDash
+namespace CASCommunity
 {
     /// <summary>
     /// Proximity / spotter. iRacing does NOT expose per-car lateral coordinates, so a true
@@ -11,7 +11,7 @@ namespace SimHubProDash
     /// which is the honest, sim-supported basis for side awareness. We combine that with the
     /// nearest car ahead/behind on track for a spotter-grade proximity readout.
     ///
-    /// Properties (ProDash.Prox.*):
+    /// Properties (CAS.Prox.*):
     ///   State      text: CLEAR / CAR LEFT / CAR RIGHT / 3 WIDE / 2 LEFT / 2 RIGHT
     ///   CarLeft / CarRight  bool
     ///   CarsLeft / CarsRight  int (0/1/2)
@@ -24,22 +24,22 @@ namespace SimHubProDash
 
         private double _trackLengthM;
 
-        public void Init(ProDashPlugin p)
+        public void Init(CASPlugin p)
         {
-            p.AddProp("ProDash.Prox.State", "CLEAR");
-            p.AddProp("ProDash.Prox.CarLeft", false);
-            p.AddProp("ProDash.Prox.CarRight", false);
-            p.AddProp("ProDash.Prox.CarsLeft", 0);
-            p.AddProp("ProDash.Prox.CarsRight", 0);
-            p.AddProp("ProDash.Prox.AheadGap", 0.0);
-            p.AddProp("ProDash.Prox.BehindGap", 0.0);
-            p.AddProp("ProDash.Prox.AheadDist", 0.0);
-            p.AddProp("ProDash.Prox.BehindDist", 0.0);
+            p.AddProp("CAS.Prox.State", "CLEAR");
+            p.AddProp("CAS.Prox.CarLeft", false);
+            p.AddProp("CAS.Prox.CarRight", false);
+            p.AddProp("CAS.Prox.CarsLeft", 0);
+            p.AddProp("CAS.Prox.CarsRight", 0);
+            p.AddProp("CAS.Prox.AheadGap", 0.0);
+            p.AddProp("CAS.Prox.BehindGap", 0.0);
+            p.AddProp("CAS.Prox.AheadDist", 0.0);
+            p.AddProp("CAS.Prox.BehindDist", 0.0);
         }
 
         public void Reset() { _trackLengthM = 0; }
 
-        public void Update(ProDashPlugin p, GameData data, IRacingRaw raw, int frame)
+        public void Update(CASPlugin p, GameData data, IRacingRaw raw, int frame)
         {
             if (_trackLengthM <= 0 || frame % 60 == 0)
                 _trackLengthM = ParseTrackLength(raw);
@@ -78,15 +78,15 @@ namespace SimHubProDash
                 if (bestBehind != double.MaxValue) { behindS = bestBehind * refLap; behindM = bestBehind * _trackLengthM; }
             }
 
-            p.SetProp("ProDash.Prox.State", state);
-            p.SetProp("ProDash.Prox.CarLeft", left);
-            p.SetProp("ProDash.Prox.CarRight", right);
-            p.SetProp("ProDash.Prox.CarsLeft", carsLeft);
-            p.SetProp("ProDash.Prox.CarsRight", carsRight);
-            p.SetProp("ProDash.Prox.AheadGap", Math.Round(aheadS, 1, MidpointRounding.AwayFromZero));
-            p.SetProp("ProDash.Prox.BehindGap", Math.Round(behindS, 1, MidpointRounding.AwayFromZero));
-            p.SetProp("ProDash.Prox.AheadDist", Math.Round(aheadM, 0));
-            p.SetProp("ProDash.Prox.BehindDist", Math.Round(behindM, 0));
+            p.SetProp("CAS.Prox.State", state);
+            p.SetProp("CAS.Prox.CarLeft", left);
+            p.SetProp("CAS.Prox.CarRight", right);
+            p.SetProp("CAS.Prox.CarsLeft", carsLeft);
+            p.SetProp("CAS.Prox.CarsRight", carsRight);
+            p.SetProp("CAS.Prox.AheadGap", Math.Round(aheadS, 1, MidpointRounding.AwayFromZero));
+            p.SetProp("CAS.Prox.BehindGap", Math.Round(behindS, 1, MidpointRounding.AwayFromZero));
+            p.SetProp("CAS.Prox.AheadDist", Math.Round(aheadM, 0));
+            p.SetProp("CAS.Prox.BehindDist", Math.Round(behindM, 0));
         }
 
         private static string StateText(int lr)

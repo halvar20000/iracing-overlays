@@ -1,14 +1,14 @@
 using System;
 using GameReaderCommon;
 
-namespace SimHubProDash
+namespace CASCommunity
 {
     /// <summary>
     /// Live sector timing (S1/S2/S3) computed from the player's track position — iRacing
     /// doesn't expose sector splits directly, so we derive them (same approach as the Python
     /// qualifying-delta overlay). Self-contained; no third-party plugin required.
     ///
-    /// Properties (ProDash.Sector.*):
+    /// Properties (CAS.Sector.*):
     ///   CurrentLap        running current-lap time "m:ss.mmm"
     ///   Current           active sector number (1..3)
     ///   S1 / S2 / S3      sector time strings (this lap once done, else last completed lap)
@@ -27,14 +27,14 @@ namespace SimHubProDash
         private double _secEntry = -1;
         private double _lapStart = -1;
 
-        public void Init(ProDashPlugin p)
+        public void Init(CASPlugin p)
         {
-            p.AddProp("ProDash.Sector.CurrentLap", "-:--.---");
-            p.AddProp("ProDash.Sector.Current", 1);
+            p.AddProp("CAS.Sector.CurrentLap", "-:--.---");
+            p.AddProp("CAS.Sector.Current", 1);
             for (int i = 1; i <= 3; i++)
             {
-                p.AddProp("ProDash.Sector.S" + i, "");
-                p.AddProp("ProDash.Sector.S" + i + "Delta", "");
+                p.AddProp("CAS.Sector.S" + i, "");
+                p.AddProp("CAS.Sector.S" + i + "Delta", "");
             }
         }
 
@@ -44,7 +44,7 @@ namespace SimHubProDash
             _lastLap = int.MinValue; _secIdx = 0; _secEntry = -1; _lapStart = -1;
         }
 
-        public void Update(ProDashPlugin p, GameData data, IRacingRaw raw, int frame)
+        public void Update(CASPlugin p, GameData data, IRacingRaw raw, int frame)
         {
             // Refresh sector boundaries occasionally (from SplitTimeInfo, fallback = thirds).
             if (frame % 60 == 0)
@@ -90,12 +90,12 @@ namespace SimHubProDash
                 }
             }
 
-            p.SetProp("ProDash.Sector.Current", _secIdx + 1);
-            p.SetProp("ProDash.Sector.CurrentLap", _lapStart >= 0 ? Fmt(t - _lapStart) : "-:--.---");
+            p.SetProp("CAS.Sector.Current", _secIdx + 1);
+            p.SetProp("CAS.Sector.CurrentLap", _lapStart >= 0 ? Fmt(t - _lapStart) : "-:--.---");
             for (int i = 0; i < 3; i++)
             {
                 double show = _cur[i] > 0 ? _cur[i] : _last[i];
-                p.SetProp("ProDash.Sector.S" + (i + 1), show > 0 ? Fmt(show) : "");
+                p.SetProp("CAS.Sector.S" + (i + 1), show > 0 ? Fmt(show) : "");
                 string dl = "";
                 double basis = _cur[i] > 0 ? _cur[i] : -1;
                 if (basis > 0 && _best[i] > 0)
@@ -103,7 +103,7 @@ namespace SimHubProDash
                     double d = basis - _best[i];
                     dl = (d >= 0 ? "+" : "-") + Math.Abs(d).ToString("0.000");
                 }
-                p.SetProp("ProDash.Sector.S" + (i + 1) + "Delta", dl);
+                p.SetProp("CAS.Sector.S" + (i + 1) + "Delta", dl);
             }
         }
 
