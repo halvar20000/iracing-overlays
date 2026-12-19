@@ -246,7 +246,7 @@ SAME DAY: (a) installer put the dashboards into Documents\SimHub\DashTemplates -
 reads <SimHub program folder>\DashTemplates (relative path in SimHub.Plugins.dll) -> fixed,
 backups go to <SimHub>\DashTemplates_CAS_backup. (b) "waiting for iRacing" = SimHub's game
 was not iRacing (Thomas) -> overlay says "no iRacing data - game in SimHub = iRacing?".
-(c) PLUGIN 0.3.0 + CLS v2.85.0 (local commit, deploy needs OK): PAIRING like a TV with
+(c) PLUGIN 0.3.0 + CLS v2.85.0 (DEPLOYED, zip 0.3.0 on the release, same day): PAIRING like a TV with
 Netflix - Thomas asked why not just trust the iRacing id the plugin knows: CLS cannot
 verify a claimed id (anyone can POST any id), the proof is the CLS (Discord) login.
 CLS src/lib/simhub-pair.ts (in memory, 10 min, 30 starts / IP / 10 min), POST
