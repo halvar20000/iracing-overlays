@@ -270,6 +270,19 @@ ilspycmd 8.2 + DOTNET_ROLL_FORWARD=Major), and "Pick overlay" lists only dashboa
 metadata IsOverlay true -> gen_race_control.py writes IsOverlay for "CAS Race Control";
 README / INSTALL explain the layout. CONFIRMED by Thomas.
 
+**December 19, 2026, evening (plugin page in CLS look, plugin 0.4.0 + CLS v2.87.0
+committed, CLS NOT deployed, driver zip NOT re-uploaded yet):** Thomas: orange Connect
+button like CLS, the CLS logo, the driver's CR once connected. Plugin.cs `FlatButton`
+(own ControlTemplate - SimHub's theme paints over a plain Background; primary = #ff6b35
+with dark text, else outlined grey), `Logo()` = Assets/*.png as EmbeddedResource
+"CASCommunity.<file>" (cls-logo.png = CLS site-logo 480 px, cas-rating.png), CLS section:
+logo + title, driver card (CAS Rating logo, name, rating, "P12 of 140 · +1.2 since your
+last race · 31 races"). ClsLink.RefreshCr (every 10 min while the page is open, forced
+after pairing; CrNote says why none). Core/CrInfo.cs (tests CR1-CR5, 51/51). CLS NEW
+GET /api/simhub/me (Bearer logger token -> name, iracingId, cr from my-cas `crOf`, now
+exported). NOT seen in real SimHub (WPF not renderable here). RaceLogger.exe 1.5.2 BUILT
+(tag race-logger-v1.5.2, release = latest, RaceLogger.exe 13.6 MB).
+
 **December 19, 2026, later (RESULT IMPORT FROM RACE LOGS, CLS v2.86.0 DEPLOYED
 with Thomas's OK; race logger 1.5.2):** Thomas: why upload
 eventresult.json by hand when CLS already gets the race logs? CLS: NEW
