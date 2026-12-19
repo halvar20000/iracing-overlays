@@ -41,6 +41,22 @@ namespace CASCommunity.Core
             return res;
         }
 
+        /// <summary>From /api/overlay/leagues: (league slug, season id) of EVERY league - the
+        /// ACTIVE season, else the first listed (championship + CAS Rating detection).</summary>
+        public static List<Tuple<string, string>> AllSeasons(string leaguesJson)
+        {
+            var res = new List<Tuple<string, string>>();
+            var root = JObject.Parse(leaguesJson);
+            foreach (var l in (root["leagues"] as JArray) ?? new JArray())
+            {
+                var seasons = ((l["seasons"] as JArray) ?? new JArray()).ToList();
+                if (seasons.Count == 0) continue;
+                var pick = seasons.FirstOrDefault(s => (string)s["status"] == "ACTIVE") ?? seasons[0];
+                res.Add(Tuple.Create((string)l["slug"], (string)pick["id"]));
+            }
+            return res;
+        }
+
         /// <summary>Replace the roster with the given /api/overlay/standings bodies.</summary>
         public void Load(IEnumerable<string> standingsJsons, DateTime nowUtc)
         {

@@ -26,7 +26,8 @@ DEUTSCH
 Zeigt dir im Rennen die Race-Control-Nachrichten der CAS-Stewards (iCASControl):
 Nachrichten an alle, private Nachrichten an dich, Strafen, Full Course Yellow.
 Dazu das Auto vor / hinter dir (in GT3 WCT mit PRO / AM), deine Incidents bis zur
-naechsten Strafe und deine Flaggen. Kein Login noetig.
+naechsten Strafe, deine Flaggen, eine offene Strafe (bleibt stehen, bis sie abgesessen
+ist) und deine Meisterschaft, wenn das Rennen jetzt enden wuerde. Kein Login noetig.
 
 Installation:
   1. SimHub komplett schliessen (auch unten rechts im Tray).
@@ -45,14 +46,15 @@ Die Nachrichten kommen nur in gehosteten Rennen, in denen die Stewards
 "DRIVER DASH" in iCASControl eingeschaltet haben.
 Optional: auf der Seite "CAS Community" -> "Connect to CLS", den Code im Browser
 bestaetigen (bei league.simracing-hub.com angemeldet). Die Seite zeigt dann dein CAS Rating,
-und nach jedem Boxenstopp gehen
+das Overlay im Rennen dein CR, wenn das Rennen jetzt enden wuerde, und nach jedem Boxenstopp gehen
 deine Reifenwerte an CLS (fuer den Stream) - nur fuer deinen eigenen iRacing-Account.
 
 ENGLISH
 -------
 Shows the CAS stewards' Race Control messages (iCASControl) during the race: to all,
 private to you, penalties, full course yellow - plus the car ahead / behind (PRO / AM
-in GT3 WCT), your incidents to the next penalty and your flags. No login.
+in GT3 WCT), your incidents to the next penalty, your flags, an open penalty (stays until
+served) and your championship if the race ended now. No login.
 
 Install: close SimHub (also from the tray), unzip, double-click
 "Install CAS Plugin.bat", accept the admin prompt, start SimHub and enable the
@@ -63,7 +65,7 @@ Auto start (once): Dash Studio -> "Overlays" tab -> create an overlay layout wit
 "CAS Race Control", place it, save, switch the layout's auto start on (for iRacing).
 SimHub never starts an overlay by itself without a layout.
 Optional: plugin page -> "Connect to CLS", confirm the code in your browser; then the page
-shows your CAS Rating and your tire wear goes to CLS after each pit stop (for the stream), only for your own account.
+shows your CAS Rating, the overlay your CR if the race ended now, and your tire wear goes to CLS after each pit stop (for the stream), only for your own account.
 
 Already had "SimHub Pro Dash"? The installer takes it out (User.SimHubProDash.dll.old).
 Source: https://github.com/halvar20000/iracing-overlays/tree/main/simhub-dashboards

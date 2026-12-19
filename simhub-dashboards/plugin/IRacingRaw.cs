@@ -87,6 +87,27 @@ namespace CASCommunity
         /// <summary>Read a named member off a Driver object (from Drivers()).</summary>
         public object Driver(object driver, string member) => GetMember(driver, member);
 
+        /// <summary>A named member of any SDK object (sessions, results rows ...).</summary>
+        public object Get(object obj, string member) => GetMember(obj, member);
+
+        /// <summary>SessionData.SessionInfo.Sessions[] (practice / quali / race ... with ResultsPositions).</summary>
+        public IEnumerable<object> Sessions()
+        {
+            var si = GetMember(_sess, "SessionInfo");
+            var ss = GetMember(si, "Sessions");
+            if (ss is IEnumerable en)
+                foreach (var x in en)
+                    if (x != null) yield return x;
+        }
+
+        /// <summary>The ResultsPositions rows of one session, in iRacing's order.</summary>
+        public IEnumerable<object> Results(object session)
+        {
+            if (GetMember(session, "ResultsPositions") is IEnumerable en)
+                foreach (var x in en)
+                    if (x != null) yield return x;
+        }
+
         /// <summary>Read SessionData.WeekendInfo.&lt;member&gt; as a string (e.g. "TrackLength").</summary>
         public string WeekendString(string member)
         {

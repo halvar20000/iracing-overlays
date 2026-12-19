@@ -32,8 +32,8 @@ powershell -ExecutionPolicy Bypass -File "install\Install-CAS.ps1" -SimHubDir "D
 
 | Dashboard                 | Size     | Use |
 |---------------------------|----------|-----|
-| CAS Race Control          | 900×300  | **Overlay** (transparent): Race Control message, flag bar, car ahead / behind with PRO / AM, incidents to the next penalty. Show it as a SimHub overlay; in VR through SimHub's VR overlay support or a tool such as OpenKneeboard |
-| CAS Race Control Screen   | 800×480  | The same for an **extra display** / tablet, plus the last 5 Race Control lines |
+| CAS Race Control          | 900×340  | **Overlay** (transparent): Race Control message, flag bar, your **open penalty** (stays until served), car ahead / behind with PRO / AM, **championship if the race ended now**, your **CAS Rating** estimate (when connected to CLS), incidents to the next penalty. Show it as a SimHub overlay; in VR through SimHub's VR overlay support or a tool such as OpenKneeboard |
+| CAS Race Control Screen   | 800×480  | The same for an **extra display** / tablet, plus the last 4 Race Control lines |
 
 **Start the overlay automatically:** SimHub only auto-starts overlays that sit in an
 **overlay layout**. Once: Dash Studio → *Overlays* tab → create an overlay layout, add
@@ -55,7 +55,8 @@ token of a steward / admin account).
 
 On the plugin page click **Connect to CLS**, confirm the code in your browser (signed in
 to league.simracing-hub.com) — once, nothing to copy. The page then shows your **CAS
-Rating** (rating, place in the ranking, change since your last race). The plugin sends your tire wear
+Rating** (rating, place in the ranking, change since your last race), and in a CAS race
+the overlay shows your CR **if the race ended now** and what one more incident costs. The plugin sends your tire wear
 after each pit stop to CLS, like the CAS Race Logger, for the stream. Only for your own
 iRacing account; **Disconnect** on the same page.
 

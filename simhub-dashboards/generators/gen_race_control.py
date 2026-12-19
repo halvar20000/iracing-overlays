@@ -1,9 +1,10 @@
 """CAS Race Control dashboards (CAS Community plugin, CASPlugin.CAS.*).
 
-  CAS Race Control         900 x 300 overlay, transparent background (SimHub overlay / VR):
+  CAS Race Control         900 x 340 overlay, transparent background (SimHub overlay / VR):
                            Race Control line from iCASControl, flag bar, car behind + ahead
-                           on track with PRO / AM bar, incidents to the next penalty.
-  CAS Race Control Screen  800 x 480 for an extra display: the same plus the last 5 lines.
+                           on track with PRO / AM bar, my open penalty (over the flag bar),
+                           championship + CAS Rating if the race ended now, incidents.
+  CAS Race Control Screen  800 x 480 for an extra display: the same plus the last 4 lines.
 
 python3 gen_race_control.py  -> ../release/
 """
@@ -110,6 +111,35 @@ def rival(I, key, label, top, left, w, h, small=False):
                 ve=f"return !$prop('{b}Valid')"))
 
 
+def penalty_box(I, top, left, w, h, size=24):
+    """My open penalty - lies over the flag bar until it is served."""
+    show = f"return $prop('{PP}Pen.Show')"
+    I.append(RC("penbg", top, left, w, h, "#00000000", 6, bc="#FFFFFFFF", bt=2, ve=show,
+                ce=f"return $prop('{PP}Pen.Color')"))
+    I.append(TX("pentext", top, left + 16, w * 0.5, h, "", size, WHT, 0, ve=show,
+                te=f"return $prop('{PP}Pen.Text')", ce=dark_on(PP + "Pen.Color")))
+    I.append(TX("pensub", top, left + w * 0.5, w * 0.5 - 16, h, "", size - 8, WHT, 2, "Normal", ve=show,
+                te=f"return $prop('{PP}Pen.Sub')", ce=dark_on(PP + "Pen.Color")))
+
+
+def champ_cr(I, top, left, w, h, size=20):
+    """Championship if the race ended now (left) and the CAS Rating estimate (right)."""
+    half = (w - 8) // 2
+    ch = f"return $prop('{PP}Champ.Show')"
+    I.append(RC("chbg", top, left, half, h, PANEL, 8, BORD, 1, ve=ch))
+    I.append(TX("chtext", top + 4, left + 12, half - 24, h // 2, "", size, WHT, 0, ve=ch,
+                te=f"return $prop('{PP}Champ.Text')", ce=f"return $prop('{PP}Champ.MoveColor')"))
+    I.append(TX("chline2", top + h // 2, left + 12, half - 24, h // 2 - 4, "", size - 5, LBL, 0, "Normal", ve=ch,
+                te=f"return $prop('{PP}Champ.Line2')"))
+    cr = f"return $prop('{PP}CR.Show')"
+    x = left + half + 8
+    I.append(RC("crbg", top, x, half, h, PANEL, 8, "#FFFF6B35", 1, ve=cr))
+    I.append(TX("crtext", top + 4, x + 12, half - 24, h // 2, "", size, WHT, 0, ve=cr,
+                te=f"return $prop('{PP}CR.Text')", ce=f"return $prop('{PP}CR.Color')"))
+    I.append(TX("crinc", top + h // 2, x + 12, half - 24, h // 2 - 4, "", size - 5, AMB, 0, "Normal", ve=cr,
+                te=f"return $prop('{PP}CR.IncText')"))
+
+
 def inc_line(I, top, left, w, h, size=22):
     I.append(TX("inc", top, left, w, h, "", size, GRY, 0, te=f"return 'INC  '+$prop('{PP}Inc.Text')", ce=(
         f"var t=$prop('{PP}Inc.ToNextPenalty');var n=$prop('{PP}Inc.NextPenaltyAt');"
@@ -137,15 +167,17 @@ def write(name, W, H, items, bg, overlay=False):
 
 
 # ---- overlay: transparent, only what matters ------------------------------------
-W, H = 900, 300
+W, H = 900, 340
 I = []
 rc_banner(I, 0, 0, W, 86)
 flag_bar(I, 94, 0, W, 40)
+penalty_box(I, 94, 0, W, 40)
 rival(I, "Ahead", "AHEAD", 142, 0, W // 2 - 4, 92)
 rival(I, "Behind", "BEHIND", 142, W // 2 + 4, W // 2 - 4, 92)
-I.append(RC("incbg", 242, 0, W, 36, PANEL, 6, BORD, 1))
-inc_line(I, 242, 14, 420, 36, 20)
-status_line(I, 242, 430, W - 444, 36)
+champ_cr(I, 242, 0, W, 54)
+I.append(RC("incbg", 302, 0, W, 36, PANEL, 6, BORD, 1))
+inc_line(I, 302, 14, 420, 36, 20)
+status_line(I, 302, 430, W - 444, 36)
 write("CAS Race Control", W, H, I, "#00000000", overlay=True)
 
 # ---- extra screen: everything + the last 5 lines ----------------------------------
@@ -155,18 +187,20 @@ rc_banner(I, 6, 6, W - 12, 86)
 I.append(TX("rcidle", 6, 20, W - 40, 86, "RACE CONTROL", 22, "#FF3A4048", 1,
             ve=f"return !$prop('{PP}RC.Show')"))
 flag_bar(I, 98, 6, W - 12, 38)
+penalty_box(I, 98, 6, W - 12, 38, 22)
 rival(I, "Ahead", "AHEAD", 142, 6, W // 2 - 9, 86, small=True)
 rival(I, "Behind", "BEHIND", 142, W // 2 + 3, W // 2 - 9, 86, small=True)
 inc_line(I, 232, 14, 400, 32, 20)
 status_line(I, 232, 400, W - 414, 32)
-I.append(RC("logbg", 268, 6, W - 12, H - 274, PANEL, 8, BORD, 1))
-for n in range(1, 6):
+champ_cr(I, 268, 6, W - 12, 50, 18)
+I.append(RC("logbg", 324, 6, W - 12, H - 330, PANEL, 8, BORD, 1))
+for n in range(1, 5):
     b = f"{PP}RC.Line{n}."
-    y = 274 + (n - 1) * 40
+    y = 326 + (n - 1) * 37
     has = f"return $prop('{b}Text')!=''"
-    I.append(RC(f"l{n}c", y + 6, 16, 6, 28, "#00000000", 0, ve=has, ce=f"return $prop('{b}Color')"))
-    I.append(TX(f"l{n}t", y, 30, 70, 40, "", 16, LBL, 0, ve=has, te=f"return $prop('{b}Time')"))
-    I.append(TX(f"l{n}x", y, 100, W - 120, 40, "", 19, WHT, 0, ve=has,
+    I.append(RC(f"l{n}c", y + 5, 16, 6, 27, "#00000000", 0, ve=has, ce=f"return $prop('{b}Color')"))
+    I.append(TX(f"l{n}t", y, 30, 70, 37, "", 16, LBL, 0, ve=has, te=f"return $prop('{b}Time')"))
+    I.append(TX(f"l{n}x", y, 100, W - 120, 37, "", 19, WHT, 0, ve=has,
                 te=f"var h=$prop('{b}Header');var t=$prop('{b}Text');return (h&&h!='RACE CONTROL'?h+': ':'')+t",
                 ce=f"return $prop('{b}ForMe')?'{AMB}':'{WHT}'"))
 write("CAS Race Control Screen", W, H, I, "#FF000000")

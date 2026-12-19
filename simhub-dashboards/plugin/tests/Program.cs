@@ -1,3 +1,4 @@
+using System.Linq;
 using Newtonsoft.Json.Linq;
 using System; using System.Collections.Generic; using CASCommunity.Core;
 int pass = 0, fail = 0;
@@ -122,6 +123,91 @@ Ok(RaceLogic.GapText(1.234) == "1.2" && RaceLogic.GapText(75.04) == "1:15.0" && 
     Ok(CASCommunity.Core.CrInfo.Parse("{\"ok\":true,\"cr\":null}") == null && CASCommunity.Core.CrInfo.Parse("<html>") == null, "CR5 no rating / bad body");
 }
 
+// ---- championship projection ----
+{
+    string Std(bool proAm, string rows) => "{\"league\":{\"slug\":\"x\",\"name\":\"CAS X\"},\"season\":{\"id\":\"s1\",\"name\":\"S\",\"proAmEnabled\":" + (proAm ? "true" : "false")
+        + ",\"isMulticlass\":" + (proAm ? "true" : "false") + ",\"completedRounds\":3},\"scoring\":{\"pointsTable\":{\"1\":25,\"2\":18,\"3\":15,\"4\":12},\"classPointsTable\":{\"1\":35,\"2\":33,\"3\":31,\"4\":29},\"participationPoints\":5},\"standings\":[" + rows + "]}";
+    string Row(int rank, long id, string name, double pts, string pa = null, bool excl = false)
+        => "{\"rank\":" + rank + ",\"iracingMemberId\":\"" + id + "\",\"name\":\"" + name + "\",\"points\":" + pts + ",\"proAmClass\":" + (pa == null ? "null" : "\"" + pa + "\"") + ",\"excludedAt\":" + (excl ? "\"2026-01-01\"" : "null") + "}";
+    var s = ChampSeason.Parse(Std(false, Row(1, 11, "Anna Alpha", 100) + "," + Row(2, 12, "Ben Beta", 90) + "," + Row(3, 13, "Carl Gamma", 70) + "," + Row(4, 14, "Dan Delta", 60, null, true)));
+    Ok(s.Rows.Count == 3 && s.Table[1] == 25, "CH1 parse, excluded dropped");
+    // live race: Carl wins, Ben 2nd, guest 99 3rd, Anna 4th (guest pushes nobody down)
+    var race = new RaceOrder().Add(13, 10).Add(12, 10).Add(99, 10).Add(11, 10);
+    var r = ChampProjection.Project(s, 13, new[] { race });
+    Ok(r.Pos == 3 && r.ProjPoints == 70 + 25 + 5 && r.ProjPos == 3 && r.AheadName == "Ben Beta" && r.AheadGap == 13, "CH2 Carl wins, 100 pts, still P3, 13 behind Ben: " + r.ProjPoints + " P" + r.ProjPos);
+    var a = ChampProjection.Project(s, 11, new[] { race });
+    Ok(a.ProjPoints == 100 + 15 + 5 && a.ProjPos == 1 && a.AheadName == "" && a.BehindName == "Ben Beta" && a.BehindGap == 7, "CH3 Anna 3rd of registered -> 15 pts: " + a.ProjPoints + " gap " + a.AheadGap);
+    // two races in the round add up; under 50 % of the winner's laps = 0
+    var r2 = new RaceOrder().Add(11, 10).Add(12, 10).Add(13, 4);
+    var c2 = ChampProjection.Project(s, 13, new[] { race, r2 });
+    Ok(c2.RoundPoints == 30 && c2.ProjPoints == 100, "CH4 race 2 at 40 % = 0 pts: " + c2.RoundPoints);
+    // Pro/Am: class table, class positions, guest without class scores nothing
+    var pa = ChampSeason.Parse(Std(true, Row(1, 21, "Pro One", 80, "PRO") + "," + Row(2, 22, "Am One", 75, "AM") + "," + Row(3, 23, "Pro Two", 70, "PRO") + "," + Row(4, 24, "Am Two", 50, "AM") + "," + Row(5, 25, "Guest", 0)));
+    var pr = new RaceOrder().Add(23, 10).Add(25, 10).Add(24, 10).Add(21, 10).Add(22, 10);
+    var am = ChampProjection.Project(pa, 24, new[] { pr });
+    Ok(am.Group == "AM" && am.Pos == 2 && am.ProjPoints == 50 + 35 + 5 && am.ProjPos == 2 && am.AheadGap == 75 + 33 + 5 - 90 && am.GroupCount == 2, "CH5 AM class win = 35 + 5: " + am.ProjPoints + " P" + am.ProjPos);
+    Ok(ChampProjection.Project(pa, 25, new[] { pr }) == null, "CH6 unclassified guest: no championship");
+    var det = ChampSeason.Detect(new[] { s, pa }, new List<long> { 21, 22, 23, 24, 5, 6 });
+    Ok(det == pa && ChampSeason.Detect(new[] { s, pa }, new List<long> { 21, 22, 5, 6, 7 }) == null, "CH7 detect (>= 3 and half)");
+    Ok(ChampProjection.Short("Bastian Andreas Kuebler") == "B. Andreas Kuebler", "CH8 short name");
+}
+
+// ---- CR if the race ended now ----
+{
+    string W(int n, double total) => string.Join(",", Enumerable.Range(0, n).Select(i => "{\"total\":" + total + ",\"at\":\"2026-1" + (i % 2) + "-0" + (i % 9 + 1) + "T20:00:00Z\"}"));
+    // 10 races of 70 each, 30 races attended: rating = .7*70 + .3*att
+    var c = CrLive.Parse("{\"crLive\":{\"rating\":0,\"window\":[" + W(10, 70) + "],\"adjustments\":[],\"attendanceRaces\":30,\"k\":{\"window\":10,\"start\":50,\"placeMax\":60,\"cleanMax\":40,\"cleanPerIncident\":4,\"wPerformance\":0.7,\"wAttendance\":0.3,\"attRacesFor90\":20}}}");
+    double att30 = 100 - 50 * Math.Pow(0.2, 30 / 20.0), att31 = 100 - 50 * Math.Pow(0.2, 31 / 20.0);
+    c.Rating = 0.7 * 70 + 0.3 * att30;
+    Ok(Math.Abs(c.PlacePoints(1, 20) - 60) < 1e-9 && Math.Abs(c.PlacePoints(20, 20)) < 1e-9 && Math.Abs(c.CleanPoints(2, 20) - 36) < 1e-9, "CR6 place / clean points as CLS");
+    var e = c.Estimate(1, 20, 0, 20, new DateTime(2026, 12, 20));
+    // window: new 100 + nine 70 = 730 / 10 = 73
+    Ok(Math.Abs(e.rating - (0.7 * 73 + 0.3 * att31)) < 1e-9 && e.change > 0, "CR7 win clean: " + e.rating.ToString("0.00") + " (" + e.change.ToString("+0.00") + ")");
+    Ok(e.incCost < 0 && Math.Abs(e.incCost - (-0.7 * 2 / 10.0)) < 1e-9, "CR8 one more incident costs " + e.incCost.ToString("0.00"));
+    // fewer than 10 races: missing ones count 50
+    var nw = CrLive.Parse("{\"crLive\":{\"rating\":50,\"window\":[],\"adjustments\":[],\"attendanceRaces\":0}}");
+    var en = nw.Estimate(10, 19, 0, 10, DateTime.UtcNow);
+    Ok(Math.Abs(en.raceTotal - (60 * 9 / 18.0 + 40)) < 1e-9 && Math.Abs(en.rating - (0.7 * ((70 + 450) / 10.0) + 0.3 * (100 - 50 * Math.Pow(0.2, 1 / 20.0)))) < 1e-9, "CR9 first race, defaults");
+    Ok(CrLive.Parse("{\"ok\":true}") == null, "CR10 no crLive");
+}
+
+// ---- open penalties ----
+{
+    var t0 = new DateTime(2026, 12, 20, 20, 0, 0, DateTimeKind.Utc);
+    Ok(PenaltyTracker.Classify("penalty", "#14 J. Doe: DRIVE THROUGH PENALTY", out _) == "DT"
+       && PenaltyTracker.Classify("penalty", "#14 J. Doe: STOP AND GO PENALTY (10 S)", out int sg) == "SG" && sg == 10
+       && PenaltyTracker.Classify("penalty", "#14 J. Doe: 10 SECOND TIME PENALTY", out int tp) == "TIME" && tp == 10
+       && PenaltyTracker.Classify("penalty", "#14 J. Doe: DISQUALIFIED - Track Limits", out _) == "DQ"
+       && PenaltyTracker.Classify("clear", "#14 J. Doe: PENALTY CLEARED", out _) == "CLEAR"
+       && PenaltyTracker.Classify("warning", "#14 J. Doe: WARNING", out _) == "", "PE1 classify iCAS lines");
+    var p = new PenaltyTracker(); p.SetSession("a");
+    p.OnMessage(1, "penalty", "#14 X: DRIVE THROUGH PENALTY", t0);
+    p.OnMessage(2, "penalty", "#14 X: DRIVE THROUGH - Causing a collision", t0.AddSeconds(1));
+    Ok(p.Display().kind == "DT" && p.Open.Count == 1, "PE2 DT + its reason line = one penalty");
+    p.OnFlags(RaceLogic.FlagBlack, t0.AddSeconds(3));
+    Ok(p.Display().sub.StartsWith("serve it now"), "PE3 black flag shown");
+    p.OnFlags(0, t0.AddSeconds(60));
+    Ok(p.Display().kind == "", "PE4 served when the black flag goes away");
+    p.OnFlags(RaceLogic.FlagBlack, t0.AddSeconds(100));
+    Ok(p.Display().kind == "BLACK", "PE5 black flag without a message");
+    p.OnMessage(3, "penalty", "#14 X: STOP AND GO PENALTY (10 S)", t0.AddSeconds(101));
+    Ok(p.Display().kind == "SG" && p.Display().text == "STOP & GO 10 S" && p.Open.Count == 1, "PE6 message names the black flag");
+    p.OnMessage(4, "clear", "#14 X: PENALTY CLEARED", t0.AddSeconds(110));
+    Ok(p.Display().kind == "", "PE7 cleared");
+    p.OnMessage(5, "penalty", "#14 X: DRIVE THROUGH PENALTY", t0.AddSeconds(200));
+    p.OnFlags(0, t0.AddSeconds(200 + PenaltyTracker.NoFlagExpireS + 1));
+    Ok(p.Display().kind == "", "PE8 DT that iRacing never flagged expires");
+    p.OnMessage(6, "penalty", "#14 X: 5 SECOND TIME PENALTY", t0.AddSeconds(900));
+    p.OnMessage(7, "penalty", "#14 X: 10 SECOND TIME PENALTY", t0.AddSeconds(950));
+    Ok(p.Display().text == "+15 S TIME PENALTY", "PE9 time penalties add up: " + p.Display().text);
+    p.OnMessage(7, "penalty", "#14 X: 10 SECOND TIME PENALTY", t0.AddSeconds(951));
+    Ok(p.Display().text == "+15 S TIME PENALTY", "PE10 same id once");
+    p.OnFlags(RaceLogic.FlagDisqualify, t0.AddSeconds(960));
+    Ok(p.Display().kind == "DQ", "PE11 DQ flag");
+    p.SetSession("b");
+    Ok(p.Display().kind == "", "PE12 new session = clean");
+}
+
 if (args.Length > 0 && args[0] == "--live")
 {
     var cls = new ClsClient();
@@ -132,6 +218,24 @@ if (args.Length > 0 && args[0] == "--live")
     var live = new ProAmRoster(); live.Load(bodies, DateTime.UtcNow);
     Console.WriteLine("live roster " + live.Count + " (" + live.Seasons + ")");
     Ok(live.Count > 10, "LIVE roster loaded");
+    var champs = new List<ChampSeason>();
+    foreach (var x in ProAmRoster.AllSeasons(lj))
+    {
+        var cs = ChampSeason.Parse(cls.Standings(x.Item1, x.Item2, default).Result);
+        champs.Add(cs);
+        var groups = string.Join(" ", cs.Rows.GroupBy(r => r.Group ?? "(guest)").Select(g => (g.Key == "" ? "all" : g.Key) + ":" + g.Count()));
+        Console.WriteLine("live champ " + cs.League + " / " + cs.SeasonName + " proAm=" + cs.ProAm + " multi=" + cs.Multiclass + " table=" + cs.Table.Count + " part=" + cs.Participation + " rows " + groups);
+    }
+    Ok(champs.Count >= 5 && champs.Count(c => c.Table.Count > 0) >= 5, "LIVE championship tables parsed");
+    var wct = champs.FirstOrDefault(c => c.League == "cas-gt3-wct");
+    if (wct != null && wct.Rows.Count >= 3)
+    {
+        var ids = wct.Rows.Take(20).Select(r => r.Id).ToList();
+        Ok(ChampSeason.Detect(champs, ids) == wct, "LIVE WCT field detected as WCT");
+        var order = new RaceOrder(); foreach (var id in ids.AsEnumerable().Reverse()) order.Add(id, 20);
+        var pr = ChampProjection.Project(wct, ids.Last(), new[] { order });
+        Console.WriteLine("live projection last->first: " + (pr == null ? "none (no class)" : pr.Group + " P" + pr.Pos + " -> P" + pr.ProjPos + " +" + pr.RoundPoints));
+    }
     try
     {
         var rc = cls.RaceControl(1, "07", 0, 0, default).Result;

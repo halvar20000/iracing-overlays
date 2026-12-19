@@ -24,6 +24,8 @@ namespace CASCommunity
 
         /// <summary>The connected driver's CAS Rating (null = not loaded / none).</summary>
         public Core.CrInfo Cr { get; private set; }
+        /// <summary>The inputs for "CR if the race ended now" (null = not connected / not loaded).</summary>
+        public Core.CrLive CrLive { get; private set; }
         /// <summary>Why there is no rating ("" = still loading).</summary>
         public string CrNote { get; private set; } = "";
         private DateTime _crAt = DateTime.MinValue;
@@ -58,6 +60,7 @@ namespace CASCommunity
             _p.Settings.LinkedName = "";
             _p.SaveSettings();
             Cr = null;
+            CrLive = null;
             Status = "disconnected";
         }
 
@@ -119,7 +122,7 @@ namespace CASCommunity
                 try
                 {
                     var (st, body) = await cls.Me(token, CancellationToken.None).ConfigureAwait(false);
-                    if (st == 200) { Cr = Core.CrInfo.Parse(body); CrNote = Cr == null ? "no CAS Rating in CLS" : ""; }
+                    if (st == 200) { Cr = Core.CrInfo.Parse(body); CrLive = Core.CrLive.Parse(body); CrNote = Cr == null ? "no CAS Rating in CLS" : ""; }
                     else if (st == 401) { CrNote = "connection no longer valid"; Status = "CLS no longer knows this connection - click Connect to CLS again"; }
                     else CrNote = "CAS Rating not available (HTTP " + st + ")";
                 }

@@ -59,6 +59,8 @@ namespace CASCommunity
             _modules.Add(RaceControl);
             _modules.Add(new RivalsModule());
             _modules.Add(new RaceInfoModule());
+            _modules.Add(new ChampModule());
+            _modules.Add(new PenaltyModule());
             PitData = new PitDataModule();
             _modules.Add(PitData);
             _modules.Add(new FuelModule());

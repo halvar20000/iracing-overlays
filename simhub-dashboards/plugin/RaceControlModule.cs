@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -202,17 +203,43 @@ namespace CASCommunity
 
         private async Task LoadRoster(CancellationToken ct)
         {
-            var seasons = ProAmRoster.ProAmSeasons(await _cls.Leagues(ct).ConfigureAwait(false));
-            var bodies = new List<string>();
-            foreach (var ls in seasons)
-                bodies.Add(await _cls.Standings(ls.Item1, ls.Item2, ct).ConfigureAwait(false));
+            var leagues = await _cls.Leagues(ct).ConfigureAwait(false);
+            var proAm = ProAmRoster.ProAmSeasons(leagues);
+            var all = ProAmRoster.AllSeasons(leagues);
+            var bodyOf = new Dictionary<string, string>();
+            foreach (var ls in proAm.Concat(all))
+            {
+                if (bodyOf.ContainsKey(ls.Item2)) continue;
+                try { bodyOf[ls.Item2] = await _cls.Standings(ls.Item1, ls.Item2, ct).ConfigureAwait(false); }
+                catch (Exception e) when (!(e is OperationCanceledException)) { Trace.WriteLine("[CAS] standings " + ls.Item1 + ": " + e.Message); }
+            }
+            var bodies = proAm.Where(x => bodyOf.ContainsKey(x.Item2)).Select(x => bodyOf[x.Item2]).ToList();
+            var champ = new List<ChampSeason>();
+            foreach (var x in all)
+                if (bodyOf.TryGetValue(x.Item2, out var b))
+                    try { champ.Add(ChampSeason.Parse(b)); } catch { }
             lock (_lock)
             {
+                _champ = champ;
                 Roster.Load(bodies, DateTime.UtcNow);
                 _rosterStatus = Roster.Count + " drivers (" + (Roster.Seasons == "" ? "no Pro/Am season" : Roster.Seasons)
                                 + "), loaded " + DateTime.Now.ToString("HH:mm");
             }
             _rosterNextUtc = DateTime.UtcNow.AddMinutes(10);
+        }
+
+        private List<ChampSeason> _champ = new List<ChampSeason>();
+
+        /// <summary>Every league's current championship (loaded every 10 min).</summary>
+        public List<ChampSeason> ChampSeasons()
+        {
+            lock (_lock) return _champ;
+        }
+
+        /// <summary>Race Control lines about MY car (private / penalty / clear ...), oldest first.</summary>
+        public List<RcMessage> ForMe()
+        {
+            lock (_lock) return _feed.Messages.Where(m => m.ForMe).ToList();
         }
 
         public bool RosterFieldActive(ICollection<long> ids)

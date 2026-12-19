@@ -84,6 +84,54 @@ connected for, only in hosted sessions.
 | `Pit.Sent` | int | Stops sent this SimHub run |
 | `Pit.Status` | string | "stop 2: sent to CLS", "… not sent (not connected to CLS)" … |
 
+## Open penalty (`CAS.Pen.*`) — 0.5.0
+
+A box that stays until the penalty is served: Race Control lines about my car (iCAS → CLS)
+plus iRacing's black / DQ flag on my car. A drive-through / stop & go goes away when the
+black flag goes away (served) or Race Control clears it; one iRacing never flagged expires
+after 5 min. Time penalties stay for the session (added to the result).
+
+| Property | Type | Meaning |
+|---|---|---|
+| `CAS.Pen.Show` | bool | an open penalty |
+| `CAS.Pen.Kind` | string | `DT` / `SG` / `BLACK` / `TIME` / `DQ` |
+| `CAS.Pen.Text` | string | "DRIVE THROUGH", "STOP & GO 10 S", "+15 S TIME PENALTY" … |
+| `CAS.Pen.Sub` | string | "serve it now - pit lane", "added to your result" … |
+| `CAS.Pen.Color` | string | red (serve) / amber (time) |
+
+## Championship + CAS Rating if the race ended now (`CAS.Champ.*`, `CAS.CR.*`) — 0.5.0
+
+Championship: no login. The league is found from the field (CLS rosters, ≥ 3 and half the
+field, same rule as the stream overlays). Points before the round from CLS + earlier races
+of this hosted session (iRacing's results — race 1 while race 2 runs) + the live race.
+Pro/Am seasons: PRO / AM table and class points; multiclass: the car class; guests push
+nobody down; under 50 % of the winner's laps = 0, participation points at 75 %.
+Not modelled: drop weeks, bonus points, a race 2 in a SEPARATE hosted session.
+
+| Property | Type | Meaning |
+|---|---|---|
+| `CAS.Champ.Show` | bool | I am in this league's championship |
+| `CAS.Champ.League` / `.Group` | string | league name / "PRO", "AM", class or "" |
+| `CAS.Champ.Pos` / `.ProjPos` / `.Move` | int | place now / if the race ended now / places won (+) |
+| `CAS.Champ.Points` / `.ProjPoints` / `.RoundPoints` | double | before the round / projected / this round |
+| `CAS.Champ.Text` | string | "CHAMP AM  P5 → P3  ·  +38 PTS" |
+| `CAS.Champ.Line2` | string | "6 PTS TO P2 M. Becker  ·  P4 IS 3 BEHIND" |
+| `CAS.Champ.MoveColor` | string | green up / red down / white |
+
+CAS Rating (only when the plugin is connected to CLS): the CLS formula with this race added
+to the last 10 — place in my field (PRO / AM, car class or everybody) and my incidents per
+10 laps.
+
+| Property | Type | Meaning |
+|---|---|---|
+| `CAS.CR.Show` | bool | connected + a CAS league session |
+| `CAS.CR.Now` / `.Est` | string | CR now / if the race ended now ("63.4") |
+| `CAS.CR.Change` | double | Est − Now |
+| `CAS.CR.Text` | string | "CR 63.4 → 64.1 (+0.7)" (outside a race: "CR 63.4") |
+| `CAS.CR.IncText` | string | "NEXT INCIDENT −0.3 CR" |
+| `CAS.CR.Color` | string | green / red / white |
+| `CAS.CR.Position` / `.FieldSize` | int | my place / field the CR counts |
+
 ## Fuel (`CAS.Fuel.*`)
 
 | Property | Type | Meaning |
