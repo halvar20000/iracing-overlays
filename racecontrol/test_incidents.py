@@ -308,6 +308,52 @@ def fake_ir(t, totals, replay=False, n=2):
     })
 
 
+# 2026-12-19 hosted session: pyirsdk could not parse DriverInfo -> None,
+# WeekendInfo fine -> track + clock, 0 cars.  Own tolerant parser.
+print("DriverInfo pyirsdk cannot read")
+RAW_DI = (b"DriverInfo:\n DriverCarIdx: 1\n DriverCarEstLapTime: 90.5\n"
+          b" Drivers:\n - CarIdx: 0\n   UserName: Pace Car\n"
+          b"   CarIsPaceCar: 1\n   CarNumber: \"0\"\n"
+          b" - CarIdx: 1\n   UserName: Max: *Muster* & Co\n"
+          b"   CarNumber: \"07\"\n   CarClassColor: 0xffda59\n"
+          b"   LicColor: 0x0153db\n   UserID: 4711\n   IsSpectator: 0\n"
+          b" - CarIdx: 2\n   UserName: B Two\n   CarNumber: \"8\"\n"
+          b"   CarClassColor: 0x000000\n   UserID: 42\n"
+          b" DriverTires:\n - TireIndex: 0\n   TireCompoundType: \"Hard\"\n")
+
+
+class BrokenDI(FakeIR):
+    def _get_session_info_binary(self, key):
+        return RAW_DI if key == "DriverInfo" else None
+
+
+bir = BrokenDI(fake_ir(50, {}))
+bir["DriverInfo"] = None
+bir["CarIdxLapDistPct"] = [0.0, 0.3, 0.2]
+bir["CarIdxLap"] = [0, 2, 2]
+bir["CarIdxLapCompleted"] = [0, 1, 1]
+bir["CarIdxTrackSurface"] = [3, 3, 3]
+bir["CarIdxOnPitRoad"] = [False, False, False]
+bsrc = irs.IRacingSource()
+bsrc._ir = bir
+import tempfile as _tf
+bsrc.di_dump_dir = _tf.mkdtemp()
+bf = bsrc._read_frame(0.1)
+check("DI1 cars read although pyirsdk gave None",
+      sorted(c.car_number for c in bf.cars) == ["07", "8"], bf.cars)
+c07 = next((c for c in bf.cars if c.car_number == "07"), None)
+check("DI2 odd name literal, numbers / hex as numbers",
+      c07 and c07.driver_name == "Max: *Muster* & Co" and c07.user_id == 4711
+      and c07.class_color == "#ffda59" and c07.is_player, c07)
+logs = bsrc.drain_command_log()
+check("DI3 one log line naming the fallback",
+      len(logs) == 1 and "own parser" in logs[0] and "2 cars" not in logs[0]
+      and "3 cars" in logs[0], logs)
+bsrc._read_frame(0.1)
+check("DI4 no second line for the same block", bsrc.drain_command_log() == [])
+check("DI5 raw block saved for the post-mortem", os.path.exists(
+    os.path.join(bsrc.di_dump_dir, "driverinfo_unreadable.yaml")))
+
 src = irs.IRacingSource()
 src._ir = fake_ir(50, {0: 3, 1: 0})
 f1 = src._read_frame(0.1)

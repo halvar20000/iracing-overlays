@@ -240,6 +240,10 @@ class IRacingSource(DataSource):
         self.sector_status = ({"on": True} if FieldSectors else
                               {"on": False, "error": _SECTOR_IMPORT_ERROR})
         self._sector_key = None
+        self._di_raw = None
+        self._di_parsed: dict = {}
+        self._di_fallback = False
+        self.di_dump_dir = None       # data/ (tests: a temp dir)
 
     # -- DataSource interface ----------------------------------------------
 
@@ -334,6 +338,53 @@ class IRacingSource(DataSource):
         except Exception:
             return default
 
+    def _driver_info(self) -> dict:
+        """DriverInfo, also when pyirsdk cannot parse it.  pyirsdk parses each
+        session-info block on its own; a DriverInfo YAML it chokes on (a value
+        YAML reads as syntax) gives None while WeekendInfo / SessionInfo are
+        fine - track + clock shown, 0 cars (Thomas, hosted session
+        2026-12-19).  Then: our own tolerant parse of the raw block."""
+        di = self._g("DriverInfo", None)
+        if di:
+            if self._di_fallback:
+                self._di_fallback = False
+                self._note("DriverInfo readable again by pyirsdk")
+            return di
+        raw = None
+        with contextlib.suppress(Exception):
+            raw = self._ir._get_session_info_binary("DriverInfo")
+        if not raw:
+            return {}
+        if raw == self._di_raw:
+            return self._di_parsed
+        self._di_raw = raw
+        try:
+            text = raw.decode("cp1252", errors="replace")
+        except Exception:
+            text = ""
+        parsed = parse_driver_info(text)
+        self._di_parsed = parsed
+        if not self._di_fallback:
+            self._di_fallback = True
+            err = ""
+            try:
+                import yaml as _yaml
+                _yaml.safe_load(text)
+            except Exception as exc:
+                err = (str(exc).splitlines() or [""])[0][:160]
+            self._note(f"pyirsdk could not read DriverInfo ({err or 'parse error'})"
+                       f" - own parser used, {len(parsed.get('Drivers', []))} "
+                       f"cars read")
+            with contextlib.suppress(Exception):
+                d = self.di_dump_dir or _os.path.join(_os.path.dirname(
+                    _os.path.dirname(_os.path.dirname(
+                        _os.path.abspath(__file__)))), "data")
+                _os.makedirs(d, exist_ok=True)
+                with open(_os.path.join(d, "driverinfo_unreadable.yaml"),
+                          "w", encoding="utf-8") as f:
+                    f.write(text)
+        return parsed
+
     def _read_frame(self, dt: float) -> Frame:
         ir = self._ir
 
@@ -345,7 +396,7 @@ class IRacingSource(DataSource):
             geo = load_track(track_slug)
             self._track_path = geo["path"] if geo else None
             self._pit_path = geo["pit"] if geo else None
-        driver_info = self._g("DriverInfo", {}) or {}
+        driver_info = self._driver_info()
         session_info = self._g("SessionInfo", {}) or {}
         drivers = driver_info.get("Drivers", []) or []
 
@@ -1123,3 +1174,71 @@ class IRacingSource(DataSource):
             self.send_chat(c["text"], c.get("method") or "post",
                            float(c.get("delay") or 6), (c["kind"], c["car"]),
                            retry=1)
+
+
+_NUM_RE = re.compile(r"^-?\d+(\.\d+)?$")
+
+
+def _scalar(v: str):
+    v = v.strip()
+    if len(v) >= 2 and v[0] == v[-1] == '"':
+        return v[1:-1]
+    if _NUM_RE.match(v):
+        return float(v) if "." in v else int(v)
+    if re.match(r"^0x[0-9a-fA-F]+$", v):
+        return int(v, 16)
+    return v
+
+
+def parse_driver_info(text: str) -> dict:
+    """Tolerant reader of iRacing's DriverInfo block: 'Key: value' maps and
+    '- ' list items by indentation, every value taken literally (no YAML
+    syntax), numbers as numbers.  Enough for the flat DriverInfo layout."""
+    root: dict = {}
+    # stack of (indent, container)
+    stack: list = [(-1, root)]
+    pending_key = None          # key whose value is the next nested block
+    for line in text.splitlines():
+        if not line.strip() or line.strip().startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        body = line.strip()
+        item = body.startswith("- ")
+        if item:
+            body = body[2:]
+        while len(stack) > 1:
+            ind, cont = stack[-1]
+            if indent < ind or (isinstance(cont, list) and indent == ind
+                                and not item):
+                stack.pop()
+            else:
+                break
+        parent = stack[-1][1]
+        if pending_key is not None:
+            pk, pd, pind = pending_key
+            pending_key = None
+            if indent > pind or item:
+                new = [] if item else {}
+                pd[pk] = new
+                stack.append((indent, new))
+                parent = new
+        if item:
+            if not isinstance(parent, list):
+                continue
+            d: dict = {}
+            parent.append(d)
+            stack.append((indent + 2, d))
+            parent = d
+        if not isinstance(parent, dict):
+            continue
+        key, sep, val = body.partition(":")
+        if not sep:
+            continue
+        key, val = key.strip(), val.strip()
+        if val == "":
+            parent[key] = None
+            pending_key = (key, parent, indent)
+        else:
+            parent[key] = _scalar(val)
+    out = root.get("DriverInfo")
+    return out if isinstance(out, dict) else root
