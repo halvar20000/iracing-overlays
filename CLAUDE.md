@@ -271,8 +271,8 @@ metadata IsOverlay true -> gen_race_control.py writes IsOverlay for "CAS Race Co
 README / INSTALL explain the layout. CONFIRMED by Thomas.
 
 **December 19, 2026, night (plugin 0.5.0 - penalty box, championship + CR if the race
-ended now; Thomas picked 1, 2, 4 of my idea list; pushed, CLS v2.88.0 COMMITTED NOT
-DEPLOYED, driver zip NOT uploaded):** NEW Core/Championship.cs (ChampSeason.Parse of CLS
+ended now; Thomas picked 1, 2, 4 of my idea list; CLS v2.88.0 DEPLOYED with Thomas's OK,
+driver zip 0.5.0 on the simhub-plugin release):** NEW Core/Championship.cs (ChampSeason.Parse of CLS
 standings: group = PRO / AM (Pro/Am; no class = guest, scores nothing), carClassName
 (multiclass), else one table; Detect = most roster hits >= 3 and half the field;
 ChampProjection.RacePoints = group positions over championship drivers only, class table in
@@ -292,6 +292,13 @@ gen_race_control: overlay 900 x 340 (penalty box over the flag bar, champ + CR r
 4 log lines. Tests CH1-8, CR6-10, PE1-12 (76) + --live (all 7 leagues parsed, WCT detected).
 NOT tried in SimHub / a race. Not modelled: drop weeks, bonus points, race 2 in a separate
 hosted session.
+SAME NIGHT (Thomas: CLS / CAS logo on the overlay): both Race Control dashboards carry the CAS
+Community logo + the CLS logo (generators/assets/, from league-manager public/logos). A
+dashboard's pictures = djson "Images" [{Name, Extension, Width, Height, Length, Data base64}]
++ a "<name>.djson.ressources" zip next to it (decompiled SimHub.Plugins DashboardImage);
+ImageItem {"Image": name, "Stretch": 1 = Uniform}. Overlay: logos left / right of the bottom
+row; screen: both in the idle Race Control banner. Install-CAS.ps1 extracts every entry
+(ressources included). NOT seen in real SimHub.
 
 **December 19, 2026, evening (plugin page in CLS look, plugin 0.4.0 + CLS v2.87.0
 DEPLOYED with Thomas's OK, driver zip 0.4.0 on the simhub-plugin release):** Thomas: orange Connect

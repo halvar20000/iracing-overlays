@@ -8,7 +8,7 @@
 
 python3 gen_race_control.py  -> ../release/
 """
-import os, zipfile, json, uuid
+import os, zipfile, json, uuid, base64, io
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "template.zip")
@@ -51,6 +51,31 @@ def RC(name, top, left, w, h, color, r=0, bc="#00000000", bt=0, ce=None, ve=None
     if ve: it["Bindings"]["Visible"] = bnd(ve, "Visible")
     if be: it["Bindings"]["BorderColor"] = bnd(be, "BorderColor")
     return it
+
+
+def IM(name, top, left, w, h, image, ve=None):
+    """A picture from the dashboard's own images (LOGOS below), kept in proportion."""
+    it = {"$type": "SimHub.Plugins.OutputPlugins.GraphicalDash.Models.ImageItem, SimHub.Plugins",
+          "Image": image, "Stretch": 1, "AutoSize": False, "BackgroundColor": "#00000000", "BorderStyle": BS(),
+          "Height": float(h), "Left": float(left), "Top": float(top), "Visible": True, "Width": float(w),
+          "Name": name, "Bindings": {}}
+    if ve: it["Bindings"]["Visible"] = bnd(ve, "Visible")
+    return it
+
+
+# logos shipped inside the dashboards (SimHub keeps a dashboard's pictures in "Images")
+LOGOS = {"cas": "cas-community.png", "cls": "cls-logo.png"}
+
+
+def images_json():
+    from PIL import Image
+    out = []
+    for name, f in LOGOS.items():
+        data = open(os.path.join(HERE, "assets", f), "rb").read()
+        w, h = Image.open(io.BytesIO(data)).size
+        out.append({"Name": name, "Extension": ".png", "Modified": False, "Optimized": False,
+                    "Width": w, "Height": h, "Length": len(data), "Data": base64.b64encode(data).decode()})
+    return out
 
 
 PANEL = "#E6101218"; BORD = "#FF2A313A"; LBL = "#FF8B949E"; WHT = "#FFFFFFFF"; GRY = "#FFCFD3D8"
@@ -155,6 +180,7 @@ def status_line(I, top, left, w, h):
 
 def write(name, W, H, items, bg, overlay=False):
     d = json.loads(json.dumps(base)); d["Id"] = str(uuid.uuid4()); d["BaseWidth"] = W; d["BaseHeight"] = H
+    d["Images"] = images_json()
     d["BackgroundColor"] = bg; d["IsOverlay"] = overlay; d["Metadata"]["IsOverlay"] = overlay; d["Screens"][0]["ScreenId"] = str(uuid.uuid4()); d["Screens"][0]["Items"] = items
     m = json.loads(json.dumps(meta)); m["Title"] = name; m["Width"] = float(W); m["Height"] = float(H)
     m["IsOverlay"] = overlay   # listed under "Overlays" -> can go into an auto-start overlay layout
@@ -163,6 +189,12 @@ def write(name, W, H, items, bg, overlay=False):
         zo.writestr(f"{name}\\{name}.djson", json.dumps(d))
         zo.writestr(f"{name}\\{name}.djson.metadata", json.dumps(m, indent=2))
         zo.writestr(f"{name}\\JavascriptExtensions\\sample.js", js)
+        # the same pictures the way SimHub saves them itself (zip next to the .djson)
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zr:
+            for n, f in LOGOS.items():
+                zr.write(os.path.join(HERE, "assets", f), n + ".png")
+        zo.writestr(f"{name}\\{name}.djson.ressources", buf.getvalue())
     print(name, W, "x", H, "items:", len(items))
 
 
@@ -176,8 +208,10 @@ rival(I, "Ahead", "AHEAD", 142, 0, W // 2 - 4, 92)
 rival(I, "Behind", "BEHIND", 142, W // 2 + 4, W // 2 - 4, 92)
 champ_cr(I, 242, 0, W, 54)
 I.append(RC("incbg", 302, 0, W, 36, PANEL, 6, BORD, 1))
-inc_line(I, 302, 14, 420, 36, 20)
-status_line(I, 302, 430, W - 444, 36)
+I.append(IM("logocas", 303, 8, 112, 34, "cas"))
+inc_line(I, 302, 132, 360, 36, 20)
+status_line(I, 302, 480, 296, 36)
+I.append(IM("logocls", 304, 786, 106, 32, "cls"))
 write("CAS Race Control", W, H, I, "#00000000", overlay=True)
 
 # ---- extra screen: everything + the last 5 lines ----------------------------------
@@ -186,6 +220,8 @@ I = [RC("bg", 0, 0, W, H, "#FF000000")]
 rc_banner(I, 6, 6, W - 12, 86)
 I.append(TX("rcidle", 6, 20, W - 40, 86, "RACE CONTROL", 22, "#FF3A4048", 1,
             ve=f"return !$prop('{PP}RC.Show')"))
+I.append(IM("logocas", 14, 16, 238, 70, "cas", ve=f"return !$prop('{PP}RC.Show')"))
+I.append(IM("logocls", 16, W - 16 - 196, 196, 66, "cls", ve=f"return !$prop('{PP}RC.Show')"))
 flag_bar(I, 98, 6, W - 12, 38)
 penalty_box(I, 98, 6, W - 12, 38, 22)
 rival(I, "Ahead", "AHEAD", 142, 6, W // 2 - 9, 86, small=True)
