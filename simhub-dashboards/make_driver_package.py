@@ -44,7 +44,8 @@ Links im SimHub-Menue gibt es die Seite "CAS Community" mit Status und Einstellu
 Die Nachrichten kommen nur in gehosteten Rennen, in denen die Stewards
 "DRIVER DASH" in iCASControl eingeschaltet haben.
 Optional: auf der Seite "CAS Community" -> "Connect to CLS", den Code im Browser
-bestaetigen (bei league.simracing-hub.com angemeldet). Dann gehen nach jedem Boxenstopp
+bestaetigen (bei league.simracing-hub.com angemeldet). Die Seite zeigt dann dein CAS Rating,
+und nach jedem Boxenstopp gehen
 deine Reifenwerte an CLS (fuer den Stream) - nur fuer deinen eigenen iRacing-Account.
 
 ENGLISH
@@ -61,8 +62,8 @@ Dash Studio: "CAS Race Control" (overlay, also VR) or
 Auto start (once): Dash Studio -> "Overlays" tab -> create an overlay layout with
 "CAS Race Control", place it, save, switch the layout's auto start on (for iRacing).
 SimHub never starts an overlay by itself without a layout.
-Optional: plugin page -> "Connect to CLS", confirm the code in your browser; then your
-tire wear goes to CLS after each pit stop (for the stream), only for your own account.
+Optional: plugin page -> "Connect to CLS", confirm the code in your browser; then the page
+shows your CAS Rating and your tire wear goes to CLS after each pit stop (for the stream), only for your own account.
 
 Already had "SimHub Pro Dash"? The installer takes it out (User.SimHubProDash.dll.old).
 Source: https://github.com/halvar20000/iracing-overlays/tree/main/simhub-dashboards

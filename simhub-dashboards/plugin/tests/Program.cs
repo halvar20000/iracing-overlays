@@ -110,6 +110,18 @@ Ok(RaceLogic.GapText(1.234) == "1.2" && RaceLogic.GapText(75.04) == "1:15.0" && 
     Ok((long)pay["session"]["subsession_id"] == 777 && (long)pay["driver"]["cust_id"] == 123456 && (string)pay["event"]["type"] == "pit", "P10 payload");
 }
 
+// ---- CAS Rating (CLS /api/simhub/me) ----
+{
+    var c = CASCommunity.Core.CrInfo.Parse("{\"ok\":true,\"name\":\"X\",\"cr\":{\"rated\":true,\"rating\":63.44,\"delta\":1.2,\"place\":12,\"rankedCount\":140,\"races\":31}}");
+    Ok(c != null && c.RatingText == "63.4", "CR1 rating text");
+    Ok(c.Line == "P12 of 140  ·  +1.2 since your last race  ·  31 races", "CR2 line: " + c.Line);
+    var un = CASCommunity.Core.CrInfo.Parse("{\"cr\":{\"rated\":false,\"rating\":50,\"delta\":null,\"place\":null,\"rankedCount\":140,\"races\":0}}");
+    Ok(un.Line.StartsWith("not ranked yet"), "CR3 unrated");
+    var d = CASCommunity.Core.CrInfo.Parse("{\"cr\":{\"rated\":true,\"rating\":48,\"delta\":-0.5,\"place\":90,\"rankedCount\":140,\"races\":1}}");
+    Ok(d.Line == "P90 of 140  ·  -0.5 since your last race  ·  1 race", "CR4 negative / 1 race: " + d.Line);
+    Ok(CASCommunity.Core.CrInfo.Parse("{\"ok\":true,\"cr\":null}") == null && CASCommunity.Core.CrInfo.Parse("<html>") == null, "CR5 no rating / bad body");
+}
+
 if (args.Length > 0 && args[0] == "--live")
 {
     var cls = new ClsClient();

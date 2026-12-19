@@ -45,6 +45,11 @@
     <Reference Include="System.Net.Http" />
   </ItemGroup>
 
+  <!-- CLS + CAS Rating logos for the plugin page (embedded, no files next to the DLL) -->
+  <ItemGroup>
+    <EmbeddedResource Include="Assets/*.png" LogicalName="CASCommunity.%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <Reference Include="SimHub.Plugins">
       <HintPath>$(SimHubDir)SimHub.Plugins.dll</HintPath>

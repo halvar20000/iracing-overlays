@@ -51,10 +51,11 @@ Messages come from **iCASControl** (the stewards' tool) through **CLS**
 The stewards switch it on in iCASControl ("DRIVER DASH" in the chat box, with a CLS
 token of a steward / admin account).
 
-## Optional: pit stop data to CLS (0.3.0)
+## Optional: connect to CLS (0.3.0 / 0.4.0)
 
 On the plugin page click **Connect to CLS**, confirm the code in your browser (signed in
-to league.simracing-hub.com) — once, nothing to copy. Then the plugin sends your tire wear
+to league.simracing-hub.com) — once, nothing to copy. The page then shows your **CAS
+Rating** (rating, place in the ranking, change since your last race). The plugin sends your tire wear
 after each pit stop to CLS, like the CAS Race Logger, for the stream. Only for your own
 iRacing account; **Disconnect** on the same page.
 

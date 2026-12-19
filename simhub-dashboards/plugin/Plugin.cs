@@ -174,23 +174,55 @@ namespace CASCommunity
             root.Children.Add(NumberRow("Incidents: then every", Settings.IncEveryPenalty, v => Settings.IncEveryPenalty = (int)v));
             root.Children.Add(TextRow("CLS address", Settings.ClsUrl, v => Settings.ClsUrl = string.IsNullOrWhiteSpace(v) ? Core.ClsClient.DefaultUrl : v.Trim()));
 
-            // ---- CLS connection: pit stop data (tread, fresh / used) for the stream ----
-            root.Children.Add(Section("CLS connection - pit stop data"));
+            // ---- CLS connection: logo, the driver's CAS Rating, pit stop data ----
+            var clsHead = new DockPanel { Margin = new Thickness(0, 14, 0, 6), LastChildFill = true };
+            var clsLogo = Logo("cls-logo.png", 54);
+            if (clsLogo != null) { clsLogo.Margin = new Thickness(0, 0, 14, 0); DockPanel.SetDock(clsLogo, Dock.Left); clsHead.Children.Add(clsLogo); }
+            var clsTitle = Section("CLS connection");
+            clsTitle.VerticalAlignment = VerticalAlignment.Center;
+            clsTitle.Margin = new Thickness(0);
+            clsHead.Children.Add(clsTitle);
+            root.Children.Add(clsHead);
             root.Children.Add(new TextBlock
             {
-                Text = "Connected, the plugin sends your tire wear after each pit stop to CLS (for the live "
-                     + "stream), like the CAS Race Logger. Click Connect, confirm the code in your browser "
-                     + "(signed in to league.simracing-hub.com) - once, nothing to copy.",
-                TextWrapping = TextWrapping.Wrap, Opacity = 0.8, Margin = new Thickness(0, 0, 0, 6)
+                Text = "Connect once with your CLS account (league.simracing-hub.com): click Connect, confirm "
+                     + "the code in your browser - nothing to copy. Then this page shows your CAS Rating, and the "
+                     + "plugin can send your tire wear after each pit stop for the live stream (like the CAS Race Logger).",
+                TextWrapping = TextWrapping.Wrap, Opacity = 0.8, Margin = new Thickness(0, 0, 0, 8)
             });
+
+            // driver card: CAS Rating logo, rating, place, name (only while connected)
+            var crRating = new TextBlock { FontSize = 30, FontWeight = FontWeights.Bold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
+            var crName = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White };
+            var crLine = new TextBlock { FontSize = 12, Foreground = new SolidColorBrush(Color.FromRgb(0xb4, 0xb4, 0xbe)), TextWrapping = TextWrapping.Wrap };
+            var crText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            var crTop = new StackPanel { Orientation = Orientation.Horizontal };
+            crTop.Children.Add(new TextBlock { Text = "CAS Rating  ", FontSize = 13, Foreground = Orange, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold });
+            crTop.Children.Add(crRating);
+            crText.Children.Add(crName);
+            crText.Children.Add(crTop);
+            crText.Children.Add(crLine);
+            var crRow = new StackPanel { Orientation = Orientation.Horizontal };
+            var crLogo = Logo("cas-rating.png", 64);
+            if (crLogo != null) { crLogo.Margin = new Thickness(0, 0, 16, 0); crRow.Children.Add(crLogo); }
+            crRow.Children.Add(crText);
+            var crCard = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0x1c, 0x1c, 0x22)),
+                BorderBrush = Orange, BorderThickness = new Thickness(3, 0, 0, 0), CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(14, 10, 18, 10), Margin = new Thickness(0, 0, 0, 10),
+                HorizontalAlignment = HorizontalAlignment.Left, Child = crRow,
+            };
+            root.Children.Add(crCard);
+
             var linkStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), Margin = new Thickness(0, 0, 0, 6) };
-            var code = new TextBlock { FontSize = 28, FontWeight = FontWeights.Bold, FontFamily = new FontFamily("Consolas"), Margin = new Thickness(0, 0, 0, 6) };
+            var code = new TextBlock { FontSize = 28, FontWeight = FontWeights.Bold, FontFamily = new FontFamily("Consolas"), Foreground = Orange, Margin = new Thickness(0, 0, 0, 6) };
             root.Children.Add(linkStatus);
             root.Children.Add(code);
-            var btnRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
-            var connect = new Button { Content = "Connect to CLS", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
-            var reopen = new Button { Content = "Open the page again", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
-            var disconnect = new Button { Content = "Disconnect", Padding = new Thickness(12, 4, 12, 4) };
+            var btnRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 8) };
+            var connect = FlatButton("Connect to CLS", true);
+            var reopen = FlatButton("Open the page again", false);
+            var disconnect = FlatButton("Disconnect", false);
             connect.Click += (s, e) => Link.Start();
             reopen.Click += (s, e) => ClsLink.OpenBrowser(Link.VerifyUrl);
             disconnect.Click += (s, e) => Link.Disconnect();
@@ -212,14 +244,19 @@ namespace CASCommunity
                 foreach (var m in RaceControl?.History(10) ?? new List<Core.RcMessage>())
                     lines.Add((m.SentLocalUtc.Year < 2000 ? "--:--" : m.SentLocalUtc.ToLocalTime().ToString("HH:mm:ss"))
                               + (m.ForMe ? "  ME  " : "      ") + Core.RcFeed.Header(m) + ": " + m.Text);
-                linkStatus.Text = (Link.Linked
-                        ? "Connected as " + Settings.LinkedName + " (iRacing " + Settings.LinkedIracingId + ")"
-                        : "Not connected")
+                Link.RefreshCr();
+                var cr = Link.Linked ? Link.Cr : null;
+                crCard.Visibility = Link.Linked ? Visibility.Visible : Visibility.Collapsed;
+                crName.Text = Settings.LinkedName + "  ·  iRacing " + Settings.LinkedIracingId;
+                crRating.Text = cr == null ? "–" : cr.RatingText;
+                crLine.Text = cr != null ? cr.Line : (Link.CrNote != "" ? Link.CrNote : "loading from CLS …");
+                linkStatus.Text = (Link.Linked ? "Connected" : "Not connected")
                     + (string.IsNullOrEmpty(Link.Status) ? "" : "\n" + Link.Status)
                     + "\nLast pit stop: " + (PitData?.LastStatus ?? "-");
                 code.Text = Link.UserCode;
                 code.Visibility = string.IsNullOrEmpty(Link.UserCode) ? Visibility.Collapsed : Visibility.Visible;
                 connect.IsEnabled = !Link.Busy;
+                connect.Content = Link.Linked ? "Connect again" : "Connect to CLS";
                 reopen.Visibility = Link.Busy ? Visibility.Visible : Visibility.Collapsed;
                 disconnect.Visibility = Link.Linked ? Visibility.Visible : Visibility.Collapsed;
                 history.Text = lines.Count == 0 ? "(none in this session yet)" : string.Join("\n", lines);
@@ -233,6 +270,67 @@ namespace CASCommunity
 
         private void Save() => SaveSettings();
         public void SaveSettings() => this.SaveCommonSettings("GeneralSettings", Settings);
+
+        /// <summary>CLS's accent colour (#ff6b35, --accent-orange on the website).</summary>
+        private static readonly SolidColorBrush Orange = Frozen(Color.FromRgb(0xff, 0x6b, 0x35));
+        private static readonly SolidColorBrush OrangeHover = Frozen(Color.FromRgb(0xff, 0x8a, 0x5c));
+
+        private static SolidColorBrush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
+
+        /// <summary>A flat button with its own template - SimHub's theme would paint over a plain
+        /// Background. primary = CLS orange with dark text, else an outlined grey one.</summary>
+        private static Button FlatButton(string text, bool primary)
+        {
+            var bd = new FrameworkElementFactory(typeof(Border));
+            bd.Name = "bd";
+            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+            bd.SetValue(Border.PaddingProperty, new Thickness(16, 7, 16, 7));
+            bd.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
+            bd.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding("BorderBrush") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
+            bd.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            bd.AppendChild(cp);
+            var tpl = new ControlTemplate(typeof(Button)) { VisualTree = bd };
+            var dis = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+            dis.Setters.Add(new Setter(UIElement.OpacityProperty, 0.45));
+            tpl.Triggers.Add(dis);
+
+            var idle = primary ? (Brush)Orange : Brushes.Transparent;
+            var hover = primary ? (Brush)OrangeHover : Frozen(Color.FromArgb(0x30, 0xff, 0xff, 0xff));
+            var b = new Button
+            {
+                Content = text, Template = tpl, Cursor = System.Windows.Input.Cursors.Hand,
+                Background = idle,
+                BorderBrush = primary ? (Brush)Orange : Frozen(Color.FromRgb(0x70, 0x70, 0x78)),
+                Foreground = primary ? Frozen(Color.FromRgb(0x14, 0x14, 0x18)) : Brushes.White,
+                FontWeight = FontWeights.SemiBold, FontSize = 13, Margin = new Thickness(0, 0, 10, 0),
+            };
+            b.MouseEnter += (s, e) => b.Background = hover;
+            b.MouseLeave += (s, e) => b.Background = idle;
+            return b;
+        }
+
+        /// <summary>An embedded logo (Assets/*.png), height in px; null if it cannot be loaded.</summary>
+        private static Image Logo(string name, double height)
+        {
+            try
+            {
+                var s = typeof(CASPlugin).Assembly.GetManifestResourceStream("CASCommunity." + name);
+                if (s == null) return null;
+                var bmp = new System.Windows.Media.Imaging.BitmapImage();
+                bmp.BeginInit();
+                bmp.StreamSource = s;
+                bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                bmp.EndInit();
+                bmp.Freeze();
+                var img = new Image { Source = bmp, Height = height, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left };
+                RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+                return img;
+            }
+            catch { return null; }
+        }
 
         private static TextBlock Section(string text) => new TextBlock
         {

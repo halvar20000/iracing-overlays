@@ -22,6 +22,13 @@ namespace CASCommunity
         public string VerifyUrl { get; private set; } = "";
         public bool Busy => _cts != null;
 
+        /// <summary>The connected driver's CAS Rating (null = not loaded / none).</summary>
+        public Core.CrInfo Cr { get; private set; }
+        /// <summary>Why there is no rating ("" = still loading).</summary>
+        public string CrNote { get; private set; } = "";
+        private DateTime _crAt = DateTime.MinValue;
+        private int _crBusy;
+
         public ClsLink(CASPlugin p) { _p = p; }
 
         public bool Linked => !string.IsNullOrEmpty(_p.Settings.ClsToken) && _p.Settings.LinkedIracingId > 0;
@@ -50,6 +57,7 @@ namespace CASCommunity
             _p.Settings.LinkedIracingId = 0;
             _p.Settings.LinkedName = "";
             _p.SaveSettings();
+            Cr = null;
             Status = "disconnected";
         }
 
@@ -87,12 +95,37 @@ namespace CASCommunity
                     _p.Settings.LinkedName = (string)r["name"] ?? "";
                     _p.SaveSettings();
                     Status = "connected";
+                    RefreshCr(force: true);
                     return;
                 }
                 Status = s == "denied" ? "cancelled on the CLS page" : "code expired - click Connect again";
                 return;
             }
             Status = "code expired - click Connect again";
+        }
+
+        /// <summary>Loads the CAS Rating from CLS - at most every 10 minutes unless forced.
+        /// A token CLS no longer knows (401) is shown, not silently dropped.</summary>
+        public void RefreshCr(bool force = false)
+        {
+            if (!Linked) return;
+            if (!force && DateTime.UtcNow - _crAt < TimeSpan.FromMinutes(10)) return;
+            if (Interlocked.Exchange(ref _crBusy, 1) == 1) return;
+            _crAt = DateTime.UtcNow;
+            string token = _p.Settings.ClsToken;
+            var cls = new Core.ClsClient { BaseUrl = _p.Settings.ClsUrl };
+            Task.Run(async () =>
+            {
+                try
+                {
+                    var (st, body) = await cls.Me(token, CancellationToken.None).ConfigureAwait(false);
+                    if (st == 200) { Cr = Core.CrInfo.Parse(body); CrNote = Cr == null ? "no CAS Rating in CLS" : ""; }
+                    else if (st == 401) { CrNote = "connection no longer valid"; Status = "CLS no longer knows this connection - click Connect to CLS again"; }
+                    else CrNote = "CAS Rating not available (HTTP " + st + ")";
+                }
+                catch (Exception e) { Trace.WriteLine("[CAS] CAS Rating: " + e.Message); CrNote = "CLS not reachable"; _crAt = DateTime.UtcNow.AddMinutes(-9); }
+                finally { Interlocked.Exchange(ref _crBusy, 0); }
+            });
         }
 
         public static void OpenBrowser(string url)

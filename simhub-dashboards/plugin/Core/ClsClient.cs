@@ -48,6 +48,22 @@ namespace CASCommunity.Core
                         + (custId > 0 ? "&cust=" + custId : "")
                         + (after > 0 ? "&after=" + after : ""), ct);
 
+        /// <summary>GET with the driver's token; returns (HTTP status, body) - never throws on 4xx / 5xx.</summary>
+        public async Task<(int status, string body)> GetAuthAsync(string path, string bearer, CancellationToken ct)
+        {
+            using (var req = new HttpRequestMessage(HttpMethod.Get, Url(path)))
+            {
+                if (!string.IsNullOrEmpty(bearer))
+                    req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", bearer);
+                using (var r = await Http.SendAsync(req, ct).ConfigureAwait(false))
+                    return ((int)r.StatusCode, await r.Content.ReadAsStringAsync().ConfigureAwait(false));
+            }
+        }
+
+        /// <summary>The connected driver + his CAS Rating (CLS /api/simhub/me).</summary>
+        public Task<(int status, string body)> Me(string token, CancellationToken ct)
+            => GetAuthAsync("/api/simhub/me", token, ct);
+
         /// <summary>POST JSON; returns (HTTP status, body) - never throws on 4xx / 5xx.</summary>
         public async Task<(int status, string body)> PostJsonAsync(string path, string json, string bearer, CancellationToken ct)
         {
@@ -80,6 +96,6 @@ namespace CASCommunity.Core
 
     public static class PluginVersion
     {
-        public const string Value = "0.3.0";
+        public const string Value = "0.4.0";
     }
 }
