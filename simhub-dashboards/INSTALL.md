@@ -14,7 +14,7 @@ iCASControl, PRO / AM rivals, incidents, flags, fuel, relative …) and the
    - copy `User.CASCommunity.dll` into your SimHub program folder,
    - take the old **SimHub Pro Dash** plugin out (renames `User.SimHubProDash.dll`
      to `.old` — otherwise SimHub loads both), and
-   - extract all dashboards into `Documents\SimHub\DashTemplates\`.
+   - extract all dashboards into `<SimHub>\DashTemplates\` (SimHub's program folder).
 4. Start SimHub. If it asks to enable the **CAS Community** plugin, click **Yes**.
    The plugin has its own page in SimHub's left menu ("CAS Community") with status,
    the last Race Control messages and the settings.

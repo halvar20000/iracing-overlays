@@ -3,7 +3,7 @@
     - Copies User.CASCommunity.dll into your SimHub program folder
     - Takes the old "SimHub Pro Dash" plugin out (User.SimHubProDash.dll -> .old),
       otherwise SimHub would load both
-    - Extracts every dashboard in ..\release into your SimHub DashTemplates folder
+    - Extracts the dashboards into <SimHub>\DashTemplates (SimHub's program folder)
     Run by double-clicking "Install CAS Plugin.bat" (it launches this, elevating if needed).
     Close SimHub first.
 #>
@@ -44,9 +44,17 @@ if (Get-Process -Name SimHubWPF -EA SilentlyContinue) {
     Read-Host "Press Enter to close"; exit 1
 }
 
-# 1) Dashboards -> DashTemplates
-$docs = [Environment]::GetFolderPath('MyDocuments')
-$dashTpl = Join-Path $docs 'SimHub\DashTemplates'
+$sh = Find-SimHub
+if (-not $sh) {
+    Write-Host "  ! Could not locate SimHub. Re-run with:  -SimHubDir 'C:\Path\To\SimHub'" -ForegroundColor Red
+    Read-Host "Press Enter to close"; exit 1
+}
+Write-Host "  SimHub: $sh"
+
+# 1) Dashboards -> <SimHub>\DashTemplates (SimHub reads them from its PROGRAM folder,
+#    not from Documents - 0.2.0 put them in Documents and SimHub never listed them)
+$dashTpl = Join-Path $sh 'DashTemplates'
+$bakDir  = Join-Path $sh 'DashTemplates_CAS_backup'      # outside DashTemplates: not listed
 if (-not (Test-Path $dashTpl)) { New-Item -ItemType Directory -Force -Path $dashTpl | Out-Null }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $installed = 0
@@ -54,38 +62,44 @@ Get-ChildItem $releaseDir -Filter *.simhubdash | ForEach-Object {
     $name = [IO.Path]::GetFileNameWithoutExtension($_.Name)
     $dest = Join-Path $dashTpl $name
     if (Test-Path $dest) {
-        $bak = "$dest.bak_$(Get-Date -f yyyyMMdd_HHmmss)"
-        Write-Host ("  backing up existing '{0}' -> {1}" -f $name, (Split-Path $bak -Leaf)) -ForegroundColor DarkYellow
-        Rename-Item $dest $bak
+        if (-not (Test-Path $bakDir)) { New-Item -ItemType Directory -Force -Path $bakDir | Out-Null }
+        $bak = Join-Path $bakDir ("{0}_{1}" -f $name, (Get-Date -f yyyyMMdd_HHmmss))
+        Write-Host ("  backing up existing '{0}' -> {1}" -f $name, $bak) -ForegroundColor DarkYellow
+        Move-Item $dest $bak
     }
-    [IO.Compression.ZipFile]::ExtractToDirectory($_.FullName, $dashTpl)
+    $zip = [IO.Compression.ZipFile]::OpenRead($_.FullName)
+    try {
+        foreach ($e in $zip.Entries) {
+            if (-not $e.Name) { continue }
+            $rel = $e.FullName -replace '/', '\'
+            $out = Join-Path $dashTpl $rel
+            $dir = Split-Path -Parent $out
+            if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $out, $true)
+        }
+    } finally { $zip.Dispose() }
     Write-Host "  dashboard installed: $name" -ForegroundColor Green
     $installed++
 }
-Write-Host "  $installed dashboards extracted to $dashTpl"
+Write-Host "  $installed dashboards in $dashTpl"
 
 # 2) Plugin DLL -> SimHub program folder
 if (Test-Path $dll) {
-    $sh = Find-SimHub
-    if (-not $sh) {
-        Write-Host "  ! Could not locate SimHub. Re-run with:  -SimHubDir 'C:\Path\To\SimHub'" -ForegroundColor Red
-    } else {
-        try {
-            Copy-Item $dll (Join-Path $sh 'User.CASCommunity.dll') -Force
-            # a DLL from a downloaded zip carries the internet mark - .NET may refuse to load it
-            try { Unblock-File (Join-Path $sh 'User.CASCommunity.dll') } catch {}
-            Write-Host "  plugin installed: $sh\User.CASCommunity.dll" -ForegroundColor Green
-            $old = Join-Path $sh 'User.SimHubProDash.dll'
-            if (Test-Path $old) {
-                Move-Item $old "$old.old" -Force
-                Write-Host "  old 'SimHub Pro Dash' plugin taken out (User.SimHubProDash.dll.old)" -ForegroundColor DarkYellow
-            }
-        } catch {
-            Write-Host "  ! Could not copy the DLL (need admin?). $_" -ForegroundColor Red
+    try {
+        Copy-Item $dll (Join-Path $sh 'User.CASCommunity.dll') -Force
+        # a DLL from a downloaded zip carries the internet mark - .NET may refuse to load it
+        try { Unblock-File (Join-Path $sh 'User.CASCommunity.dll') } catch {}
+        Write-Host "  plugin installed: $sh\User.CASCommunity.dll" -ForegroundColor Green
+        $old = Join-Path $sh 'User.SimHubProDash.dll'
+        if (Test-Path $old) {
+            Move-Item $old "$old.old" -Force
+            Write-Host "  old 'SimHub Pro Dash' plugin taken out (User.SimHubProDash.dll.old)" -ForegroundColor DarkYellow
         }
+    } catch {
+        Write-Host "  ! Could not copy the DLL (need admin?). $_" -ForegroundColor Red
     }
 } else {
-    Write-Host "  (no dist\User.CASCommunity.dll found - skipping plugin copy; build it or drop the DLL there)" -ForegroundColor DarkYellow
+    Write-Host "  (no User.CASCommunity.dll found - skipping plugin copy)" -ForegroundColor DarkYellow
 }
 
 Write-Host ""

@@ -101,7 +101,7 @@ iRacing.
 
 **Install:** see `INSTALL.md` — close SimHub, double-click
 `install/Install CAS Plugin.bat`; it copies the plugin into SimHub and extracts the
-dashboards into `Documents\SimHub\DashTemplates\`.
+dashboards into `<SimHub>\DashTemplates\` (SimHub's program folder).
 
 ## How it fits the rest of the project
 
