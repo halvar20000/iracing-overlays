@@ -198,8 +198,7 @@ to all and private ones; ALL drivers use SimHub -> a SimHub plugin, the CAS comm
 plugin, with CLS as the bridge (no tunnel to whoever runs iCAS). Decisions: rename +
 extend the old Pro Dash plugin; private lines by car number / iRacing ID, no login;
 build here on Unraid.
-(1) CLS (league-manager, local commit 0279b50, NOT pushed = not deployed, needs Thomas's
-OK): `src/lib/race-control-store.ts` in memory (6 h, 5000, 1500/h per sender, 300 chars,
+(1) CLS (league-manager v2.83.0, DEPLOYED with Thomas's OK): `src/lib/race-control-store.ts` in memory (6 h, 5000, 1500/h per sender, 300 chars,
 kinds message / private / penalty / warning / clear / caution / test), POST
 `/api/race-control/message` (race-logger token `cls_rl_` of an ADMIN or STEWARD; GET =
 token check), public GET `/api/overlay/race-control?subsession=&car=&cust=&after=`
@@ -236,6 +235,13 @@ with PRO / AM, incidents) + "CAS Race Control Screen" (800x480 + last 5 lines); 
 rendered with all bindings evaluated in node (0 JS errors). Installer "Install CAS
 Plugin.bat" / Install-CAS.ps1 (refuses while SimHub runs, renames an old
 User.SimHubProDash.dll to .old). NOT tried in SimHub / iRacing at all.
+DRIVER DOWNLOAD (same day, Thomas: every driver, without our other dashboards):
+`simhub-dashboards/make_driver_package.py [--upload]` -> CAS-SimHub-Plugin.zip (DLL,
+the two Race Control dashboards, installer, LIES-MICH) on the FIXED GitHub release
+"simhub-plugin" (never "Latest" - the race logger link uses releases/latest); re-run
+--upload after every plugin build. Install-CAS.ps1 works from that zip too (dashboards/
+folder, Unblock-File). CLS v2.84.0 page /simhub (menu "SimHub Plugin", public) links it.
+First real test planned: Advents Cup 19.12. (not a Pro/Am field).
 
 **December 18, 2026 (HIGHLIGHT VIDEO voiced by Thomas himself - Sprechzettel +
 third /stream mode):** Thomas wants the reel recorded WITHOUT Gabi / voice and
