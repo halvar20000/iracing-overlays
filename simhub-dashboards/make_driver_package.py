@@ -36,6 +36,10 @@ Installation:
      sonst zeigt das Overlay "no iRacing data".
   4. Dash Studio: "CAS Race Control" (Overlay, auch VR) oder
      "CAS Race Control Screen" (fuer ein Extra-Display / Tablet).
+  5. Overlay automatisch starten (einmalig): Dash Studio -> Reiter "Overlays" ->
+     Overlay-Layout anlegen, "CAS Race Control" hinzufuegen und platzieren, speichern,
+     beim Layout den Auto-Start (fuer iRacing) einschalten. Ohne Layout startet
+     SimHub ein Overlay nie von selbst.
 Links im SimHub-Menue gibt es die Seite "CAS Community" mit Status und Einstellungen.
 Die Nachrichten kommen nur in gehosteten Rennen, in denen die Stewards
 "DRIVER DASH" in iCASControl eingeschaltet haben.
@@ -54,6 +58,9 @@ Install: close SimHub (also from the tray), unzip, double-click
 "CAS Community" plugin. Select iRacing as the game at the top of SimHub.
 Dash Studio: "CAS Race Control" (overlay, also VR) or
 "CAS Race Control Screen" (extra display).
+Auto start (once): Dash Studio -> "Overlays" tab -> create an overlay layout with
+"CAS Race Control", place it, save, switch the layout's auto start on (for iRacing).
+SimHub never starts an overlay by itself without a layout.
 Optional: plugin page -> "Connect to CLS", confirm the code in your browser; then your
 tire wear goes to CLS after each pit stop (for the stream), only for your own account.
 

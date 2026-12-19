@@ -35,6 +35,11 @@ powershell -ExecutionPolicy Bypass -File "install\Install-CAS.ps1" -SimHubDir "D
 | CAS Race Control          | 900×300  | **Overlay** (transparent): Race Control message, flag bar, car ahead / behind with PRO / AM, incidents to the next penalty. Show it as a SimHub overlay; in VR through SimHub's VR overlay support or a tool such as OpenKneeboard |
 | CAS Race Control Screen   | 800×480  | The same for an **extra display** / tablet, plus the last 5 Race Control lines |
 
+**Start the overlay automatically:** SimHub only auto-starts overlays that sit in an
+**overlay layout**. Once: Dash Studio → *Overlays* tab → create an overlay layout, add
+"CAS Race Control" (listed under Overlays), place it, save, and switch on the layout's
+**auto start** (for iRacing). From then on it opens whenever iRacing runs.
+
 Messages come from **iCASControl** (the stewards' tool) through **CLS**
 (league.simracing-hub.com) — no connection to the steward's PC, no login. What you see:
 

@@ -123,10 +123,11 @@ def status_line(I, top, left, w, h):
         ce=f"return $prop('{PP}RC.Connected')?'{GRN}':'{LBL}'"))
 
 
-def write(name, W, H, items, bg):
+def write(name, W, H, items, bg, overlay=False):
     d = json.loads(json.dumps(base)); d["Id"] = str(uuid.uuid4()); d["BaseWidth"] = W; d["BaseHeight"] = H
-    d["BackgroundColor"] = bg; d["Screens"][0]["ScreenId"] = str(uuid.uuid4()); d["Screens"][0]["Items"] = items
+    d["BackgroundColor"] = bg; d["IsOverlay"] = overlay; d["Metadata"]["IsOverlay"] = overlay; d["Screens"][0]["ScreenId"] = str(uuid.uuid4()); d["Screens"][0]["Items"] = items
     m = json.loads(json.dumps(meta)); m["Title"] = name; m["Width"] = float(W); m["Height"] = float(H)
+    m["IsOverlay"] = overlay   # listed under "Overlays" -> can go into an auto-start overlay layout
     out = os.path.join(HERE, "..", "release", f"{name}.simhubdash")
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zo:
         zo.writestr(f"{name}\\{name}.djson", json.dumps(d))
@@ -145,7 +146,7 @@ rival(I, "Behind", "BEHIND", 142, W // 2 + 4, W // 2 - 4, 92)
 I.append(RC("incbg", 242, 0, W, 36, PANEL, 6, BORD, 1))
 inc_line(I, 242, 14, 420, 36, 20)
 status_line(I, 242, 430, W - 444, 36)
-write("CAS Race Control", W, H, I, "#00000000")
+write("CAS Race Control", W, H, I, "#00000000", overlay=True)
 
 # ---- extra screen: everything + the last 5 lines ----------------------------------
 W, H = 800, 480
