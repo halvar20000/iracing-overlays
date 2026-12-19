@@ -270,8 +270,8 @@ ilspycmd 8.2 + DOTNET_ROLL_FORWARD=Major), and "Pick overlay" lists only dashboa
 metadata IsOverlay true -> gen_race_control.py writes IsOverlay for "CAS Race Control";
 README / INSTALL explain the layout. CONFIRMED by Thomas.
 
-**December 19, 2026, later (RESULT IMPORT FROM RACE LOGS, CLS v2.86.0 - committed
-in league-manager, NOT deployed yet; race logger 1.5.2):** Thomas: why upload
+**December 19, 2026, later (RESULT IMPORT FROM RACE LOGS, CLS v2.86.0 DEPLOYED
+with Thomas's OK; race logger 1.5.2):** Thomas: why upload
 eventresult.json by hand when CLS already gets the race logs? CLS: NEW
 `src/lib/race-log-result.ts` (pure: `parseLogResult` = session_start drivers +
 the LAST session_end `final` + grid from session_end `starting_position`, else the
