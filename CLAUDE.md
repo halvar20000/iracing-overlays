@@ -271,7 +271,7 @@ metadata IsOverlay true -> gen_race_control.py writes IsOverlay for "CAS Race Co
 README / INSTALL explain the layout. CONFIRMED by Thomas.
 
 **December 19, 2026, evening (plugin page in CLS look, plugin 0.4.0 + CLS v2.87.0
-committed, CLS NOT deployed, driver zip NOT re-uploaded yet):** Thomas: orange Connect
+DEPLOYED with Thomas's OK, driver zip 0.4.0 on the simhub-plugin release):** Thomas: orange Connect
 button like CLS, the CLS logo, the driver's CR once connected. Plugin.cs `FlatButton`
 (own ControlTemplate - SimHub's theme paints over a plain Background; primary = #ff6b35
 with dark text, else outlined grey), `Logo()` = Assets/*.png as EmbeddedResource
