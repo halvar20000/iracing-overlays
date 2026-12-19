@@ -121,7 +121,7 @@ LOGS_DIR.mkdir(parents=True, exist_ok=True)
 # league site automatically. The file is ALWAYS kept locally as well — the
 # upload is a convenience, never the only copy. Failed uploads stay visible
 # on the setup page with a "Send again" button.
-LOGGER_VERSION   = "1.5.1"
+LOGGER_VERSION   = "1.5.2"
 CLS_DEFAULT_URL  = "https://league.simracing-hub.com"
 CLS_CONFIG_PATH  = HERE / "league_manager.json"
 CLS_STATE_PATH   = LOGS_DIR / "upload_state.json"
@@ -889,6 +889,12 @@ class RaceLogger(SDKPoller):
                 "team":       d.get("TeamName", "") or "",
                 "irating":    int(d.get("IRating") or 0),
                 "license":    d.get("LicString", "") or "",
+                # ids, so CLS can build the race result from this log
+                # ("Aus Race-Log übernehmen") without guessing from names --
+                # the SDK's UserName drops middle names / iRacing's digits.
+                "cust_id":    int(d.get("UserID") or 0),
+                "car_id":     int(d.get("CarID") or 0),
+                "team_id":    int(d.get("TeamID") or 0),
             })
         return out
 
@@ -929,6 +935,7 @@ class RaceLogger(SDKPoller):
             "session_laps":     cur_session.get("SessionLaps", ""),
             "session_time":     cur_session.get("SessionTime", ""),
             "drivers":          self._build_drivers_list(),
+            "team_racing":      bool(weekend.get("TeamRacing")),
             "weather": {
                 "track_temp_c": self.ir["TrackTempCrew"],
                 "air_temp_c":   self.ir["AirTemp"],
@@ -2014,12 +2021,17 @@ class RaceLogger(SDKPoller):
                 "time_gap":       time_field,
                 "laps_behind":    laps_behind,
                 "reason_out":     r.get("ReasonOutStr", "") or "Finished",
+                # iRacing's grid slot (0-based there), 1-based here; None = unknown
+                "starting_position": (int(r["StartingPosition"]) + 1
+                                      if isinstance(r.get("StartingPosition"), (int, float))
+                                      and r["StartingPosition"] >= 0 else None),
             })
 
         self._emit({
             "type":     "session_end",
             "official": official,
             "final":    final,
+            "qualify":  self._qualify_times(),
         })
         self._final_written = True
         kind = "FINAL" if official else "PROVISIONAL final"
@@ -2035,6 +2047,28 @@ class RaceLogger(SDKPoller):
         # Fully defensive: a failure here must never break logging.
         if "race" in (self._log_session_meta.get("session_type", "") or "").lower():
             self._emit_driver_of_day()
+
+    def _qualify_times(self) -> list[dict]:
+        """Each car's qualifying lap, for the race result CLS builds from this
+        log: the qualifying session's ResultsPositions, else iRacing's
+        QualifyResultsInfo (a qualifying held before the hosted race). [] when
+        there was none or the SDK has nothing."""
+        try:
+            info = self.ir["SessionInfo"] or {}
+            rows = []
+            for s in info.get("Sessions", []) or []:
+                if "qualif" in (s.get("SessionType") or "").lower():
+                    rows = s.get("ResultsPositions") or []
+            if not rows:
+                rows = (self.ir["QualifyResultsInfo"] or {}).get("Results") or []
+            out = []
+            for r in rows:
+                t = r.get("FastestTime") or 0.0
+                if r.get("CarIdx") is not None and t and t > 0:
+                    out.append({"car_idx": r.get("CarIdx"), "best_lap": round(float(t), 4)})
+            return out
+        except Exception:
+            return []
 
     def _emit_driver_of_day(self) -> None:
         """Compute Driver of the Day from the just-written log and append a

@@ -270,6 +270,29 @@ ilspycmd 8.2 + DOTNET_ROLL_FORWARD=Major), and "Pick overlay" lists only dashboa
 metadata IsOverlay true -> gen_race_control.py writes IsOverlay for "CAS Race Control";
 README / INSTALL explain the layout. CONFIRMED by Thomas.
 
+**December 19, 2026, later (RESULT IMPORT FROM RACE LOGS, CLS v2.86.0 - committed
+in league-manager, NOT deployed yet; race logger 1.5.2):** Thomas: why upload
+eventresult.json by hand when CLS already gets the race logs? CLS: NEW
+`src/lib/race-log-result.ts` (pure: `parseLogResult` = session_start drivers +
+the LAST session_end `final` + grid from session_end `starting_position`, else the
+first `lap` grid_pos; `sdkReason` - the SDK writes "Disco" / "DQ", not
+"Disconnected"; `matchRoster` = iRacing id (logger 1.5.2+), older logs: number +
+first / last name, number + last name, name alone if unique - the SDK UserName
+drops middle names and iRacing's digit; `eventFromLogs` -> ParsedEvent),
+`src/lib/race-log-import.ts` (`loadRaceLogImport`: the round's RaceLogUpload blobs,
+best log per (session id, SessionNum): official > has ids > most lap events; team
+events REFUSED - stints are not in a log), import action split into
+`runImport(parsed, text|null)` + NEW `importFromRaceLogs` (no eventresult archive;
+an old archive is unlinked), import-json page section "Aus Race-Log übernehmen"
+(?fromlog=1 = preview table with log -> CLS names, then "Import from logs &
+replace"). Not in a log: iRating after the race (the one going in is saved), laps
+led, country. scripts/lm_test_race_log_result.ts (gitignored) 21 PASS incl. 64
+REAL races (local logs vs their eventresult): position, laps, incidents, status,
+best lap IDENTICAL; grid differs only in old logs (Oran Park Aug, reverse grid,
+pre-fix GridBaseline). Logger 1.5.2: drivers carry cust_id / car_id / team_id,
+session_start `team_racing`, session_end `qualify` [{car_idx, best_lap}] and per
+car `starting_position` - REBUILD the RaceLogger.exe. NOT tried on the live CLS.
+
 **December 18, 2026 (HIGHLIGHT VIDEO voiced by Thomas himself - Sprechzettel +
 third /stream mode):** Thomas wants the reel recorded WITHOUT Gabi / voice and
 voices it afterwards (editor: FilmCraft, github.com/storytold/filmcraft, Rust NLE,
