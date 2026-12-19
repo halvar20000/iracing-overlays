@@ -1,0 +1,99 @@
+"""Build the driver download CAS-SimHub-Plugin.zip (plugin + Race Control dashboards only).
+
+    python3 make_driver_package.py            -> dist_driver/CAS-SimHub-Plugin.zip
+    python3 make_driver_package.py --upload   -> also to the GitHub release "simhub-plugin"
+
+The release tag is FIXED, so CLS can link
+  https://github.com/halvar20000/iracing-overlays/releases/download/simhub-plugin/CAS-SimHub-Plugin.zip
+for ever. The release is never marked "Latest": CLS's Race Logger download uses
+releases/latest/download/RaceLogger.exe.
+
+Build the DLL first (dotnet build plugin/CASCommunity.csproj -c Release -> install/dist/).
+"""
+import os, re, subprocess, sys, zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = "halvar20000/iracing-overlays"
+TAG = "simhub-plugin"
+NAME = "CAS-SimHub-Plugin"
+DASHBOARDS = ["CAS Race Control.simhubdash", "CAS Race Control Screen.simhubdash"]
+
+README = """CAS Community SimHub plugin {ver}
+===================================
+
+DEUTSCH
+-------
+Zeigt dir im Rennen die Race-Control-Nachrichten der CAS-Stewards (iCASControl):
+Nachrichten an alle, private Nachrichten an dich, Strafen, Full Course Yellow.
+Dazu das Auto vor / hinter dir (in GT3 WCT mit PRO / AM), deine Incidents bis zur
+naechsten Strafe und deine Flaggen. Kein Login noetig.
+
+Installation:
+  1. SimHub komplett schliessen (auch unten rechts im Tray).
+  2. Den Ordner entpacken, "Install CAS Plugin.bat" doppelklicken, Admin-Abfrage bestaetigen.
+  3. SimHub starten. Fragt SimHub nach dem Plugin "CAS Community" -> Ja.
+  4. Dash Studio: "CAS Race Control" (Overlay, auch VR) oder
+     "CAS Race Control Screen" (fuer ein Extra-Display / Tablet).
+Links im SimHub-Menue gibt es die Seite "CAS Community" mit Status und Einstellungen.
+Die Nachrichten kommen nur in gehosteten Rennen, in denen die Stewards
+"DRIVER DASH" in iCASControl eingeschaltet haben.
+
+ENGLISH
+-------
+Shows the CAS stewards' Race Control messages (iCASControl) during the race: to all,
+private to you, penalties, full course yellow - plus the car ahead / behind (PRO / AM
+in GT3 WCT), your incidents to the next penalty and your flags. No login.
+
+Install: close SimHub (also from the tray), unzip, double-click
+"Install CAS Plugin.bat", accept the admin prompt, start SimHub and enable the
+"CAS Community" plugin. Dash Studio: "CAS Race Control" (overlay, also VR) or
+"CAS Race Control Screen" (extra display).
+
+Already had "SimHub Pro Dash"? The installer takes it out (User.SimHubProDash.dll.old).
+Source: https://github.com/halvar20000/iracing-overlays/tree/main/simhub-dashboards
+"""
+
+
+def version():
+    s = open(os.path.join(HERE, "plugin", "Core", "ClsClient.cs"), encoding="utf-8").read()
+    return re.search(r'const string Value = "([^"]+)"', s).group(1)
+
+
+def build():
+    ver = version()
+    dll = os.path.join(HERE, "install", "dist", "User.CASCommunity.dll")
+    if not os.path.isfile(dll):
+        sys.exit("no install/dist/User.CASCommunity.dll - build the plugin first")
+    out_dir = os.path.join(HERE, "dist_driver")
+    os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, NAME + ".zip")
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.write(dll, f"{NAME}/User.CASCommunity.dll")
+        z.write(os.path.join(HERE, "install", "Install CAS Plugin.bat"), f"{NAME}/Install CAS Plugin.bat")
+        z.write(os.path.join(HERE, "install", "Install-CAS.ps1"), f"{NAME}/Install-CAS.ps1")
+        for d in DASHBOARDS:
+            z.write(os.path.join(HERE, "release", d), f"{NAME}/dashboards/{d}")
+        z.writestr(f"{NAME}/LIES-MICH README.txt", README.format(ver=ver).replace("\n", "\r\n"))
+    print(out, os.path.getsize(out), "bytes, plugin", ver)
+    return out, ver
+
+
+def upload(path, ver):
+    notes = (f"CAS Community SimHub plugin {ver} - plugin + Race Control dashboards for drivers.\n\n"
+             "Download CAS-SimHub-Plugin.zip, unzip, close SimHub, double-click "
+             "\"Install CAS Plugin.bat\".")
+    have = subprocess.run(["gh", "release", "view", TAG, "-R", REPO], capture_output=True).returncode == 0
+    if not have:
+        subprocess.run(["gh", "release", "create", TAG, path, "-R", REPO, "--latest=false",
+                        "--title", f"CAS SimHub Plugin {ver}", "--notes", notes], check=True)
+    else:
+        subprocess.run(["gh", "release", "upload", TAG, path, "-R", REPO, "--clobber"], check=True)
+        subprocess.run(["gh", "release", "edit", TAG, "-R", REPO, "--latest=false",
+                        "--title", f"CAS SimHub Plugin {ver}", "--notes", notes], check=True)
+    print(f"https://github.com/{REPO}/releases/download/{TAG}/{NAME}.zip")
+
+
+if __name__ == "__main__":
+    p, v = build()
+    if "--upload" in sys.argv:
+        upload(p, v)

@@ -12,3 +12,4 @@ release/*.bak_*
 plugin/refs/
 plugin/tests/bin/
 plugin/tests/obj/
+dist_driver/

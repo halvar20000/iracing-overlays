@@ -14,6 +14,11 @@ $root      = Split-Path -Parent $MyInvocation.MyCommand.Path      # ...\install
 $repo      = Split-Path -Parent $root                              # ...\simhub-dashboards
 $dll       = Join-Path $root 'dist\User.CASCommunity.dll'
 $releaseDir= Join-Path $repo 'release'
+# driver package (CAS-SimHub-Plugin.zip): DLL next to this script, dashboards in .\dashboards
+if (-not (Test-Path $dll) -and (Test-Path (Join-Path $root 'User.CASCommunity.dll'))) {
+    $dll = Join-Path $root 'User.CASCommunity.dll'
+}
+if (Test-Path (Join-Path $root 'dashboards')) { $releaseDir = Join-Path $root 'dashboards' }
 
 function Find-SimHub {
     if ($SimHubDir -and (Test-Path (Join-Path $SimHubDir 'SimHubWPF.exe'))) { return $SimHubDir }
@@ -67,6 +72,8 @@ if (Test-Path $dll) {
     } else {
         try {
             Copy-Item $dll (Join-Path $sh 'User.CASCommunity.dll') -Force
+            # a DLL from a downloaded zip carries the internet mark - .NET may refuse to load it
+            try { Unblock-File (Join-Path $sh 'User.CASCommunity.dll') } catch {}
             Write-Host "  plugin installed: $sh\User.CASCommunity.dll" -ForegroundColor Green
             $old = Join-Path $sh 'User.SimHubProDash.dll'
             if (Test-Path $old) {
