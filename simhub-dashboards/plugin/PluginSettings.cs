@@ -28,6 +28,14 @@ namespace CASCommunity
         public int IncFirstPenalty { get; set; } = 15;
         public int IncEveryPenalty { get; set; } = 6;
 
+        // CLS link (device-code pairing, /simhub/pair): the driver's personal logger token.
+        // Pit stop data (tread, fresh / used set) goes to CLS only with it, and only for
+        // the iRacing id it was paired with (a shared rig never sends for someone else).
+        public string ClsToken { get; set; } = "";
+        public long LinkedIracingId { get; set; } = 0;
+        public string LinkedName { get; set; } = "";
+        public bool SendPitData { get; set; } = true;
+
         // ---- fuel ----
         /// <summary>Extra laps of fuel to target beyond the exact finish (safety margin).</summary>
         public double FuelMarginLaps { get; set; } = 0.5;

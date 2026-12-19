@@ -68,6 +68,22 @@ stream overlays).
 | `Flag.Black` / `.Blue` / `.Repair` / `.Caution` / `.Furled` | bool | The single flags |
 | `FastRepair.Left` / `.Used` | int | Fast repairs available (−1 = unknown) / used |
 
+## CLS connection + pit stop data (`CAS.Link.*`, `CAS.Pit.*`) — 0.3.0
+
+Plugin page → **Connect to CLS**: the plugin shows a code, the browser opens
+league.simracing-hub.com/simhub/pair, the driver (signed in) confirms it; the plugin gets
+his personal Race Logger token once (device-code pairing, no copying). Connected, after
+each of HIS pit stops the plugin sends the tread readings (left on each strip, fresh or
+used set, fuel ordered) to `POST /api/race-log/live` — the same event the Race Logger
+sends, shown by the stream overlay `5005/pittires`. Only for the iRacing ID it was
+connected for, only in hosted sessions.
+
+| Property | Type | Meaning |
+|----------|------|---------|
+| `Link.Connected` / `Link.Name` | bool / string | Connected to CLS / as whom |
+| `Pit.Sent` | int | Stops sent this SimHub run |
+| `Pit.Status` | string | "stop 2: sent to CLS", "… not sent (not connected to CLS)" … |
+
 ## Fuel (`CAS.Fuel.*`)
 
 | Property | Type | Meaning |

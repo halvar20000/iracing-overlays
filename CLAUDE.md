@@ -242,6 +242,28 @@ the two Race Control dashboards, installer, LIES-MICH) on the FIXED GitHub relea
 --upload after every plugin build. Install-CAS.ps1 works from that zip too (dashboards/
 folder, Unblock-File). CLS v2.84.0 page /simhub (menu "SimHub Plugin", public) links it.
 First real test planned: Advents Cup 19.12. (not a Pro/Am field).
+SAME DAY: (a) installer put the dashboards into Documents\SimHub\DashTemplates - SimHub
+reads <SimHub program folder>\DashTemplates (relative path in SimHub.Plugins.dll) -> fixed,
+backups go to <SimHub>\DashTemplates_CAS_backup. (b) "waiting for iRacing" = SimHub's game
+was not iRacing (Thomas) -> overlay says "no iRacing data - game in SimHub = iRacing?".
+(c) PLUGIN 0.3.0 + CLS v2.85.0 (local commit, deploy needs OK): PAIRING like a TV with
+Netflix - Thomas asked why not just trust the iRacing id the plugin knows: CLS cannot
+verify a claimed id (anyone can POST any id), the proof is the CLS (Discord) login.
+CLS src/lib/simhub-pair.ts (in memory, 10 min, 30 starts / IP / 10 min), POST
+/api/simhub/pair/start -> device_code + user_code "ABCD-EFGH" + verify_url, page
+/simhub/pair?code= (signed in, needs iRacing ID on the profile; confirm / cancel actions
+in src/lib/actions/simhub-pair.ts), POST /api/simhub/pair/poll -> token ONCE = the
+driver's race-logger token (existing reused, else minted). /api/race-log/live now refuses a
+stop whose cust_id is not the token owner's iRacing ID, and a stop sent by logger + plugin
+(different stop counts) is kept once (same entry lap, t_session < 90 s). Test
+scripts/lm_test_simhub_pair.ts 22 PASS (gitignored). Plugin: ClsLink.cs (Connect / Open
+again / Disconnect on the plugin page, settings ClsToken / LinkedIracingId / LinkedName /
+SendPitData), PitDataModule.cs + Core/PitTires.cs (PitTireTracker = the logger's
+_sample_local_pit_state / _pit_tire_block rules: most-worn reading = came off, last = went
+out, changed = mean up > 1.5, fresh >= 98 %, one reading = changed null, < 2 s = no stop;
+sends only when connected, own UserID == linked id, hosted session; 2 tries).
+CAS.Link.*, CAS.Pit.*. plugin/tests 46/46 (P1-P10), a plugin payload goes through CLS's
+real parseLivePit. NOT tried in SimHub / a real stop.
 
 **December 18, 2026 (HIGHLIGHT VIDEO voiced by Thomas himself - Sprechzettel +
 third /stream mode):** Thomas wants the reel recorded WITHOUT Gabi / voice and

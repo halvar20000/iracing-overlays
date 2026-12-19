@@ -1,3 +1,4 @@
+using Newtonsoft.Json.Linq;
 using System; using System.Collections.Generic; using CASCommunity.Core;
 int pass = 0, fail = 0;
 void Ok(bool c, string n) { if (c) pass++; else { fail++; Console.WriteLine("FAIL " + n); } }
@@ -76,6 +77,38 @@ Ok(RaceLogic.FlagText(RaceLogic.FlagOneToGreen, 0, false, out col) == "", "L7 on
 Ok(RaceLogic.FlagText(RaceLogic.FlagOneToGreen, 0, true, out col) == "ONE TO GREEN", "L8 after caution");
 Ok(RaceLogic.FlagText(RaceLogic.FlagGreen, 0, false, out col) == "" && col == "#00000000", "L9 green = nothing");
 Ok(RaceLogic.GapText(1.234) == "1.2" && RaceLogic.GapText(75.04) == "1:15.0" && RaceLogic.GapText(double.NaN) == "", "L10 gap text");
+
+// ---- pit stop tread (same rules as the Race Logger) ----
+{
+    Dictionary<string, double[]> W(double v) => new Dictionary<string, double[]> {
+        ["lf"] = new[] { v, v, v }, ["rf"] = new[] { v, v - 1, v }, ["lr"] = new[] { v, v, v }, ["rr"] = new[] { v, v, v } };
+    var tr = new PitTireTracker();
+    Ok(tr.Feed(false, W(80), 0, null, 100, 11, "7") == null, "P1 on track = nothing");
+    tr.Feed(true, W(80), 0x1F, 40.0, 110, 12, "7");
+    tr.Feed(true, W(80), 0, null, 120, 12, "7");                 // flags cleared by the crew, kept
+    tr.Feed(true, W(100), 0, null, 140, 12, "7");
+    var ev = tr.Feed(false, W(100), 0, null, 150, 12, "7");
+    Ok(ev != null && (string)ev["type"] == "pit" && (int)ev["entry_lap"] == 12 && (double)ev["duration"] == 40, "P2 stop event");
+    Ok(ev != null && (bool)ev["tires"]["lf"]["changed"] && (bool)ev["tires"]["lf"]["fresh"] && ((JArray)ev["tires_changed"]).Count == 4 && (bool)ev["left_on_fresh"], "P3 four new tires");
+    Ok(ev != null && (double)ev["tires"]["lf"]["wear_in"][0] == 80 && (int)ev["service"]["flags"] == 0x1F && (double)ev["service"]["fuel_l"] == 40 && ((JArray)ev["service"]["requested"]).Count == 5, "P4 worn set + service kept");
+    tr.Feed(true, W(100), 0x10, 20.0, 1000, 30, "7");
+    tr.Feed(true, W(100), 0, null, 1020, 30, "7");
+    var ev2 = tr.Feed(false, W(100), 0, null, 1025, 30, "7");
+    Ok(ev2 != null && ev2["tires"]["lf"]["changed"].Type == JTokenType.Null && ev2["tires_changed"] == null && (int)ev2["stop_count"] == 2, "P5 one reading = changed null, fuel only");
+    tr.Feed(true, W(60), 0, null, 2000, 40, "7");
+    var ev3 = tr.Feed(false, W(60), 0, null, 2001, 40, "7");
+    Ok(ev3 == null && tr.StopCount == 2, "P6 drive-by < 2 s ignored");
+    tr.Feed(true, W(60), 0, null, 3000, 50, "7");
+    tr.Feed(true, W(92), 0, null, 3010, 50, "7");
+    var ev4 = tr.Feed(false, W(92), 0, null, 3030, 50, "7");
+    Ok(ev4 != null && (bool)ev4["tires"]["lf"]["changed"] && !(bool)ev4["tires"]["lf"]["fresh"] && !(bool)ev4["left_on_fresh"], "P7 used set fitted = changed, not fresh");
+    tr.Feed(true, null, 0, null, 4000, 60, "7");
+    Ok(tr.Feed(false, null, 0, null, 4030, 60, "7") == null, "P8 no tread readings = nothing sent");
+    Ok(PitTireTracker.Pct(0.943) == 94.3 && PitTireTracker.Pct(94.3) == 94.3, "P9 pct");
+    var pay = PitTireTracker.Payload(ev, 777, 55, 2, "", "Spa", 123456, 4);
+    System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cas_pit_payload.json"), pay.ToString());
+    Ok((long)pay["session"]["subsession_id"] == 777 && (long)pay["driver"]["cust_id"] == 123456 && (string)pay["event"]["type"] == "pit", "P10 payload");
+}
 
 if (args.Length > 0 && args[0] == "--live")
 {

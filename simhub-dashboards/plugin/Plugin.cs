@@ -34,6 +34,8 @@ namespace CASCommunity
         public PluginSettings Settings;
         public readonly FieldInfo Field = new FieldInfo();
         public RaceControlModule RaceControl { get; private set; }
+        public PitDataModule PitData { get; private set; }
+        public ClsLink Link { get; private set; }
 
         private readonly List<IProModule> _modules = new List<IProModule>();
         private readonly IRacingRaw _raw = new IRacingRaw();
@@ -52,10 +54,13 @@ namespace CASCommunity
             Settings = this.ReadCommonSettings("GeneralSettings", () => new PluginSettings());
 
             _modules.Clear();
+            Link = new ClsLink(this);
             RaceControl = new RaceControlModule();
             _modules.Add(RaceControl);
             _modules.Add(new RivalsModule());
             _modules.Add(new RaceInfoModule());
+            PitData = new PitDataModule();
+            _modules.Add(PitData);
             _modules.Add(new FuelModule());
             _modules.Add(new RelativeModule());
             _modules.Add(new PitModule());
@@ -128,6 +133,7 @@ namespace CASCommunity
         public void End(PluginManager pluginManager)
         {
             RaceControl?.Stop();
+            Link?.Cancel();
             this.SaveCommonSettings("GeneralSettings", Settings);
         }
 
@@ -168,6 +174,33 @@ namespace CASCommunity
             root.Children.Add(NumberRow("Incidents: then every", Settings.IncEveryPenalty, v => Settings.IncEveryPenalty = (int)v));
             root.Children.Add(TextRow("CLS address", Settings.ClsUrl, v => Settings.ClsUrl = string.IsNullOrWhiteSpace(v) ? Core.ClsClient.DefaultUrl : v.Trim()));
 
+            // ---- CLS connection: pit stop data (tread, fresh / used) for the stream ----
+            root.Children.Add(Section("CLS connection - pit stop data"));
+            root.Children.Add(new TextBlock
+            {
+                Text = "Connected, the plugin sends your tire wear after each pit stop to CLS (for the live "
+                     + "stream), like the CAS Race Logger. Click Connect, confirm the code in your browser "
+                     + "(signed in to league.simracing-hub.com) - once, nothing to copy.",
+                TextWrapping = TextWrapping.Wrap, Opacity = 0.8, Margin = new Thickness(0, 0, 0, 6)
+            });
+            var linkStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), Margin = new Thickness(0, 0, 0, 6) };
+            var code = new TextBlock { FontSize = 28, FontWeight = FontWeights.Bold, FontFamily = new FontFamily("Consolas"), Margin = new Thickness(0, 0, 0, 6) };
+            root.Children.Add(linkStatus);
+            root.Children.Add(code);
+            var btnRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+            var connect = new Button { Content = "Connect to CLS", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
+            var reopen = new Button { Content = "Open the page again", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
+            var disconnect = new Button { Content = "Disconnect", Padding = new Thickness(12, 4, 12, 4) };
+            connect.Click += (s, e) => Link.Start();
+            reopen.Click += (s, e) => ClsLink.OpenBrowser(Link.VerifyUrl);
+            disconnect.Click += (s, e) => Link.Disconnect();
+            btnRow.Children.Add(connect); btnRow.Children.Add(reopen); btnRow.Children.Add(disconnect);
+            root.Children.Add(btnRow);
+            var pitOn = new CheckBox { Content = "Send my tire wear after each pit stop", IsChecked = Settings.SendPitData, Margin = new Thickness(0, 2, 0, 2) };
+            pitOn.Checked += (s, e) => { Settings.SendPitData = true; Save(); };
+            pitOn.Unchecked += (s, e) => { Settings.SendPitData = false; Save(); };
+            root.Children.Add(pitOn);
+
             var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             timer.Tick += (s, e) =>
             {
@@ -179,6 +212,16 @@ namespace CASCommunity
                 foreach (var m in RaceControl?.History(10) ?? new List<Core.RcMessage>())
                     lines.Add((m.SentLocalUtc.Year < 2000 ? "--:--" : m.SentLocalUtc.ToLocalTime().ToString("HH:mm:ss"))
                               + (m.ForMe ? "  ME  " : "      ") + Core.RcFeed.Header(m) + ": " + m.Text);
+                linkStatus.Text = (Link.Linked
+                        ? "Connected as " + Settings.LinkedName + " (iRacing " + Settings.LinkedIracingId + ")"
+                        : "Not connected")
+                    + (string.IsNullOrEmpty(Link.Status) ? "" : "\n" + Link.Status)
+                    + "\nLast pit stop: " + (PitData?.LastStatus ?? "-");
+                code.Text = Link.UserCode;
+                code.Visibility = string.IsNullOrEmpty(Link.UserCode) ? Visibility.Collapsed : Visibility.Visible;
+                connect.IsEnabled = !Link.Busy;
+                reopen.Visibility = Link.Busy ? Visibility.Visible : Visibility.Collapsed;
+                disconnect.Visibility = Link.Linked ? Visibility.Visible : Visibility.Collapsed;
                 history.Text = lines.Count == 0 ? "(none in this session yet)" : string.Join("\n", lines);
             };
             timer.Start();
@@ -188,7 +231,8 @@ namespace CASCommunity
             return uc;
         }
 
-        private void Save() => this.SaveCommonSettings("GeneralSettings", Settings);
+        private void Save() => SaveSettings();
+        public void SaveSettings() => this.SaveCommonSettings("GeneralSettings", Settings);
 
         private static TextBlock Section(string text) => new TextBlock
         {

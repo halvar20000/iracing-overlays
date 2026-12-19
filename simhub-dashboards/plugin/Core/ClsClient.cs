@@ -1,12 +1,13 @@
 using System;
 using System.Net;
 using System.Net.Http;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace CASCommunity.Core
 {
-    /// <summary>The few public CLS endpoints the plugin reads (no login).</summary>
+    /// <summary>The CLS endpoints of the plugin: public reads, pairing, live pit stops.</summary>
     public class ClsClient
     {
         public const string DefaultUrl = "https://league.simracing-hub.com";
@@ -47,6 +48,29 @@ namespace CASCommunity.Core
                         + (custId > 0 ? "&cust=" + custId : "")
                         + (after > 0 ? "&after=" + after : ""), ct);
 
+        /// <summary>POST JSON; returns (HTTP status, body) - never throws on 4xx / 5xx.</summary>
+        public async Task<(int status, string body)> PostJsonAsync(string path, string json, string bearer, CancellationToken ct)
+        {
+            using (var req = new HttpRequestMessage(HttpMethod.Post, Url(path)))
+            {
+                req.Content = new StringContent(json ?? "{}", Encoding.UTF8, "application/json");
+                if (!string.IsNullOrEmpty(bearer))
+                    req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", bearer);
+                using (var r = await Http.SendAsync(req, ct).ConfigureAwait(false))
+                    return ((int)r.StatusCode, await r.Content.ReadAsStringAsync().ConfigureAwait(false));
+            }
+        }
+
+        public Task<(int status, string body)> PairStart(CancellationToken ct)
+            => PostJsonAsync("/api/simhub/pair/start", "{\"client\":\"simhub/" + PluginVersion.Value + "\"}", null, ct);
+
+        public Task<(int status, string body)> PairPoll(string deviceCode, CancellationToken ct)
+            => PostJsonAsync("/api/simhub/pair/poll",
+                             new Newtonsoft.Json.Linq.JObject { ["device_code"] = deviceCode }.ToString(Newtonsoft.Json.Formatting.None), null, ct);
+
+        public Task<(int status, string body)> SendPit(string json, string token, CancellationToken ct)
+            => PostJsonAsync("/api/race-log/live", json, token, ct);
+
         public Task<string> Leagues(CancellationToken ct) => GetAsync("/api/overlay/leagues", ct);
 
         public Task<string> Standings(string league, string season, CancellationToken ct)
@@ -56,6 +80,6 @@ namespace CASCommunity.Core
 
     public static class PluginVersion
     {
-        public const string Value = "0.2.0";
+        public const string Value = "0.3.0";
     }
 }
