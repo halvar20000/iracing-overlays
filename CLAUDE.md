@@ -263,7 +263,12 @@ _sample_local_pit_state / _pit_tire_block rules: most-worn reading = came off, l
 out, changed = mean up > 1.5, fresh >= 98 %, one reading = changed null, < 2 s = no stop;
 sends only when connected, own UserID == linked id, hosted session; 2 tries).
 CAS.Link.*, CAS.Pit.*. plugin/tests 46/46 (P1-P10), a plugin payload goes through CLS's
-real parseLivePit. NOT tried in SimHub / a real stop.
+real parseLivePit. Pairing CONFIRMED by Thomas in SimHub (same day); a real stop not yet.
+(d) Overlay did not auto-start: SimHub auto-starts an overlay ONLY through an Overlay
+Layout with AutoStart (GraphicalDashPlugin.GetAutostartOverlayLayout, decompiled with
+ilspycmd 8.2 + DOTNET_ROLL_FORWARD=Major), and "Pick overlay" lists only dashboards with
+metadata IsOverlay true -> gen_race_control.py writes IsOverlay for "CAS Race Control";
+README / INSTALL explain the layout. CONFIRMED by Thomas.
 
 **December 18, 2026 (HIGHLIGHT VIDEO voiced by Thomas himself - Sprechzettel +
 third /stream mode):** Thomas wants the reel recorded WITHOUT Gabi / voice and
