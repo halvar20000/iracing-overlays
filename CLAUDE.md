@@ -270,6 +270,29 @@ ilspycmd 8.2 + DOTNET_ROLL_FORWARD=Major), and "Pick overlay" lists only dashboa
 metadata IsOverlay true -> gen_race_control.py writes IsOverlay for "CAS Race Control";
 README / INSTALL explain the layout. CONFIRMED by Thomas.
 
+**December 19, 2026, night (plugin 0.5.0 - penalty box, championship + CR if the race
+ended now; Thomas picked 1, 2, 4 of my idea list; pushed, CLS v2.88.0 COMMITTED NOT
+DEPLOYED, driver zip NOT uploaded):** NEW Core/Championship.cs (ChampSeason.Parse of CLS
+standings: group = PRO / AM (Pro/Am; no class = guest, scores nothing), carClassName
+(multiclass), else one table; Detect = most roster hits >= 3 and half the field;
+ChampProjection.RacePoints = group positions over championship drivers only, class table in
+Pro/Am, 0 under 50 % of the group winner's laps, participation at 75 %), Core/CrLive.cs (CLS
+formula with this race at the front of the 10-race window, deductions by date, attendance +1;
+Estimate -> rating, change, cost of one more incident), Core/PenaltyTracker.cs (iCAS driver
+lines DT / SG (secs) / TIME (adds up, session) / DQ / CLEAR; same kind within 30 s = one
+(penalty + reason line); black flag on -> flag seen, off -> served; never flagged = gone after
+300 s; black flag without a line = BLACK). ChampModule (CAS.Champ.*, CAS.CR.*; races = earlier
+race sessions of the SAME subsession from SessionInfo ResultsPositions + the live race by
+CarIdxLap + LapDistPct (ResultsPositions after the checkered); CR group like cas-rating-data:
+PRO / AM, car class, else all; team events: laps while I was in the car; season without a
+points table (Advents Cup) = no champ) and PenaltyModule (CAS.Pen.*; RC lines sent before the
+session began ignored). RaceControlModule loads EVERY league's ACTIVE-else-first season
+(ProAmRoster.AllSeasons). IRacingRaw.Sessions / Results / Get. CLS /api/simhub/me `crLive`.
+gen_race_control: overlay 900 x 340 (penalty box over the flag bar, champ + CR row), screen
+4 log lines. Tests CH1-8, CR6-10, PE1-12 (76) + --live (all 7 leagues parsed, WCT detected).
+NOT tried in SimHub / a race. Not modelled: drop weeks, bonus points, race 2 in a separate
+hosted session.
+
 **December 19, 2026, evening (plugin page in CLS look, plugin 0.4.0 + CLS v2.87.0
 DEPLOYED with Thomas's OK, driver zip 0.4.0 on the simhub-plugin release):** Thomas: orange Connect
 button like CLS, the CLS logo, the driver's CR once connected. Plugin.cs `FlatButton`
