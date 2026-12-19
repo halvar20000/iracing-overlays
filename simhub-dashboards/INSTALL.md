@@ -16,6 +16,8 @@ iCASControl, PRO / AM rivals, incidents, flags, fuel, relative …) and the
      to `.old` — otherwise SimHub loads both), and
    - extract all dashboards into `<SimHub>\DashTemplates\` (SimHub's program folder).
 4. Start SimHub. If it asks to enable the **CAS Community** plugin, click **Yes**.
+   **Select iRacing as the game** at the top of SimHub — otherwise the overlay says
+   "no iRacing data".
    The plugin has its own page in SimHub's left menu ("CAS Community") with status,
    the last Race Control messages and the settings.
 5. Dash Studio: the dashboards are named `CAS ...`.

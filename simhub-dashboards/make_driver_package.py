@@ -32,6 +32,8 @@ Installation:
   1. SimHub komplett schliessen (auch unten rechts im Tray).
   2. Den Ordner entpacken, "Install CAS Plugin.bat" doppelklicken, Admin-Abfrage bestaetigen.
   3. SimHub starten. Fragt SimHub nach dem Plugin "CAS Community" -> Ja.
+     WICHTIG: oben in SimHub muss als Spiel "iRacing" ausgewaehlt sein,
+     sonst zeigt das Overlay "no iRacing data".
   4. Dash Studio: "CAS Race Control" (Overlay, auch VR) oder
      "CAS Race Control Screen" (fuer ein Extra-Display / Tablet).
 Links im SimHub-Menue gibt es die Seite "CAS Community" mit Status und Einstellungen.
@@ -46,7 +48,8 @@ in GT3 WCT), your incidents to the next penalty and your flags. No login.
 
 Install: close SimHub (also from the tray), unzip, double-click
 "Install CAS Plugin.bat", accept the admin prompt, start SimHub and enable the
-"CAS Community" plugin. Dash Studio: "CAS Race Control" (overlay, also VR) or
+"CAS Community" plugin. Select iRacing as the game at the top of SimHub.
+Dash Studio: "CAS Race Control" (overlay, also VR) or
 "CAS Race Control Screen" (extra display).
 
 Already had "SimHub Pro Dash"? The installer takes it out (User.SimHubProDash.dll.old).

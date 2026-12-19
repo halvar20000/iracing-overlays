@@ -118,7 +118,7 @@ def inc_line(I, top, left, w, h, size=22):
 
 def status_line(I, top, left, w, h):
     I.append(TX("rcst", top, left, w, h, "", 14, LBL, 2, te=(
-        f"if(!$prop('{PP}Active'))return 'CAS · waiting for iRacing';"
+        f"if(!$prop('{PP}Active'))return 'CAS · no iRacing data - game in SimHub = iRacing?';"
         f"return 'RACE CONTROL · '+($prop('{PP}RC.Connected')?'connected':$prop('{PP}RC.Status'))"),
         ce=f"return $prop('{PP}RC.Connected')?'{GRN}':'{LBL}'"))
 
