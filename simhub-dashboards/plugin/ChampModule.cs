@@ -72,7 +72,6 @@ namespace CASCommunity
                 _detectAt = now.AddSeconds(30);
             }
             var s = _season;
-            if (s == null) { Hide(p); return; }
             long myId = me.UserId;
 
             // ---- the races of this round: earlier races of this hosted session + this one ----
@@ -98,7 +97,8 @@ namespace CASCommunity
 
             // ---- championship ----
             // a season without a points table (special events) has no championship to show
-            var res = s.Table.Count > 0 ? ChampProjection.Project(s, myId, races) : null;
+            // no CAS league field (test / open session) = no championship, the CR still shows
+            var res = s != null && s.Table.Count > 0 ? ChampProjection.Project(s, myId, races) : null;
             if (res == null)
             {
                 SetChampHidden(p);
@@ -135,7 +135,8 @@ namespace CASCommunity
             var cr = p.Link?.CrLive;
             if (cr == null) { SetCrHidden(p); return; }
             string nowTxt = Math.Round(cr.Rating, 1).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
-            if (!isRace || live == null)
+            // the estimate needs a CAS league race (CLS rates only those); else just the CR now
+            if (s == null || !isRace || live == null)
             {
                 p.SetProp("CAS.CR.Show", true);
                 p.SetProp("CAS.CR.Now", nowTxt);
