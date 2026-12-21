@@ -200,6 +200,7 @@ def write(name, W, H, items, bg, overlay=False):
     d = json.loads(json.dumps(base)); d["Id"] = str(uuid.uuid4()); d["BaseWidth"] = W; d["BaseHeight"] = H
     d["Images"] = images_json()
     d["BackgroundColor"] = bg; d["IsOverlay"] = overlay; d["Metadata"]["IsOverlay"] = overlay; d["Screens"][0]["ScreenId"] = str(uuid.uuid4()); d["Screens"][0]["Items"] = items
+    d["Screens"][0]["BackgroundColor"] = bg   # the template screen is solid black - an overlay must be see-through
     m = json.loads(json.dumps(meta)); m["Title"] = name; m["Width"] = float(W); m["Height"] = float(H)
     m["IsOverlay"] = overlay   # listed under "Overlays" -> can go into an auto-start overlay layout
     out = os.path.join(HERE, "..", "release", f"{name}.simhubdash")
