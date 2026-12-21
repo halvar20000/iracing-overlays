@@ -10,6 +10,13 @@
 [CmdletBinding()] param([string]$SimHubDir)
 
 $ErrorActionPreference = 'Stop'
+# any error: show it and wait - the elevated window must not just vanish
+trap {
+    Write-Host ""
+    Write-Host "  ! ERROR: $_" -ForegroundColor Red
+    Read-Host "Press Enter to close"
+    exit 1
+}
 $root      = Split-Path -Parent $MyInvocation.MyCommand.Path      # ...\install
 $repo      = Split-Path -Parent $root                              # ...\simhub-dashboards
 $dll       = Join-Path $root 'dist\User.CASCommunity.dll'
