@@ -90,6 +90,9 @@ def active_season(base: str, slug: str) -> str | None:
             if lg.get("slug") == slug:
                 act = [s for s in lg.get("seasons") or []
                        if str(s.get("status") or "").upper() == "ACTIVE"]
+                runs = lg.get("seasons") or []
+                if not act and len(runs) == 1:      # none ACTIVE: the only
+                    act = runs                      # running one (OPEN_REG.)
                 sid = act[0].get("id") if len(act) == 1 else None
                 break
     except Exception as e:

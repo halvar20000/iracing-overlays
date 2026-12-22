@@ -262,6 +262,12 @@ class ProAmRoster:
             if lg.get("slug") == slug:
                 act = [x for x in lg.get("seasons") or []
                        if str(x.get("status") or "").upper() == "ACTIVE"]
+                # no ACTIVE season: the single listed (running) one - WCT
+                # keeps a new season on OPEN_REGISTRATION almost all season
+                # (15th, 22.12.2026: CLS default gave the completed 14th)
+                runs = lg.get("seasons") or []
+                if not act and len(runs) == 1:
+                    act = runs
                 sid = act[0].get("id") if len(act) == 1 else None
                 break
         self._active = (slug, time.time(), sid)

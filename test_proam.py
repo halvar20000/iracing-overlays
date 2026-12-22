@@ -82,6 +82,12 @@ try:
     urllib.request.urlopen = fake_api(two, [])
     r4 = ProAmRoster(); r4._fetch()
     check("two ACTIVE seasons -> CLS decides (no season param)", r4._season == "NEWEST")
+    # 22.12.2026: 14th COMPLETED (not listed), 15th OPEN_REGISTRATION all season
+    one = [{"slug": "cas-gt3-wct", "seasons": [{"id": "s15", "status": "OPEN_REGISTRATION"}]}]
+    urllib.request.urlopen = fake_api(one, [])
+    r5 = ProAmRoster(); r5._fetch()
+    check("no ACTIVE, one running season -> that one (15th in registration)",
+          r5._season == "s15")
 finally:
     urllib.request.urlopen = real
 
@@ -91,8 +97,8 @@ if "--live" in sys.argv:
     st = r.status()
     print("live:", st)
     check("live roster has PRO and AM drivers", st["pro"] > 0 and st["am"] > 0)
-    check("live: the ACTIVE WCT season, not the one in registration",
-          "15th" not in (r._season or ""))
+    check("live: a running WCT season (ACTIVE, else the only listed one)",
+          "14th" not in (r._season or ""))
 
 print(f"\n{ok}/{ok + fail} passed")
 sys.exit(1 if fail else 0)
