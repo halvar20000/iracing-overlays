@@ -703,7 +703,11 @@ class IRacingSource(DataSource):
             # 2026-10-27, admin in a hosted session: iRaceControl on the same
             # PC showed points, ResultsPositions still read 0 for everyone.
             # Spectators get 0 / -1 there; the highest real value wins.
-            di = self._g("DriverInfo", {}) or {}
+            # _driver_info(): pyirsdk's DriverInfo is None when its YAML is
+            # unreadable (WCT Monza 22.12.2026, Andreas: 0.1.45 read the cars
+            # with its own parser, but the live counts here stayed empty -> no
+            # live points, no auto caution, all points at the session end)
+            di = self._driver_info() or {}
             by_idx = {r["car_idx"]: r for r in raw}
             # These DriverInfo counts are NOT reset when a new session starts
             # (WCT The Bend 2026-10-27, not admin: at the green of quali,
@@ -783,7 +787,7 @@ class IRacingSource(DataSource):
     def _note_inc_debug(self, session_num: int, cur_session: dict,
                         raw: list) -> None:
         """What iRacing really sent - for /api/incidents/debug."""
-        di = self._g("DriverInfo", {}) or {}
+        di = self._driver_info() or {}
         me = int(di.get("DriverCarIdx", -1) if di.get("DriverCarIdx")
                  is not None else -1)
         names = {int(d.get("CarIdx", -1)): (str(d.get("CarNumber", "")),
@@ -840,7 +844,7 @@ class IRacingSource(DataSource):
         groups = [g for g in groups if "scenic" not in g["name"].lower()]
         car_idx = int(self._g("CamCarIdx", -1) or -1)
         number = ""
-        for d in (self._g("DriverInfo", {}) or {}).get("Drivers", []) or []:
+        for d in (self._driver_info() or {}).get("Drivers", []) or []:
             if int(d.get("CarIdx", -2)) == car_idx:
                 number = str(d.get("CarNumber", ""))
         return {"groups": groups, "raw_groups": raw,

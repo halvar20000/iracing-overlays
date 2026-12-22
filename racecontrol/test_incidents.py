@@ -354,6 +354,41 @@ check("DI4 no second line for the same block", bsrc.drain_command_log() == [])
 check("DI5 raw block saved for the post-mortem", os.path.exists(
     os.path.join(bsrc.di_dump_dir, "driverinfo_unreadable.yaml")))
 
+# 2026-12-22 WCT Monza (Andreas, 0.1.45): cars came from the own parser, but
+# the live incident counts (TeamIncidentCount) were read from pyirsdk's None
+# -> no live points at all, everything at the session end.
+class BrokenDIInc(FakeIR):
+    team = {1: 0, 2: 0}
+    def _get_session_info_binary(self, key):
+        if key != "DriverInfo":
+            return None
+        return (b"DriverInfo:\n DriverCarIdx: 1\n Drivers:\n"
+                b" - CarIdx: 1\n   UserName: Max: *Muster*\n   CarNumber: \"07\"\n"
+                b"   TeamIncidentCount: %d\n   CurDriverIncidentCount: %d\n"
+                b" - CarIdx: 2\n   UserName: B Two\n   CarNumber: \"8\"\n"
+                b"   TeamIncidentCount: %d\n   CurDriverIncidentCount: %d\n"
+                % (self.team[1], self.team[1], self.team[2], self.team[2]))
+def _bdi(t):
+    x = BrokenDIInc(fake_ir(t, {}))
+    x["DriverInfo"] = None
+    x["CarIdxLapDistPct"] = [0.0, 0.3, 0.2]
+    x["CarIdxLap"] = [0, 2, 2]
+    x["CarIdxLapCompleted"] = [0, 1, 1]
+    x["CarIdxTrackSurface"] = [3, 3, 3]
+    x["CarIdxOnPitRoad"] = [False, False, False]
+    return x
+isrc = irs.IRacingSource()
+isrc.di_dump_dir = _tf.mkdtemp()
+isrc._ir = _bdi(50)
+isrc._read_frame(0.1)
+BrokenDIInc.team = {1: 0, 2: 4}
+isrc._inc_next = 0
+isrc._ir = _bdi(52)
+fi = isrc._read_frame(0.1)
+ipts = [i for i in fi.incidents if i.source == "points"]
+check("DI6 live points from an unreadable DriverInfo",
+      len(ipts) == 1 and ipts[0].car_idx == 2 and ipts[0].points == 4, fi.incidents)
+
 src = irs.IRacingSource()
 src._ir = fake_ir(50, {0: 3, 1: 0})
 f1 = src._read_frame(0.1)
