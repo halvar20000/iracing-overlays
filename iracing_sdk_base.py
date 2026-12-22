@@ -42,6 +42,7 @@ def setup_utf8_stdout() -> None:
 # SDKPoller also gets a clean error message if pyirsdk is missing.
 try:
     import irsdk  # noqa: F401 — re-exported so subclasses can use `self.ir`
+    import irsdk_patch  # noqa: F401 — tolerant session-info fallback
 except ImportError:
     print("ERROR: pyirsdk not installed. Run:  pip install pyirsdk flask")
     raise SystemExit(1)

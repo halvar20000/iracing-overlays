@@ -76,6 +76,7 @@ for _stream in (sys.stdout, sys.stderr):
 
 try:
     import irsdk
+    import irsdk_patch  # noqa: F401 — tolerant session-info fallback
 except ImportError:
     print("ERROR: pyirsdk not installed. Run:  pip install pyirsdk flask")
     raise SystemExit(1)
