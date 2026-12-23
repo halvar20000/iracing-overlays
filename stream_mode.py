@@ -174,7 +174,8 @@ def _track_words(track: str) -> set:
     plain = "".join(c for c in __import__("unicodedata").normalize("NFKD", (track or "").lower())
                     if not __import__("unicodedata").combining(c))
     w = show_runner._words(show_runner.with_aliases(track)) | show_runner._words(plain)
-    seq = re.findall(r"[a-z]+", plain)
+    # generic words never join (Monza: "autodromonazionale" matched Miami's "Autodrome", 2026-12-23)
+    seq = [x for x in re.findall(r"[a-z]+", plain) if x not in show_runner._GENERIC]
     w |= {a + b for a, b in zip(seq, seq[1:]) if len(a + b) >= 6}    # Red Bull -> redbull
     hit = {k for k in FILE_ALIASES if k in w}
     # the alias replaces the word ("of the Americas" is COTA, not Road America)

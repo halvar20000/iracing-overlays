@@ -299,7 +299,7 @@ def page_nav(cfg: dict, cmd: str, timeout: float = 2.0) -> None:
 
 _GENERIC = {"circuit", "international", "internacional", "speedway", "raceway", "motor", "motorsport",
             "park", "autodromo", "autódromo", "course", "road", "grand", "prix", "track", "full", "resort",
-            "world", "shell", "power", "national", "gp"}
+            "world", "shell", "power", "national", "gp", "autodrome", "nazionale", "nacional"}
 
 
 # iRacing's name for a track that does not contain the name everybody uses

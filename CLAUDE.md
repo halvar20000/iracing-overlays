@@ -235,6 +235,12 @@ Unfall"), + 10 when it loses >= 3 places within 40 s (named in the line). Scenes
 prio >= 100 skip the "car shown twice" penalty. Monza: both Becker crashes (2478 + 3231 s)
 in, both lead changes, start-crash replay, finish + DotD = 238 s. test_highlights 65.
 
+**December 23, 2026, evening (SFL Monza KI stream prep):** /stream KI check wanted
+"Miami International Autodrome.mp4" for Monza - `_track_words` joined neighbouring words
+("autodromonazionale") and its 8-letter prefix matched "autodrome". Generic words never join
+now; _GENERIC += autodrome, nazionale, nacional. NEW show_notes/monza-stream-notes-de.md
+(SFL 9th R3, Dallara 324). test_stream_mode + test_show_runner pass. Restart 5000.
+
 **December 19, 2026 (CAS Community SimHub plugin = Race Control on the DRIVERS' dash,
 for the GT3 WCT season start 22.12.; iCASControl 0.1.44, CLS v2.83.0):** Thomas: a driver
 overlay (extra screen / overlay / VR) with who is behind (PRO / AM, driver), iCAS messages
