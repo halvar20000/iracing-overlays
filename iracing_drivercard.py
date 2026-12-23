@@ -228,7 +228,18 @@ class DriverCardPoller(SDKPoller):
             # from the same telemetry source unrounded)
             "last_is_best": (best is not None and last is not None
                              and abs(best - last) < 1e-4),
+            # corner the camera car is in = 5012 /turn (Andreas, 2026-12-23)
+            "turn": _cam_turn(ir, focus),
         }
+
+
+def _cam_turn(ir, idx) -> "dict | None":
+    try:
+        import iracing_drivingline as dl   # lazy: geometry only
+    except Exception as e:
+        print(f"[driver] turn: {e!r}")
+        return None
+    return dl.camera_turn(ir, idx)
 
 
 # -----------------------------------------------------------------------------
@@ -496,6 +507,14 @@ COMBO_HTML = r"""
     .title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; padding: 0 5px;
              font-size: 29px; font-weight: 800; font-style: italic; text-transform: uppercase; }
     .barflag { height: 28px; width: 40px; object-fit: cover; flex: none; border-radius: 2px; }
+    /* corner of the camera car, like 5012 /turn (?turn=0 hides) */
+    .turn { flex: none; display: none; align-items: baseline; gap: 6px; padding: 0 12px;
+            height: 34px; line-height: 34px; background: rgba(0,0,0,0.72); border-radius: 4px;
+            font-style: italic; white-space: nowrap; }
+    .turn.on { display: flex; }
+    .turn .w { font-size: 16px; font-weight: 700; letter-spacing: 1px; }
+    .turn .n { font-size: 27px; font-weight: 800; }
+    .turn .tn { font-size: 15px; font-weight: 600; text-transform: uppercase; color: #d4d4de; }
     .clschip { flex: none; padding: 2px 9px; font-size: 15px; font-weight: 800;
                background: rgba(255,255,255,0.12); border-left: 4px solid var(--cls, #888); }
 
@@ -543,6 +562,7 @@ COMBO_HTML = r"""
         <div class="tab" id="num"></div>
         <div class="pa" id="pa"></div>
         <div class="title" id="title"></div>
+        <div class="turn" id="turn"><span class="w">TURN</span><span class="n" id="turnN"></span><span class="tn" id="turnNm"></span></div>
         <span class="clschip" id="cls"></span>
         <img class="barflag" id="barflag" alt="">
     </div>
@@ -573,7 +593,8 @@ const DEMO = {
                   { name: 'Bruno Muster', country: 'br' }, { name: 'Tom Sample', country: 'gb' }] },
     2: { connected: true, show: true, team_event: false, num: '63', full_name: 'Alex Beispiel',
          country: 'de', team: 'Demo Racing Team', class_name: 'GT3', class_color: '#ffd166',
-         proam: 'AM', position: 4, best_lap: 112.301, last_lap: 112.301, last_is_best: true },
+         proam: 'AM', position: 4, best_lap: 112.301, last_lap: 112.301, last_is_best: true,
+         turn: { turn: 11, name: 'Parabolica' } },
 }[qs.get('demo')];
 
 function fmtLap(t) {
@@ -621,6 +642,25 @@ function stat(cls, label, value, pb) {
 }
 
 const MAX_DRIVERS = parseInt(qs.get('max')) || 4;
+// ?turn=0 hides the TURN label, ?hold=1.5 s after the corner exit,
+// ?names=1 adds the corner name from cues/<track>.json (as 5012 /turn)
+const SHOW_TURN = qs.get('turn') !== '0';
+const TURN_HOLD = 1000 * parseFloat(qs.get('hold') || '1.5');
+const TURN_NAMES = qs.get('names') === '1';
+let turnShown = null, turnUntil = 0, turnCar = null, turnSig = '';
+function renderTurn(d) {
+    const now = Date.now();
+    if (d.cidx !== turnCar) { turnCar = d.cidx; turnShown = null; turnUntil = 0; }
+    if (SHOW_TURN && d.turn) { turnShown = d.turn; turnUntil = now + TURN_HOLD; }
+    const t = (turnShown && now < turnUntil) ? turnShown : null;
+    const s = t ? t.turn + '|' + (TURN_NAMES ? t.name || '' : '') : '';
+    if (s === turnSig) return;
+    turnSig = s;
+    document.getElementById('turnN').textContent = t ? t.turn : '';
+    document.getElementById('turnNm').textContent = t && TURN_NAMES ? (t.name || '') : '';
+    document.getElementById('turn').classList.toggle('on', !!t);
+    fit(document.getElementById('title'), 29);   // the label takes room from the name
+}
 let sig = '', carKey = '', carRetry = 0;
 
 function setCar(d) {
@@ -713,6 +753,7 @@ async function tick() {
     lastGood = Date.now();
     card.classList.add('on');      // before render: fit() needs real widths
     render(d);
+    renderTurn(d);
     dbg.textContent = `cidx=${d.cidx} ${d.full_name || ''}`;
 }
 (function loop() { tick().finally(() => setTimeout(loop, 500)); })();

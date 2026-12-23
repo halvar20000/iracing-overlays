@@ -200,6 +200,10 @@ used by 5012) - 5012 does NOT need to run. Same numbers / names / hides as /turn
 (cues/<track>.json), not in pit / out of world, exact tracks/<TrackName>.json only (no
 trackmap-style fallback, same as 5012). `?turn=0` hides, `?hold=1.5`, `?names=1`.
 Rendered with a fake state; test_drivingline 22/22. Restart 5006 + 5012.
+SAME DAY, also in the DRIVER COMBO 5017/combo (Andreas): dark "TURN 11" chip in the top
+bar after the name (the name shrinks while it shows), same ?turn=0 / ?hold= / ?names=1,
+?demo=2 shows it. The SDK read is now shared `iracing_drivingline.camera_turn(ir, idx)`
+(5006 + 5017). test_drivercard 36/36, combo rendered. Restart 5017.
 
 **December 19, 2026 (CAS Community SimHub plugin = Race Control on the DRIVERS' dash,
 for the GT3 WCT season start 22.12.; iCASControl 0.1.44, CLS v2.83.0):** Thomas: a driver

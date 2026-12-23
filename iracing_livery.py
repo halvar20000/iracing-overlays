@@ -461,21 +461,10 @@ def _cam_turn(ir, cam_idx: int) -> "dict | None":
     corner-cue overlay 5012 /turn (cues/<track>.json "turn" / "hide")."""
     try:
         import iracing_drivingline as dl   # lazy: geometry only
-        weekend = ir["WeekendInfo"] or {}
-        track_file = (weekend.get("TrackName") or "").strip().replace(" ", "_").lower()
-        track = dl.load_track_corners(track_file, dl._parse_track_length_m(weekend))
-        if not track:
-            return None
-        surface = ir["CarIdxTrackSurface"] or []
-        if cam_idx < len(surface) and int(surface[cam_idx]) == -1:
-            return None
-        pct = (ir["CarIdxLapDistPct"] or [])
-        if cam_idx >= len(pct) or pct[cam_idx] is None:
-            return None
-        return dl.turn_label_at(track, float(pct[cam_idx]))
-    except Exception as e:                 # never break the livery
+    except Exception as e:
         print(f"[livery] turn: {e!r}")
         return None
+    return dl.camera_turn(ir, cam_idx)
 
 
 def _country_of(d: dict) -> "str | None":

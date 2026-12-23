@@ -374,6 +374,33 @@ def turn_label_at(track: dict, pct: float) -> dict | None:
     }
 
 
+def camera_turn(ir, car_idx) -> dict | None:
+    """TURN label of one car read straight from the SDK (livery 5006,
+    driver combo 5017): None in the pits, out of the world, on a track
+    without a bundled map or outside a corner. Never raises."""
+    try:
+        if not isinstance(car_idx, int) or car_idx < 0:
+            return None
+        weekend = ir["WeekendInfo"] or {}
+        track_file = (weekend.get("TrackName") or "").strip().replace(" ", "_").lower()
+        track = load_track_corners(track_file, _parse_track_length_m(weekend))
+        if not track:
+            return None
+        surface = ir["CarIdxTrackSurface"] or []
+        if car_idx < len(surface) and int(surface[car_idx]) == SURFACE_NOT_IN_WORLD:
+            return None
+        on_pit = ir["CarIdxOnPitRoad"] or []
+        if car_idx < len(on_pit) and on_pit[car_idx]:
+            return None
+        pct = ir["CarIdxLapDistPct"] or []
+        if car_idx >= len(pct) or pct[car_idx] is None:
+            return None
+        return turn_label_at(track, float(pct[car_idx]))
+    except Exception as e:
+        print(f"[line] camera_turn: {e!r}")
+        return None
+
+
 # ---------------------------------------------------------------------------
 # Poller
 # ---------------------------------------------------------------------------
