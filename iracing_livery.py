@@ -348,6 +348,7 @@ class LiveryPoller(SDKPoller):
             best_lap = bl[cam_idx] or 0.0
         on_pit_arr = ir["CarIdxOnPitRoad"] or []
         on_pit = bool(on_pit_arr[cam_idx]) if cam_idx < len(on_pit_arr) else False
+        turn = None if on_pit else _cam_turn(ir, cam_idx)
 
         return {
             "connected":    True,
@@ -385,6 +386,8 @@ class LiveryPoller(SDKPoller):
             "last_lap":     last_lap,
             "best_lap":     best_lap,
             "on_pit":       on_pit,
+            # corner the camera car is in = 5012 /turn (Andreas, 2026-12-23)
+            "turn":         turn,
         }
 
     def run(self):
@@ -451,6 +454,28 @@ class LiveryPoller(SDKPoller):
 app = Flask(__name__)
 poller = LiveryPoller()
 proam = ProAmRoster()
+
+
+def _cam_turn(ir, cam_idx: int) -> "dict | None":
+    """TURN label of the camera car - the same corners / numbers as the
+    corner-cue overlay 5012 /turn (cues/<track>.json "turn" / "hide")."""
+    try:
+        import iracing_drivingline as dl   # lazy: geometry only
+        weekend = ir["WeekendInfo"] or {}
+        track_file = (weekend.get("TrackName") or "").strip().replace(" ", "_").lower()
+        track = dl.load_track_corners(track_file, dl._parse_track_length_m(weekend))
+        if not track:
+            return None
+        surface = ir["CarIdxTrackSurface"] or []
+        if cam_idx < len(surface) and int(surface[cam_idx]) == -1:
+            return None
+        pct = (ir["CarIdxLapDistPct"] or [])
+        if cam_idx >= len(pct) or pct[cam_idx] is None:
+            return None
+        return dl.turn_label_at(track, float(pct[cam_idx]))
+    except Exception as e:                 # never break the livery
+        print(f"[livery] turn: {e!r}")
+        return None
 
 
 def _country_of(d: dict) -> "str | None":
@@ -950,6 +975,18 @@ LIVERY_HTML = """
         white-space: nowrap;
     }
     .name-row { display: flex; align-items: center; gap: 6px; }
+    /* corner of the camera car, like 5012 /turn (?turn=0 hides) */
+    .name-row { position: relative; }
+    .turn { position: absolute; left: 0; top: calc(100% + 6px);
+            display: inline-block; visibility: hidden;
+            background-color: rgba(20, 20, 28, 0.92); color: #fff;
+            padding: 2px 14px; border-radius: 4px; white-space: nowrap;
+            line-height: 1.15; }
+    .turn.on { visibility: visible; }
+    .turn .w { font-size: 18px; font-weight: 700; letter-spacing: 1px; }
+    .turn .n { font-size: 30px; font-weight: 800; margin-left: 6px; }
+    .turn .nm { font-size: 16px; font-weight: 600; letter-spacing: 1px;
+                text-transform: uppercase; margin-left: 10px; color: #d4d4de; }
     .name-row .flag {
         height: 40px; width: 54px; object-fit: cover;
         box-shadow: 0 0 0 1px rgba(0,0,0,0.45);
@@ -1032,6 +1069,23 @@ LIVERY_HTML = """
 <script>
 // ?flag=0 hides the country flag next to the name
 const SHOW_FLAG = new URLSearchParams(location.search).get("flag") !== "0";
+// ?turn=0 hides the TURN label, ?hold=1.5 s after the corner exit,
+// ?names=1 adds the corner name from cues/<track>.json (as 5012 /turn)
+const QS = new URLSearchParams(location.search);
+const SHOW_TURN = QS.get("turn") !== "0";
+const TURN_HOLD = 1000 * parseFloat(QS.get("hold") || "1.5");
+const TURN_NAMES = QS.get("names") === "1";
+let turnShown = null, turnUntil = 0, turnCar = null;
+function turnHtml(d) {
+    if (!SHOW_TURN) return '';
+    const now = Date.now();
+    if (d.car_idx !== turnCar) { turnCar = d.car_idx; turnShown = null; turnUntil = 0; }
+    if (d.turn) { turnShown = d.turn; turnUntil = now + TURN_HOLD; }
+    const t = (turnShown && now < turnUntil) ? turnShown : null;
+    const nm = (t && TURN_NAMES && t.name) ? `<span class="nm">${esc(t.name)}</span>` : '';
+    return `<div class="turn ${t ? 'on' : ''}"><span class="w">TURN</span>` +
+           `<span class="n">${t ? esc(t.turn) : '0'}</span>${nm}</div>`;
+}
 // The overlay is transparent by default (ready for OBS). Pressing H adds a
 // dark card background + divider so you can see the layout while editing.
 function toggleDebugBg() { document.body.classList.toggle('debug-mode'); }
@@ -1193,6 +1247,7 @@ function render(d) {
                     <div class="name-row">
                         <div class="name">${esc(d.name || 'Unknown')}</div>
                         ${(d.country && SHOW_FLAG) ? `<img class="flag" src="/flag/${encodeURIComponent(d.country)}.svg" alt="" onerror="this.remove()">` : ''}
+                        ${turnHtml(d)}
                     </div>
                 </div>
             </div>

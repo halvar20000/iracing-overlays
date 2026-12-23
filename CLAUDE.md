@@ -191,6 +191,16 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 23, 2026 (livery 5006 shows the TURN label, Andreas):** the corner-cue
+overlay's "TURN 11" (5012 /turn) now also sits in the livery overlay, under the name pill
+(absolute, so name + car stay where they were in OBS), same dark pill look. The livery
+server computes it itself for the camera car (`_cam_turn`, lazy import of
+iracing_drivingline: load_track_corners + NEW shared `turn_label_at(track, pct)`, also
+used by 5012) - 5012 does NOT need to run. Same numbers / names / hides as /turn
+(cues/<track>.json), not in pit / out of world, exact tracks/<TrackName>.json only (no
+trackmap-style fallback, same as 5012). `?turn=0` hides, `?hold=1.5`, `?names=1`.
+Rendered with a fake state; test_drivingline 22/22. Restart 5006 + 5012.
+
 **December 19, 2026 (CAS Community SimHub plugin = Race Control on the DRIVERS' dash,
 for the GT3 WCT season start 22.12.; iCASControl 0.1.44, CLS v2.83.0):** Thomas: a driver
 overlay (extra screen / overlay / VR) with who is behind (PRO / AM, driver), iCAS messages

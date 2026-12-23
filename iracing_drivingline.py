@@ -358,6 +358,22 @@ def compute_cue(track: dict, pct: float) -> dict:
     return {"in_corner": in_corner, "next": upcoming, "track_len_m": length}
 
 
+def turn_label_at(track: dict, pct: float) -> dict | None:
+    """The "TURN 11" label for a car at lap pct (None = not in a corner or
+    the corner is hidden). Shared by /turn here and the livery overlay 5006."""
+    c = compute_cue(track, pct)["in_corner"]
+    if not c or c.get("hide"):
+        return None
+    return {
+        # cues/<track>.json may give the OFFICIAL number ("turn": 11) or a
+        # name - geometry numbering counts chicane halves / skips kinks.
+        "turn": c.get("turn", c["num"]),
+        "num": c["num"],
+        "name": c.get("name") or "",
+        "dir": c["dir"],
+    }
+
+
 # ---------------------------------------------------------------------------
 # Poller
 # ---------------------------------------------------------------------------
@@ -415,17 +431,7 @@ class LinePoller(SDKPoller):
                 and (cam_idx >= len(surface)
                      or int(surface[cam_idx]) != SURFACE_NOT_IN_WORLD)
                 and not (cam_idx < len(on_pit) and on_pit[cam_idx])):
-            c = compute_cue(track, float(lap_pct_arr[cam_idx] or 0.0))["in_corner"]
-            if c and not c.get("hide"):
-                cam_turn = {
-                    # cues/<track>.json may give the OFFICIAL number
-                    # ("turn": 11) or a name — geometry numbering counts
-                    # chicane halves / skips kinks, so it can differ.
-                    "turn": c.get("turn", c["num"]),
-                    "num": c["num"],
-                    "name": c.get("name") or "",
-                    "dir": c["dir"],
-                }
+            cam_turn = turn_label_at(track, float(lap_pct_arr[cam_idx] or 0.0))
 
         snap = {
             "connected":       True,
