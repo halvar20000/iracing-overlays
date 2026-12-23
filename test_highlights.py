@@ -258,8 +258,8 @@ with tempfile.TemporaryDirectory() as td:
     check("quali: top 3, P3 first, pole last", [s["pos"] for s in qs] == [3, 2, 1]
           and [s["car_idx"] for s in qs] == [2, 4, 1], [(s["pos"], s["car_idx"]) for s in qs])
     pole = qs[-1]
-    check("quali: pole scene = its whole flying lap (+2 s / +3 s)",
-          abs((pole["t_end"] - pole["t_start"]) - (97.9 + 5.0)) < 0.05 and pole["session_num"] == 1
+    check("quali: pole scene = only the last 30 s of the lap (+3 s after the line)",
+          abs((pole["t_end"] - pole["t_start"]) - (H.QUALI_SHOW_S + 3.0)) < 0.05 and pole["session_num"] == 1
           and pole["title"] == "Pole-Position" and "1:37,900" in pole["text"], pole)
     check("quali: gap to pole in the line", "+0,100" in qs[1]["text"], qs[1]["text"])
     race = [{"type": "lap", "car_idx": i, "lap": 1, "t_session": 300.0 + i} for i in range(5)]
@@ -331,6 +331,24 @@ cs = [c for c in H.candidates(rc) if c["kind"] in ("contact", "spin")]
 check("late spin: one contact scene from before the moment to the stop",
       len(cs) == 1 and cs[0]["kind"] == "contact" and cs[0]["t_start"] < 236 and 255 <= cs[0]["t_end"] <= 260
       and "Thomas" in "".join(H._short(rc.name(c)) for c in cs[0]["cars"]) or "H" in cs[0]["text"], cs)
+
+# ---------------------------------------------------------------- start crash (Monza 22.12.2026)
+# inside the start scene the camera is on the leader: a crash there gets its OWN
+# scene right after the start (replay, camera on the crashed car)
+start = {"kind": "start", "t": 100.0, "t_start": 92.0, "t_end": 130.0, "car_idx": 1, "prio": 1000,
+         "must": True, "title": "Der Start", "text": ""}
+crash = {"kind": "contact", "t": 110.0, "t_start": 102.0, "t_end": 116.0, "car_idx": 7, "prio": 95,
+         "title": "Startunfall", "text": "Startunfall!"}
+later = {"kind": "contact", "t": 400.0, "t_start": 392.0, "t_end": 406.0, "car_idx": 3, "prio": 80,
+         "title": "Kontakt", "text": ""}
+sel = H.select([start, crash, later], 240)
+check("start crash: own replay scene right after the start, camera on the crashed car",
+      [(c["kind"], c.get("replay", False), c["car_idx"]) for c in sel]
+      == [("start", False, 1), ("contact", True, 7), ("contact", False, 3)]
+      and sel[0]["t_end"] == 130.0 and sel[1]["title"] == "Wiederholung · Startunfall", sel)
+small = {"kind": "pass", "t": 700.0, "t_start": 688.0, "t_end": 706.0, "car_idx": 4, "prio": 40,
+         "title": "Überholmanöver", "text": ""}
+check("passes: an unimportant pass (P4+) stays out", not any(c["kind"] == "pass" for c in H.select([small], 240)))
 
 print(f"\n{passes} PASS, {len(fails)} FAIL")
 for f in fails:

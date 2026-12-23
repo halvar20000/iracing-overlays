@@ -42,7 +42,8 @@ from pathlib import Path
 DEFAULT_BUDGET_S = 240.0
 MIN_BUDGET_S, MAX_BUDGET_S = 60.0, 600.0
 MAX_PASSES = 5
-MAX_INCIDENTS = 4
+MAX_INCIDENTS = 8           # Thomas 2026-12-23: more crashes, fewer / only important passes (was 4)
+IMPORTANT_PASS_PRIO = 62    # passes below (P4+ overall, not top 3 in a class) stay out of the reel
 
 # scene windows: seconds before / after the moment
 WIN = {
@@ -62,7 +63,9 @@ WIN = {
 }
 QUALI_TOP = 3               # qualifying highlights: the best N laps, P3 -> pole
 QUALI_PRE_S, QUALI_POST_S = 2.0, 3.0
+QUALI_SHOW_S = 30.0         # only the END of each quali lap (Thomas 2026-12-23: whole laps too long)
 CROWD_S, CROWD_PENALTY = 180.0, 12   # spread the reel over the race
+START_CRASH_S = 60.0        # a contact this soon after the green = "Startunfall"
 MUST_KEEP_S = 15.0          # a must scene cut short by an incident keeps at least this
 MERGE_MAX_S = 36.0          # an overlap is merged only if the union stays this short
 
@@ -504,9 +507,9 @@ def find_passes(race: Race) -> list[dict]:
 def pass_prio(race: Race, p: dict) -> float:
     pos, cp = p["pos"], p.get("class_pos")
     if pos == 1:
-        pr = 90
+        pr = 100           # a lead change always beats a crash (Thomas 2026-12-23)
     elif cp == 1:
-        pr = 82
+        pr = 92
     elif pos <= 3:
         pr = 72
     elif cp is not None and cp <= 3:
@@ -633,7 +636,7 @@ def candidates(race: Race) -> list[dict]:
             if e["car_idx"] not in cars:
                 cars.append(e["car_idx"])
         cars += [j for j in partners if j not in cars]
-        pr = (70 if kind == "contact" else (45 if "stopped" in (main.get("details") or "") else 60))
+        pr = (80 if kind == "contact" else (55 if "stopped" in (main.get("details") or "") else 70))
         if top5 & set(cars):
             pr += 15
         if len(cars) > 1:
@@ -644,13 +647,21 @@ def candidates(race: Race) -> list[dict]:
         txt = (f"Kontakt zwischen {names}!" if kind == "contact" and len(cars) > 1
                else f"Kontakt für {race.name(main['car_idx'])}!" if kind == "contact"
                else f"{race.name(main['car_idx'])} dreht sich!")
+        start_crash = (race.green_t is not None and kind == "contact"
+                       and 0 <= m - race.green_t <= START_CRASH_S)
+        if start_crash:
+            pr += 20
+            txt = "Startunfall! " + txt
         if m < t - 2.0:                  # reported late: from just before the moment to the stop
             pre = WIN[kind][0]
-            out.append(_scene(kind, m, main["car_idx"], race, pr, cars=cars, text=txt, details=main.get("details"),
-                              t0=m - pre, t1=min(t_rep + WIN[kind][1], m + 20.0), reported_t=round(t, 2)))
+            sc = _scene(kind, m, main["car_idx"], race, pr, cars=cars, text=txt, details=main.get("details"),
+                        t0=m - pre, t1=min(t_rep + WIN[kind][1], m + 20.0), reported_t=round(t, 2))
         else:
-            out.append(_scene(kind, t, main["car_idx"], race, pr, cars=cars, text=txt,
-                              details=main.get("details")))
+            sc = _scene(kind, t, main["car_idx"], race, pr, cars=cars, text=txt,
+                        details=main.get("details"))
+        if start_crash:
+            sc["title"] = "Startunfall"
+        out.append(sc)
     # fastest lap
     fl = _fastest(race)
     if fl:
@@ -666,7 +677,7 @@ def candidates(race: Race) -> list[dict]:
         else:
             t = _dotd_fallback_t(race)
         if t is not None:
-            out.append(_scene("dotd", t, dotd_idx, race, 80,
+            out.append(_scene("dotd", t, dotd_idx, race, 95,
                               text=f"Fahrer des Tages: {race.name(dotd_idx)}" + (f" — {why}." if why else ".")))
     return out
 
@@ -799,6 +810,16 @@ def select(cands: list[dict], budget_s=DEFAULT_BUDGET_S) -> list[dict]:
                 chosen.append(dict(s))
                 total += _dur(s)
                 return True
+            if c.get("must") and not s.get("must") and s["kind"] in ("contact", "spin"):
+                # inside the start / restart scene the camera is on the LEADER, the
+                # crash happens behind (Monza 22.12.: the start crash was "in" the
+                # start scene and never seen) -> its own scene right after it, the
+                # camera on the crashed car, as a replay
+                if total + _dur(s) > budget_s:
+                    return False
+                chosen.append(dict(s, replay=True, title="Wiederholung · " + s["title"]))
+                total += _dur(s)
+                return True
             t0, t1 = min(c["t_start"], s["t_start"]), max(c["t_end"], s["t_end"])
             extra = (t1 - t0) - _dur(c)
             if t1 - t0 > MERGE_MAX_S and not (c.get("must") and extra <= 0):
@@ -838,7 +859,7 @@ def select(cands: list[dict], budget_s=DEFAULT_BUDGET_S) -> list[dict]:
     while pool:
         pool.sort(key=lambda c: (-score(c), c["t"]))
         s = pool.pop(0)
-        if s["kind"] == "pass" and n["pass"] >= max_pass:
+        if s["kind"] == "pass" and (n["pass"] >= max_pass or s["prio"] < IMPORTANT_PASS_PRIO):
             continue
         if s["kind"] in ("contact", "spin") and n["inc"] >= max_inc:
             continue
@@ -848,7 +869,8 @@ def select(cands: list[dict], budget_s=DEFAULT_BUDGET_S) -> list[dict]:
                 n["pass"] += 1
             elif s["kind"] in ("contact", "spin"):
                 n["inc"] += 1
-    chosen.sort(key=lambda c: c["t_start"])
+    # a replay comes right after the scene it was hidden in
+    chosen.sort(key=lambda c: (c["t"] if c.get("replay") else c["t_start"], bool(c.get("replay"))))
     # Driver of the Day is ANNOUNCED right before the finish (Thomas,
     # 2026-10-21), whenever his scene happened in the race
     dotd = [c for c in chosen if c["kind"] == "dotd"]
@@ -927,7 +949,8 @@ def quali_scenes(events: list[dict], top=QUALI_TOP) -> list[dict]:
         gap = "" if pos == 1 else f" (+{bl - pole_t:.3f} s)".replace(".", ",")
         txt = (f"Die Pole-Position: {q.name(idx)} mit {_laptime(bl)}!" if pos == 1
                else f"Platz {pos}: {q.name(idx)} mit {_laptime(bl)}{gap}.")
-        sc = _scene("quali_lap", t_end, idx, q, 1000, text=txt, t0=t_end - bl - QUALI_PRE_S,
+        sc = _scene("quali_lap", t_end, idx, q, 1000, text=txt,
+                    t0=max(t_end - bl - QUALI_PRE_S, t_end - QUALI_SHOW_S),
                     t1=t_end + QUALI_POST_S, pos=pos, lap_time=bl)
         sc["title"] = "Pole-Position" if pos == 1 else f"Qualifying · P{pos}"
         out.append(sc)

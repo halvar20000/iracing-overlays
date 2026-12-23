@@ -216,6 +216,17 @@ spoken; the reel starts and ends on iRacing. Moderator only for a Gabi video rea
 start (`_mod_seg`). Table pages are planned only for sources that really sit on the
 Moderator scene (`_table_sources`, read once) - else the outro would wait for a page that
 never comes. test_highlight_runner 141 (moderation tests now use a Gabi video).
+THEN (Thomas: quali laps too long, more crashes, only important passes; the Monza
+start crash was missing): highlights.py - quali scenes = last QUALI_SHOW_S 30 s of the
+lap (+3 s); MAX_INCIDENTS 4 -> 8, incident prio +10 (contact 80, spin 70); a contact
+within START_CRASH_S 60 s of the green = "Startunfall" (+20). The Monza crash WAS in the
+reel, merged into the start scene - whose camera follows the LEADER, so it was never
+seen: an incident clashing with a must scene (start / restart) is now its own scene
+right after it (`replay`, title "Wiederholung · …", camera on the crashed car). Passes
+below IMPORTANT_PASS_PRIO 62 (P4+ overall, not class top 3) stay out; lead change 100,
+class lead 92, DotD 95 (they stay ahead of the crashes). Monza 22.12. log: grid, start,
+start-crash replay, 6 contacts, both Becker lead changes, finish + DotD = 230 s.
+test_highlights 64. Restart 5000.
 
 **December 19, 2026 (CAS Community SimHub plugin = Race Control on the DRIVERS' dash,
 for the GT3 WCT season start 22.12.; iCASControl 0.1.44, CLS v2.83.0):** Thomas: a driver
