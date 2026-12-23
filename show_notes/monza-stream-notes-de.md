@@ -7,7 +7,7 @@ Strecke in iRacing: Autodromo Nazionale Monza, Grand Prix
 ## Meisterschaft vor Monza
 
 - Nach zwei Läufen führt Bernhard Wlach mit 113 Punkten vor Andreas Wuschnakowski mit 103. Dahinter folgen Jim Gallo mit 61 und Thomas Herbrig mit 48.
-- In Barber haben sich die beiden Spitzenreiter die Siege geteilt. Wuschnakowski gewann Rennen 1, Wlach Rennen 2, beide holten je eine schnellste Runde. In der Tageswertung waren beide punktgleich mit 58 Punkten.
+- In Barber haben sich die beiden Spitzenreiter die Siege geteilt. Wuschnakowski gewann Rennen 1, Wlach Rennen 2, beide jeweils von der Pole. Beide schnellsten Runden fuhr Wuschnakowski (1:14,506 und 1:14,323). Am Start waren in Barber nur die beiden. In der Tageswertung waren beide punktgleich mit 58 Punkten.
 - Gewertet wird pro Rennen: Platz 1 bekommt 25 Punkte, Platz 2 22, Platz 3 19.
 
 ## Quick Facts
