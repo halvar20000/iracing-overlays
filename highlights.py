@@ -65,7 +65,10 @@ QUALI_TOP = 3               # qualifying highlights: the best N laps, P3 -> pole
 QUALI_PRE_S, QUALI_POST_S = 2.0, 3.0
 QUALI_SHOW_S = 30.0         # only the END of each quali lap (Thomas 2026-12-23: whole laps too long)
 CROWD_S, CROWD_PENALTY = 180.0, 12   # spread the reel over the race
-START_CRASH_S = 60.0        # a contact this soon after the green = "Startunfall"
+START_CRASH_S = 60.0
+LEADER_CRASH_BONUS = 60
+HEAVY_CRASH_BONUS = 10      # contact + spin of the same car
+LEADER_BEFORE_BONUS = 30    # the car led the race earlier (a protagonist crashing)     # beats the per-car penalty and every pass        # a contact this soon after the green = "Startunfall"
 MUST_KEEP_S = 15.0          # a must scene cut short by an incident keeps at least this
 MERGE_MAX_S = 36.0          # an overlap is merged only if the union stays this short
 
@@ -392,6 +395,21 @@ class Race:
             return []
         return sorted(snap, key=lambda i: -snap[i])
 
+    def led_before(self, idx, t) -> bool:
+        """Did this car lead the race (after the start settled) before t?"""
+        if self.green_t is None:
+            return False
+        cache = getattr(self, "_leaders", None)
+        if cache is None:
+            cache = []
+            tt = self.green_t + 30.0
+            end = self.finish_t or (self.green_t + 4 * 3600)
+            while tt < end:
+                cache.append((tt, self.leader_at(tt)))
+                tt += 10.0
+            self._leaders = cache
+        return any(c == idx for tt, c in cache if tt < t)
+
     def leader_at(self, t):
         o = self.order_at(t)
         return o[0] if o else None
@@ -597,7 +615,7 @@ def candidates(race: Race) -> list[dict]:
         for idx, cls in wins[1:]:
             t = race.lap_end_time(idx, _laps_of(race, idx))
             if t is not None:
-                out.append(_scene("class_finish", t, idx, race, 85, cls=cls,
+                out.append(_scene("class_finish", t, idx, race, 100, cls=cls,
                                   text=f"{race.name(idx)} holt den Sieg in der {cls}-Klasse."))
     # passes
     dotd_idx = (race.dotd or {}).get("winner", {}).get("car_idx")
@@ -643,6 +661,30 @@ def candidates(race: Race) -> list[dict]:
             pr += 5
         if any(id(e) in caution_causes for e in g):
             pr += 30
+        # the LEADER crashing decides the race (Maurice Becker, Monza 22.12.: P1 -> P8,
+        # Zimmer won) - always in the reel, even when he is already in it twice
+        leader_crash = bool(order) and order[0] in cars
+        if leader_crash:
+            pr += LEADER_CRASH_BONUS
+            main = next((e for e in g if e["car_idx"] == order[0]), main)
+        # positions lost by the main car within the next 40 s
+        lost = 0
+        if main["car_idx"] in order:
+            later = race.order_at(m + 40.0)
+            if main["car_idx"] in later:
+                lost = later.index(main["car_idx"]) - order.index(main["car_idx"])
+        if lost >= 3:
+            pr += 10
+        # contact AND a spin of the same car in one go = a heavy crash (Becker, Monza
+        # 22.12., 4 laps from the end: 107 -> 30 km/h, spun) - always in the reel
+        heavy = any(any(e["car_idx"] == c and e["incident_type"] == "collision" for e in g)
+                    and any(e["car_idx"] == c and e["incident_type"] == "lost_control" for e in g)
+                    for c in cars)
+        if heavy:
+            pr += HEAVY_CRASH_BONUS
+        led = race.led_before(main["car_idx"], m)
+        if led and not leader_crash:
+            pr += LEADER_BEFORE_BONUS
         names = " und ".join(_short(race.name(c)) for c in cars[:3])
         txt = (f"Kontakt zwischen {names}!" if kind == "contact" and len(cars) > 1
                else f"Kontakt für {race.name(main['car_idx'])}!" if kind == "contact"
@@ -652,6 +694,12 @@ def candidates(race: Race) -> list[dict]:
         if start_crash:
             pr += 20
             txt = "Startunfall! " + txt
+        if led and not (leader_crash or start_crash) and not heavy:
+            txt = f"{txt} Der frühere Führende {_short(race.name(main['car_idx']))} verliert Plätze." if lost >= 2 else txt
+        if heavy and not (leader_crash or start_crash):
+            txt = f"Schwerer Unfall! {txt}" + (f" {_short(race.name(main['car_idx']))} fällt auf Platz {order.index(main['car_idx']) + 1 + lost} zurück." if lost >= 2 else "")
+        if leader_crash and not start_crash:
+            txt = f"Unfall des Führenden! {txt}" + (f" Er fällt auf Platz {1 + lost} zurück." if lost >= 2 else "")
         if m < t - 2.0:                  # reported late: from just before the moment to the stop
             pre = WIN[kind][0]
             sc = _scene(kind, m, main["car_idx"], race, pr, cars=cars, text=txt, details=main.get("details"),
@@ -661,6 +709,12 @@ def candidates(race: Race) -> list[dict]:
                         details=main.get("details"))
         if start_crash:
             sc["title"] = "Startunfall"
+        elif heavy and not leader_crash:
+            sc["title"] = "Schwerer Unfall"
+        elif leader_crash:
+            sc["title"] = "Unfall des Führenden"
+            sc["car_idx"], sc["car_number"], sc["driver"] = (main["car_idx"], race.number(main["car_idx"]),
+                                                             race.name(main["car_idx"]))
         out.append(sc)
     # fastest lap
     fl = _fastest(race)
@@ -677,7 +731,7 @@ def candidates(race: Race) -> list[dict]:
         else:
             t = _dotd_fallback_t(race)
         if t is not None:
-            out.append(_scene("dotd", t, dotd_idx, race, 95,
+            out.append(_scene("dotd", t, dotd_idx, race, 100,
                               text=f"Fahrer des Tages: {race.name(dotd_idx)}" + (f" — {why}." if why else ".")))
     return out
 
@@ -852,7 +906,7 @@ def select(cands: list[dict], budget_s=DEFAULT_BUDGET_S) -> list[dict]:
         for c in chosen:
             if not c.get("must") and abs(c["t"] - s["t"]) < CROWD_S:
                 sc -= CROWD_PENALTY
-        if per_car.get(s["car_idx"], 0) >= 2:
+        if per_car.get(s["car_idx"], 0) >= 2 and s["prio"] < 100:   # lead changes / leader crash always
             sc -= 25
         return sc
 

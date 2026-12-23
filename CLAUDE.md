@@ -227,6 +227,13 @@ below IMPORTANT_PASS_PRIO 62 (P4+ overall, not class top 3) stay out; lead chang
 class lead 92, DotD 95 (they stay ahead of the crashes). Monza 22.12. log: grid, start,
 start-crash replay, 6 contacts, both Becker lead changes, finish + DotD = 230 s.
 test_highlights 64. Restart 5000.
+THEN (Thomas: Becker's heavy crash a few laps from the end must be in): incident prio
++ LEADER_CRASH_BONUS 60 when the LEADER is in it (Becker P1 -> P8 at 2478 s; title "Unfall
+des Führenden"), + LEADER_BEFORE_BONUS 30 when the car led earlier (`Race.led_before`,
+leader sampled every 10 s), + HEAVY_CRASH_BONUS 10 for contact + spin of one car ("Schwerer
+Unfall"), + 10 when it loses >= 3 places within 40 s (named in the line). Scenes with
+prio >= 100 skip the "car shown twice" penalty. Monza: both Becker crashes (2478 + 3231 s)
+in, both lead changes, start-crash replay, finish + DotD = 238 s. test_highlights 65.
 
 **December 19, 2026 (CAS Community SimHub plugin = Race Control on the DRIVERS' dash,
 for the GT3 WCT season start 22.12.; iCASControl 0.1.44, CLS v2.83.0):** Thomas: a driver

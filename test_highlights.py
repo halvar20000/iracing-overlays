@@ -95,8 +95,8 @@ if os.path.exists(INDY):
           [s["kind"] for s in sc])
     check("every scene has a car + session_num", all(s["car_number"] and s["session_num"] == 3 for s in sc))
     check("ids 1..n", [s["id"] for s in sc] == list(range(1, len(sc) + 1)))
-    check("passes <= 5, incidents <= 4", kinds.count("pass") <= 5
-          and kinds.count("contact") + kinds.count("spin") <= 4)
+    check("passes <= MAX_PASSES, incidents <= MAX_INCIDENTS", kinds.count("pass") <= H.MAX_PASSES
+          and kinds.count("contact") + kinds.count("spin") <= H.MAX_INCIDENTS)
     check("at least one pass and one contact", "pass" in kinds and "contact" in kinds, kinds)
     check("Driver of the Day scene = Endres", any(s["kind"] == "dotd" and s["car_idx"] == 21 for s in sc))
 
