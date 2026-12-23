@@ -6509,7 +6509,8 @@ def stream_status():
 def stream_apply():
     body = request.get_json(silent=True) or {}
     try:
-        return jsonify(stream_prep.run(body.get("mode"), apply=True))
+        pick = body.get("pick") if isinstance(body.get("pick"), dict) else None
+        return jsonify(stream_prep.run(body.get("mode"), apply=True, pick=pick))
     except Exception as e:
         return jsonify({"mode": None, "items": [{"group": "Fehler", "name": str(e), "ok": False,
                                                  "detail": "", "changed": False}], "bad": 1})

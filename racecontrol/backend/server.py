@@ -200,7 +200,16 @@ class Engine:
             return
         self._league_seen = lg["slug"]
         name = self.profiles.for_league(lg["slug"])
-        who = f"{lg['name']} ({lg['matched']} of {lg['drivers']} drivers)"
+        if lg.get("pinned"):
+            # the stream wizard chose league + profile for today
+            who = f"{lg['name']} (chosen in the launcher's stream wizard)"
+            want = lg.get("profile") or ""
+            if want and want in self.profiles.items:
+                if name != want:
+                    self.profiles.set_league(want, lg["slug"])   # remember it
+                name = want
+        else:
+            who = f"{lg['name']} ({lg['matched']} of {lg['drivers']} drivers)"
         if not name:
             self.state.note_system(f"League {who} - no Auto Steward profile "
                                    f"belongs to it (Rules: League)")

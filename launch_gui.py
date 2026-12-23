@@ -46,6 +46,10 @@ try:
     import settings_page  # the config files as one page (stdlib only)
 except Exception:  # pragma: no cover
     settings_page = None
+try:
+    import stream_wizard  # "what is on today?" - league / mode for everything
+except Exception:  # pragma: no cover
+    stream_wizard = None
 
 # ---------------------------------------------------------------------------
 # Overlay definitions — (tag, friendly name, script filename, port, tag color)
@@ -332,6 +336,10 @@ class LauncherApp(tk.Tk):
                 target=self._autostart, args=(list(autostart),), daemon=True).start())
         if updater is not None:
             self.after(1200, self._check_updates)
+        # Stream wizard on EVERY start (Thomas 2026-12-23) - not after an
+        # "Update & restart" (that brings back what ran before) or --no-wizard
+        if stream_wizard is not None and not autostart and "--no-wizard" not in sys.argv:
+            self.after(600, self._open_wizard)
 
     def _size_to_contents(self):
         """Open tall enough to show every overlay row without manual resizing.
@@ -371,6 +379,13 @@ class LauncherApp(tk.Tk):
         )
         btn_stop_all.pack(side="right")
 
+        if stream_wizard is not None:
+            tk.Button(
+                header, text="🧭 Assistent", command=self._open_wizard,
+                bg=COLOR_PANEL_ALT, fg=COLOR_TEXT, activebackground="#2a2a38",
+                activeforeground=COLOR_TEXT, relief="flat", padx=14, pady=6,
+                font=("Segoe UI", 9, "bold"), cursor="hand2",
+            ).pack(side="right", padx=(0, 6))
         if settings_page is not None:
             btn_settings = tk.Button(
                 header, text="⚙ Einstellungen", command=self._open_settings,
@@ -645,6 +660,54 @@ class LauncherApp(tk.Tk):
                              + (f" ({bg.error})" if bg is not None and bg.error else ""))
             return
         webbrowser.open(settings_page.url(page=page))
+
+    # ----- stream wizard ---------------------------------------------------
+    def _wizard_colors(self):
+        return {"bg": COLOR_BG, "panel": COLOR_PANEL_ALT, "text": COLOR_TEXT, "muted": COLOR_MUTED,
+                "accent": COLOR_ACCENT, "accent2": COLOR_ACCENT2, "ok": COLOR_OK,
+                "warn": COLOR_WARN, "bad": COLOR_BAD}
+
+    def _open_wizard(self):
+        if getattr(self, "_wizard", None) is not None:
+            try:
+                if self._wizard.win.winfo_exists():
+                    self._wizard.win.lift()
+                    return
+            except Exception:
+                pass
+        self._wizard = stream_wizard.WizardDialog(self, self._wizard_colors(), self._wizard_done)
+
+    def _wizard_done(self, ans, changes, ctx):
+        """Files first (overlays read the league at start-up), then restart
+        the running overlays that use a changed file, start the rest, and let
+        the dashboard set OBS / the KI-Show (/stream/apply)."""
+        try:
+            changed = stream_wizard.apply(changes, ans)
+        except Exception as e:
+            messagebox.showerror("Stream-Assistent", f"Konnte die Einstellungen nicht speichern:\n{e}")
+            return
+        for c in changes:
+            self._append_log("launcher", "Assistent: " + c["label"])
+        all_tags = [o[0] for o in OVERLAYS]
+        want = stream_wizard.start_tags(ans["mode"], all_tags, ans.get("icas")) if ans.get("start") else []
+        restart = [t for t in changed if self.controllers[t].is_running]
+
+        def work():
+            for t in restart:
+                self.log_queue.put((t, "restarting (stream wizard)"))
+                self.controllers[t].stop()
+                time.sleep(0.3)
+                self.controllers[t].start()
+            for t in want:
+                if not self.controllers[t].is_running:
+                    self.controllers[t].start()
+                    time.sleep(0.15)
+            if ans["mode"] in stream_wizard.STREAM_MODES and self.controllers["dashboard"].is_running:
+                self.log_queue.put(("launcher", "Assistent: Dashboard stellt OBS / KI-Show um …"))
+                res = stream_wizard.stream_apply(ans["mode"], ans, ctx)
+                if res is not None:
+                    self.after(0, lambda: stream_wizard.show_result(self, self._wizard_colors(), res))
+        threading.Thread(target=work, daemon=True).start()
 
     def _open_menu(self):
         """☰ Seiten: every operator / config page as one menu (5090/menu)."""

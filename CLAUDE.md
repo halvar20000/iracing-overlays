@@ -241,6 +241,30 @@ in, both lead changes, start-crash replay, finish + DotD = 238 s. test_highlight
 now; _GENERIC += autodrome, nazionale, nacional. NEW show_notes/monza-stream-notes-de.md
 (SFL 9th R3, Dallara 324). test_stream_mode + test_show_runner pass. Restart 5000.
 
+**December 23, 2026, later (STREAM WIZARD in the launcher, Thomas: Andreas had the league
+wrong - four places hold it):** NEW `stream_wizard.py`, opened by launch_gui on EVERY start
+(not after "Update & restart", not with --no-wizard) + header button "🧭 Assistent". Pages:
+(1) mode KI / Mensch / Highlights / nur Rennleitung (steward) / nur Overlays (test), suggested
+from CLS `streamer` of today's race, else the last answer; (2) league + season: today's CLS
+races (stream_mode.todays_races), any league / season (/api/overlay/leagues, ACTIVE first) or
+"automatisch"; (3) this PC: iCAS here? + iCAS profile (steward_profiles.json, preselected by
+its league mapping), replay PC today? (only when replay_pc_config has a url: off = url "" +
+`url_off` kept), start overlays; (4) summary. `plan()` / `apply()` (pure, merge into the files
+BEFORE the overlays start): championship_config league_mode manual + slug + season (auto =
+league_mode auto), proam_config season_id = the season when it is Pro/Am, else null (never an
+old pin - 22.12. trap), racecontrol/data/league_pin.json {slug, name, profile, day} (only
+with iCAS here, removed otherwise), stream_wizard.json (last answers; gitignored + PROTECTED).
+Running overlays using a changed file are restarted; then, for stream modes, POST
+5000/stream/apply {mode, pick} once the dashboard answers (StreamMode.run(pick=) /
+`picked_race`: today's race of that league, else league + season only; "auto" -> 5010
+league_mode auto) and its check list in a window. iCAS 0.1.47: league.read_pin (valid on its
+day only) wins over the field detection; _auto_profile loads the pin's profile and maps it to
+the league (SFL Cup works now - it was never detectable). test_stream_wizard.py 36 (--tk
+<dir> drives the real dialog under xvfb-run + screenshots; python3-tk installed in the
+container), test_stream_mode / test_settings_page / test_incidents 460 pass. Launcher with live
+CLS rendered under Xvfb. NOT tried on Windows. CLS "Fahrplan" (practice / quali / races per
+round) proposed - not built yet.
+
 **December 19, 2026 (CAS Community SimHub plugin = Race Control on the DRIVERS' dash,
 for the GT3 WCT season start 22.12.; iCASControl 0.1.44, CLS v2.83.0):** Thomas: a driver
 overlay (extra screen / overlay / VR) with who is behind (PRO / AM, driver), iCAS messages

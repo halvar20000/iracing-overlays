@@ -269,6 +269,7 @@ class StreamMode:
         self.clock = clock
         self.tz = tz
         self._races, self._races_t, self.race_error = [], 0.0, ""
+        self._champ_auto = False
         self.last_mode = None
         self.last_run = None
 
@@ -297,8 +298,31 @@ class StreamMode:
         return (later or rs)[0]
 
     # -- run ------------------------------------------------------------------------
-    def run(self, mode: str | None = None, apply: bool = False) -> dict:
-        race = self.race(force=apply)
+    def picked_race(self, pick: dict | None, force=False) -> dict | None:
+        """The launcher's stream wizard chose league + season (pick
+        {"league", "season_id", "league_name", "season"}): today's CLS race of
+        that league, else a race entry with only the league / season (a replay
+        of an earlier round, a race CLS does not list for today).  No pick /
+        "auto" = today's race as before."""
+        race = self.race(force=force)
+        slug = str((pick or {}).get("league") or "").strip().lower()
+        if not slug or slug == "auto":
+            return race
+        sid = (pick or {}).get("season_id") or None
+        for r in self.races():
+            if r["league"] == slug:
+                return dict(r, season_id=sid or r.get("season_id"),
+                            season=(pick or {}).get("season") or r.get("season"))
+        return {"league": slug,
+                "league_name": (pick or {}).get("league_name")
+                or stream_countdown.LEAGUE_SHORT.get(slug) or slug,
+                "round": None, "name": "", "track": "", "streamer": None, "season_id": sid,
+                "season": (pick or {}).get("season") or "", "race_t": self.clock(), "stream_t": None,
+                "start_at": stream_countdown.STREAM_START.get(slug) or "", "picked": True}
+
+    def run(self, mode: str | None = None, apply: bool = False, pick: dict | None = None) -> dict:
+        race = self.picked_race(pick, force=apply) if pick else self.race(force=apply)
+        self._champ_auto = str((pick or {}).get("league") or "").lower() == "auto"
         suggested = suggest_mode(race and race.get("streamer"))
         mode = mode if mode in MODES else (self.last_mode or suggested or "ki")
         if apply:
@@ -313,7 +337,10 @@ class StreamMode:
             items.append({"group": group, "name": name, "ok": ok, "detail": detail, "changed": changed})
 
         track = (race or {}).get("track") or ""
-        if race:
+        if race and race.get("picked"):
+            add("Rennen", f"{race['league_name']} · {race.get('season') or ''}", True,
+                "im Launcher-Assistenten gewählt – heute kein Rennen dieser Liga in CLS")
+        elif race:
             add("Rennen", f"{race['league_name']} · Lauf {race['round']} · {track}", True,
                 f"Streamer laut CLS: {race.get('streamer') or '–'} · Stream {race.get('start_at') or '?'} Uhr")
         else:
@@ -395,6 +422,19 @@ class StreamMode:
             cur = (self._get(url + "/api/config", timeout=3) or {}).get("config") or {}
         except Exception:
             add("Meisterschaft", "5010 läuft nicht", False, "im Launcher starten")
+            return
+        if getattr(self, "_champ_auto", False):
+            want = {"league_mode": "auto"}
+            diff = was = cur.get("league_mode") != "auto"
+            if diff and apply:
+                try:
+                    self._post(url + "/api/config", want)
+                    diff = False
+                except Exception as e:
+                    add("Meisterschaft", "Liga automatisch", False, f"nicht gesetzt: {e}")
+                    return
+            add("Meisterschaft", "Liga automatisch (aus dem Feld)", not diff,
+                f"bisher: fest {cur.get('league_slug')}" if diff else "", changed=apply and was)
             return
         if not race:
             add("Meisterschaft", f"{cur.get('league_slug')} ({cur.get('league_mode')})", None,

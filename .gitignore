@@ -81,3 +81,4 @@ league_manager.json
 
 # Google Drive login of the livery upload (token)
 car_Liveries/tools/rclone.conf
+stream_wizard.json
