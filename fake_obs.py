@@ -36,6 +36,7 @@ class FakeObs:
         self.rec_paused = False
         self.rec_segments = []       # [[start, end]] wall-clock spans actually recorded
         self.rec_path = "C:/Videos/fake_recording.mp4"
+        self.mutes = {}              # audio input -> muted (Get/SetInputMute)
         self.password = password
         self.calls = []          # (requestType, requestData)
         self.port = port
@@ -192,6 +193,15 @@ class FakeObs:
                 return False, None, "Not paused"
             self.rec_paused = False
             self.rec_segments.append([time.time(), None])
+            return True, None, None
+        if rt == "GetInputMute":
+            if rd["inputName"] not in self.mutes:
+                return False, None, "No source was found"
+            return True, {"inputMuted": self.mutes[rd["inputName"]]}, None
+        if rt == "SetInputMute":
+            if rd["inputName"] not in self.mutes:
+                return False, None, "No source was found"
+            self.mutes[rd["inputName"]] = bool(rd["inputMuted"])
             return True, None, None
         if rt == "StopRecord":
             if not self.recording:

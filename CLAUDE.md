@@ -204,6 +204,11 @@ SAME DAY, also in the DRIVER COMBO 5017/combo (Andreas): dark "TURN 11" chip in 
 bar after the name (the name shrinks while it shows), same ?turn=0 / ?hold= / ?names=1,
 ?demo=2 shows it. The SDK read is now shared `iracing_drivingline.camera_turn(ir, idx)`
 (5006 + 5017). test_drivercard 36/36, combo rendered. Restart 5017.
+SAME DAY (Thomas: "Highlight-Video" stream mode had muted commentary_voice, but
+"Stimme" on /highlights voices the reel through it): the highlight run now unmutes
+sources["voice"] ("commentary_voice") before the first recording when the voice option is
+on, and mutes it again at the end (only if IT unmuted it). fake_obs Get/SetInputMute.
+test_highlight_runner 139 (needs websocket-client + websockets). Restart 5000.
 
 **December 19, 2026 (CAS Community SimHub plugin = Race Control on the DRIVERS' dash,
 for the GT3 WCT season start 22.12.; iCASControl 0.1.44, CLS v2.83.0):** Thomas: a driver

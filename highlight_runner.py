@@ -86,7 +86,11 @@ DEFAULTS = {
     "sources": {"avatar_talk": "Gabi", "avatar_idle": "Gabi Ruhe", "grid": "Startaufstellung",
                 "still": "Highlight Standbild",
                 # the Abspann pages on the Moderator scene (results_solid / champ_solid loaders)
-                "results": "Ergebnis", "standings": "Meisterschaft"},
+                "results": "Ergebnis", "standings": "Meisterschaft",
+                # the voice page's OBS source: the "Highlight-Video" stream mode
+                # mutes it (Thomas voices himself) - with "Stimme" ticked the run
+                # unmutes it and mutes it again at the end (2026-12-23)
+                "voice": "commentary_voice"},
     "table_s": 10.0,        # each results / standings page after the finish
     "preroll_s": 3.0,       # seek this much before the scene: camera + replay settle off the record
                             # (1.5 s: iRacing still stuttered after the jump, Thomas 2026-11-19)
@@ -458,6 +462,7 @@ class HighlightRunner:
             self._tables_off()
             self._note(f"{len(self.scenes)} Szenen, {sum(s['t_end'] - s['t_start'] for s in self.scenes):.0f} s"
                        + (" – Aufnahme" if rec else " – Probelauf ohne Aufnahme"))
+            self._voice_on()
             self._fade_setup()
             if self._fade_ok:
                 self._trans_now = self._fade_name
@@ -510,9 +515,32 @@ class HighlightRunner:
                     self._obs(lambda: self.obs.set_visible(self.cfg["scenes"]["black"],
                                                            self.cfg["sources"]["still"], False), "Standbild aus")
                 self._fade_restore()
+            self._voice_restore()
             self.phase = ""
             self.current = -1
             self.ended_at = self.clock()
+
+    # the voice source must be audible when the reel is voiced automatically
+    def _voice_on(self):
+        self._voice_was_muted = None
+        name = (self.cfg.get("sources") or {}).get("voice")
+        if self.obs is None or not name or not self.opts.get("voice"):
+            return
+        res = self._obs(lambda: self.obs.call("GetInputMute", {"inputName": name}), f"{name} Ton lesen")
+        if res is None or not res.get("inputMuted"):
+            return
+        if self._obs(lambda: self.obs.call("SetInputMute", {"inputName": name, "inputMuted": False}),
+                     f"{name} einschalten") is not None:
+            self._voice_was_muted = name
+            self._note(f"{name} war stumm (Highlight-Modus) – für die Stimme im Video eingeschaltet")
+
+    def _voice_restore(self):
+        name = getattr(self, "_voice_was_muted", None)
+        self._voice_was_muted = None
+        if name and self.obs is not None:
+            self._obs(lambda: self.obs.call("SetInputMute", {"inputName": name, "inputMuted": True}),
+                      f"{name} wieder stumm")
+            self._note(f"{name} wieder stumm")
 
     # fades: OBS fade transition through an empty black scene
     def _show(self, key: str, wait: bool = True):

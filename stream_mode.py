@@ -578,7 +578,8 @@ class StreamMode:
                 else:
                     add(G, label, False, "ist an – wäre bei den Ergebnistafeln im Video")
             add("Ton", "Im Video nur der iRacing-Ton", None,
-                "Mikro, Discord und die KI-Stimme werden stumm geschaltet. Nach dem Video "
+                "Mikro, Discord und die KI-Stimme werden stumm geschaltet (mit „Stimme“ auf der "
+                "Highlights-Seite schaltet der Lauf die KI-Stimme für das Video selbst ein). Nach dem Video "
                 "„Mensch-Stream“ oder „KI-Stream“ wählen und umstellen – das schaltet sie wieder an.")
             for name in [mc.get("voice_source")] + list(mc.get("mute_sources") or []):
                 if name:

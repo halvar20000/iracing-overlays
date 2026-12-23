@@ -270,6 +270,31 @@ check("voice: Moderator -> iRacing -> Moderator", scs == ["Moderator", "iRacing"
 check("voice: 4 recorded segments (intro, 2 scenes, outro)", len(fake.rec_segments) == 4, fake.rec_segments)
 check("voice: Gabi idle loop switched on", fake.scenes["Moderator"]["Gabi Ruhe"])
 
+# Highlight-Video stream mode mutes commentary_voice; "Stimme" ticked = the run
+# unmutes it for the video and mutes it again at the end (2026-12-23)
+mute_log = []
+def _muted(f):
+    f.mutes["commentary_voice"] = True
+    orig = f.handle
+    def h(rt, rd):
+        if rt == "SetInputMute":
+            mute_log.append((rd["inputMuted"], f.recording))
+        return orig(rt, rd)
+    f.handle = h
+fake, rp, obs, r, ok = run(SCENES[:1], {"record": True, "voice": True}, speaker=Speaker(), pre=_muted)
+r.wait(30)
+check("voice mute: on before recording, muted again after", mute_log == [(False, False), (True, False)]
+      and fake.mutes["commentary_voice"] is True, mute_log)
+mute_log.clear()
+fake, rp, obs, r, ok = run(SCENES[:1], {"record": True, "voice": False}, pre=_muted)
+r.wait(30)
+check("voice mute: without voice nothing touched", mute_log == [] and fake.mutes["commentary_voice"] is True, mute_log)
+def _unmuted(f):
+    _muted(f); f.mutes["commentary_voice"] = False
+fake, rp, obs, r, ok = run(SCENES[:1], {"record": True, "voice": True}, speaker=Speaker(), pre=_unmuted)
+r.wait(30)
+check("voice mute: already on = left as it was", mute_log == [] and fake.mutes["commentary_voice"] is False, mute_log)
+
 
 # ---------------------------------------------------------------- Gabi intro video
 class Avatar:
