@@ -209,6 +209,13 @@ SAME DAY (Thomas: "Highlight-Video" stream mode had muted commentary_voice, but
 sources["voice"] ("commentary_voice") before the first recording when the voice option is
 on, and mutes it again at the end (only if IT unmuted it). fake_obs Get/SetInputMute.
 test_highlight_runner 139 (needs websocket-client + websockets). Restart 5000.
+THEN (Thomas): no Gabi video = no Moderator scene - the voice speaks the intro over
+the FIRST race scene (before its line) and the outro over the LAST shot (last race scene,
+or the last table page when tables are on), holding that shot (recording) until it is
+spoken; the reel starts and ends on iRacing. Moderator only for a Gabi video ready at the
+start (`_mod_seg`). Table pages are planned only for sources that really sit on the
+Moderator scene (`_table_sources`, read once) - else the outro would wait for a page that
+never comes. test_highlight_runner 141 (moderation tests now use a Gabi video).
 
 **December 19, 2026 (CAS Community SimHub plugin = Race Control on the DRIVERS' dash,
 for the GT3 WCT season start 22.12.; iCASControl 0.1.44, CLS v2.83.0):** Thomas: a driver

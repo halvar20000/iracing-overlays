@@ -266,9 +266,13 @@ check("voice: intro, 2 scene lines, outro", [t for t, _ in sp.said] == ["Willkom
                                                                          "Becker geht vorbei!", "Tschüss!"], sp.said)
 check("voice: scene lines hype, moderation normal", [m for _, m in sp.said] == ["normal", "hype", "hype", "normal"])
 scs = [d["sceneName"] for rt, d in fake.calls if rt == "SetCurrentProgramScene"]
-check("voice: Moderator -> iRacing -> Moderator", scs == ["Moderator", "iRacing", "Moderator"], scs)
-check("voice: 4 recorded segments (intro, 2 scenes, outro)", len(fake.rec_segments) == 4, fake.rec_segments)
-check("voice: Gabi idle loop switched on", fake.scenes["Moderator"]["Gabi Ruhe"])
+# without Gabi's video the voice speaks intro / outro over the race - the reel
+# starts and ends on iRacing, never the Moderator scene (Thomas, 2026-12-23)
+check("voice only: never the Moderator scene", scs == ["iRacing"], scs)
+check("voice only: 2 recorded segments (the 2 scenes)", len(fake.rec_segments) == 2, fake.rec_segments)
+check("voice only: no table source in OBS = outro over the last race scene",
+      any("Outro: Stimme über dem letzten Bild" in l for l in st["log"]), st["log"])
+check("voice only: Moderator untouched (Gabi idle loop not switched on)", not fake.scenes["Moderator"]["Gabi Ruhe"])
 
 # Highlight-Video stream mode mutes commentary_voice; "Stimme" ticked = the run
 # unmutes it for the video and mutes it again at the end (2026-12-23)
@@ -312,6 +316,11 @@ class Avatar:
 
     def status(self, kind):
         return {"intro": {"state": "ready"}}
+
+
+class BothAvatar(Avatar):
+    def get(self, kind, seg, text):
+        return f"C:/avatar/out/highlights_{seg}.mp4"
 
 
 av = Avatar()
@@ -572,8 +581,8 @@ sp = Speaker()
 fo3 = FadeObs(OBS_SCENES)
 rp3 = FakeReplay(speed=10)
 fo3.replay = rp3
-r = R.HighlightRunner(rp3, TracingObs(fo3.port, rp3), speaker=sp, cfg=dict(CFG, fade_s=0.3))
-r.start(SCENES[:1], {"record": True, "voice": True, "intro": "Hallo!", "outro": "Tschüss!"})
+r = R.HighlightRunner(rp3, TracingObs(fo3.port, rp3), speaker=sp, avatar=BothAvatar(), cfg=dict(CFG, fade_s=0.3))
+r.start(SCENES[:1], {"record": True, "voice": True, "gabi": True, "intro": "Hallo!", "outro": "Tschüss!"})
 r.wait(40)
 check("fade + moderation: black -> Moderator -> black -> race -> black -> Moderator -> black -> race",
       [p[0] for p in fo3.program_log] == ["Highlight Schwarz", "Moderator", "Highlight Schwarz", "iRacing",
@@ -613,8 +622,8 @@ sp = Speaker()
 so = StillObs(OBS_SCENES)
 rp = FakeReplay(speed=10)
 so.replay = rp
-r = R.HighlightRunner(rp, TracingObs(so.port, rp), speaker=sp, cfg=dict(CFG, fade_s=0.3))
-r.start(SCENES[:2], {"record": True, "voice": True, "intro": "Hallo!", "outro": "Tschüss!"})
+r = R.HighlightRunner(rp, TracingObs(so.port, rp), speaker=sp, avatar=BothAvatar(), cfg=dict(CFG, fade_s=0.3))
+r.start(SCENES[:2], {"record": True, "voice": True, "gabi": True, "intro": "Hallo!", "outro": "Tschüss!"})
 r.wait(60)
 st = r.status()
 ts = so.trans_at_switch
@@ -676,10 +685,10 @@ check("tables: run done", st["state"] == "done", st["error"])
 check("tables: both pages hidden at the start (left on from a show)",
       sum(1 for rt, d in to.calls if rt == "SetSceneItemEnabled" and not d["sceneItemEnabled"]) >= 2)
 mods = [p for p in to.pages_at_switch if p[0] == "Moderator"]
-check("tables: Ergebnis PRO, Ergebnis AM, Meisterschaft PRO, Meisterschaft AM, then the outro",
+check("tables: Ergebnis PRO, Ergebnis AM, Meisterschaft PRO, Meisterschaft AM (voice outro: no extra Moderator shot)",
       [(e, m, c) for _, e, m, c, _ in mods] == [(True, False, "PRO"), (True, False, "AM"),
-                                               (False, True, "PRO"), (False, True, "AM"),
-                                               (False, False, None)], mods)
+                                               (False, True, "PRO"), (False, True, "AM")], mods)
+check("tables: voice outro spoken over the last page", sp.said and sp.said[-1][0] == "Tschüss!", sp.said)
 check("tables: each page faded in while recording", all(p[4] for p in mods), mods)
 check("tables: pins PRO, AM, PRO, AM, released", [c for c in pins if c] == ["PRO", "AM", "PRO", "AM"]
       and pins[-1] is None, pins)
@@ -727,7 +736,8 @@ to4.replay = rp
 r = R.HighlightRunner(rp, TracingObs(to4.port, rp), cfg=dict(CFG, fade_s=0.3, table_s=0.5))
 check("program pages: result R1, result R2, championship",
       [(k, sk) for k, _, _, sk in R.HighlightRunner(rp, None, cfg=CFG, ).__class__._pages(
-          type("X", (), {"opts": {"chapters": chs}, "cfg": r.cfg})())]
+          type("X", (), {"opts": {"chapters": chs}, "cfg": r.cfg,
+                        "_table_keys_now": lambda self: {"results", "standings"}})())]
       == [("results", (2, 1493.3)), ("results", (4, 1497.2)), ("standings", (4, 1497.2))])
 r.start(SCENES[2:3], {"record": True, "chapters": chs})
 r.wait(60)

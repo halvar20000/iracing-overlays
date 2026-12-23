@@ -327,6 +327,9 @@ class HighlightRunner:
             self.cues, self.cue_files = [], []
             self.started_at, self.ended_at = self.clock(), None
             self._fade_ok, self._fade_saved, self._program = False, None, None
+            self._table_keys, self._mod_seg = None, {}
+            self._intro_voice = self._outro_voice = ""
+            self._outro_lid = None
             self._thread = threading.Thread(target=self._run, daemon=True, name="Highlights")
             self._thread.start()
         return True, "gestartet"
@@ -463,12 +466,23 @@ class HighlightRunner:
             self._note(f"{len(self.scenes)} Szenen, {sum(s['t_end'] - s['t_start'] for s in self.scenes):.0f} s"
                        + (" – Aufnahme" if rec else " – Probelauf ohne Aufnahme"))
             self._voice_on()
+            # Moderator scene only for Gabi's VIDEO; the voice alone speaks the
+            # intro over the first race scene and the outro over the last shot,
+            # so the reel starts and ends on iRacing (Thomas, 2026-12-23)
+            self._mod_seg = {seg: self._gabi_ready(seg) for seg in ("intro", "outro")}
+            self._table_keys = self._table_sources()
+            voice = bool(self.opts.get("voice") and self.speaker is not None)
+            self._intro_voice = (self.opts.get("intro") or "").strip() if voice and not self._mod_seg["intro"] else ""
+            self._outro_voice = (self.opts.get("outro") or "").strip() if voice and not self._mod_seg["outro"] else ""
+            self._outro_lid = None
             self._fade_setup()
             if self._fade_ok:
                 self._trans_now = self._fade_name
                 self._show("black", wait=False)       # everything starts out of black
-            if self.opts.get("intro") and (self.opts.get("gabi") or self.opts.get("voice")):
+            if self._mod_seg["intro"]:
                 self._moderation("intro", self.opts["intro"], rec)
+            elif self.opts.get("intro") and self.opts.get("gabi") and not self._intro_voice:
+                self._note("Gabi-Video intro nicht fertig – übersprungen")
             for i, sc in enumerate(self.scenes):
                 if self._stop.is_set():
                     break
@@ -479,8 +493,10 @@ class HighlightRunner:
                             last=nxt is None and not self._outro_planned() and not self._tables_planned())
             if not self._stop.is_set() and self._tables_planned():
                 self._tables(rec)
-            if not self._stop.is_set() and self.opts.get("outro") and (self.opts.get("gabi") or self.opts.get("voice")):
+            if not self._stop.is_set() and self._mod_seg["outro"]:
                 self._moderation("outro", self.opts["outro"], rec)
+            elif self.opts.get("outro") and self.opts.get("gabi") and not self._outro_voice:
+                self._note("Gabi-Video outro nicht fertig – übersprungen")
             self.state = "stopped" if self._stop.is_set() else "done"
         except Exception as e:
             self.error = f"{e}"
@@ -719,8 +735,31 @@ class HighlightRunner:
             self._rec_from = None
 
     def _tables_planned(self) -> bool:
-        src = self.cfg["sources"]
-        return bool(self.opts.get("tables") and self.obs is not None and (src.get("results") or src.get("standings")))
+        return bool(self.opts.get("tables") and self.obs is not None and self._table_keys_now())
+
+    def _table_keys_now(self) -> set:
+        keys = getattr(self, "_table_keys", None)
+        if keys is None:
+            keys = {k for k in ("results", "standings") if self.cfg["sources"].get(k)}
+        return keys
+
+    def _table_sources(self) -> set:
+        """Table pages whose OBS source really sits on the Moderator scene -
+        the voice-only outro is spoken over the LAST page shown, so a missing
+        page must not be planned (2026-12-23). Unreadable = all configured."""
+        keys = {k for k in ("results", "standings") if self.cfg["sources"].get(k)}
+        if self.obs is None or not self.opts.get("tables") or not keys:
+            return keys
+        mod = self.cfg["scenes"]["moderator"]
+        try:
+            have = set(self.obs.scene_items(mod))
+        except Exception:
+            return keys
+        missing = [self.cfg["sources"][k] for k in sorted(keys) if self.cfg["sources"][k] not in have]
+        if missing:
+            self._note("Ergebnis-Tafeln: " + ", ".join(f"„{m}“" for m in missing)
+                       + f" fehlt in Szene „{mod}“ – übersprungen")
+        return {k for k in keys if self.cfg["sources"][k] in have}
 
     def _pages(self) -> list:
         """[(source key, class or None, spoken line, (session_num, t) to seek or None)]
@@ -731,7 +770,8 @@ class HighlightRunner:
         classes = ["PRO", "AM"] if self.opts.get("proam") else [None]
         cls_txt = lambda c: f" in der Klasse {'Pro' if c == 'PRO' else 'A M'}" if c else ""
         races = [c for c in self.opts.get("chapters") or [] if c.get("kind") == "race"]
-        if self.cfg["sources"].get("results"):
+        keys = self._table_keys_now()
+        if self.cfg["sources"].get("results") and "results" in keys:
             if races:
                 for ch in races:
                     lab = ch.get("label") or "Rennen"
@@ -741,7 +781,7 @@ class HighlightRunner:
             else:
                 for c in classes:
                     out.append(("results", c, f"Das Endergebnis{cls_txt(c)}.", None))
-        if self.cfg["sources"].get("standings"):
+        if self.cfg["sources"].get("standings") and "standings" in keys:
             seek = (races[-1].get("session_num"), float(races[-1].get("t_end") or 0)) if races else None
             for c in classes:
                 out.append(("standings", c, ("Die Meisterschaft nach diesem Abend" if races else
@@ -812,14 +852,16 @@ class HighlightRunner:
             self._show("moderator")                       # crossfade in from the still
             self._note(f"Tafel {self.phase}")
             if self.opts.get("voice") and self.speaker is not None:
-                try:
-                    self.speaker.say(line, "normal")
-                except Exception as e:
-                    self._note(f"Stimme: {e}")
+                self._say(line, "normal")
+            final = n == len(pages) - 1
+            if final:
+                self._outro_here()
             t_end = self.clock() + float(self.cfg["table_s"])
             while not self._stop.is_set() and self.clock() < t_end:
                 self.sleep(0.1)
-            last = n == len(pages) - 1 and not self._outro_planned()
+            if final:
+                self._outro_wait(keep_playing=False)
+            last = final and not self._outro_planned()
             self._leave(last)
             self._rec_off(rec)
         if shown:
@@ -827,7 +869,51 @@ class HighlightRunner:
         self._pin(None)
 
     def _outro_planned(self) -> bool:
-        return bool(self.opts.get("outro") and (self.opts.get("gabi") or self.opts.get("voice")))
+        """An outro on the Moderator scene follows (Gabi's video only)."""
+        return bool((getattr(self, "_mod_seg", None) or {}).get("outro"))
+
+    def _gabi_ready(self, seg: str) -> bool:
+        text = (self.opts.get(seg) or "").strip()
+        if not (text and self.opts.get("gabi") and self.avatar is not None):
+            return False
+        try:
+            return self.avatar.get("highlights", seg, text) is not None
+        except Exception:
+            return False
+
+    def _say(self, text: str, mood: str = "normal"):
+        try:
+            return self.speaker.say(text, mood)
+        except Exception as e:
+            self._note(f"Stimme: {e}")
+            return None
+
+    def _outro_here(self):
+        """Voice-only outro: queued right after the last shot's own line."""
+        if self._outro_voice and self._outro_lid is None:
+            self._note("Outro: Stimme über dem letzten Bild")
+            self._cue("outro", "Outro", self._outro_voice)
+            self._outro_lid = self._say(self._outro_voice)
+
+    def _outro_wait(self, keep_playing: bool):
+        """Hold the last shot (recording) until the outro has been spoken."""
+        lid = self._outro_lid
+        if lid is None or self.speaker is None:
+            return
+        deadline = self.clock() + len(self._outro_voice.split()) / 2.4 * 1.6 + 15
+        while not self._stop.is_set() and self.clock() < deadline:
+            try:
+                if self.speaker.is_done(lid):
+                    break
+            except Exception:
+                break
+            if keep_playing:
+                try:
+                    self.replay.hold()
+                except Exception:
+                    pass
+            self.sleep(0.2)
+        self.sleep(0.6)
 
     @staticmethod
     def _contiguous(a, b) -> bool:
@@ -903,13 +989,18 @@ class HighlightRunner:
                           "chapter": sc.get("chapter") or "",
                           "number": sc.get("car_number"), "kind": sc["kind"], "n": i + 1, "of": len(self.scenes)}
             self._card_until = self.clock() + float(self.cfg["card_s"])
+        if i == 0 and self._intro_voice:
+            self._note("Intro: Stimme über der ersten Szene")
+            self._say(self._intro_voice)
         if self.opts.get("voice") and self.speaker is not None and sc.get("text"):
-            try:
-                self.speaker.say(sc["text"], MOOD.get(sc["kind"], "hype"))
-            except Exception as e:
-                self._note(f"Stimme: {e}")
+            self._say(sc["text"], MOOD.get(sc["kind"], "hype"))
+        outro_shot = i == len(self.scenes) - 1 and not self._tables_planned()
+        if outro_shot:
+            self._outro_here()
         # play to the end; next TV camera every cam_every_s (not right before the end)
         ok = self._wait_time(t1, (t1 - t0) * 1.4 + 10.0)
+        if outro_shot and ok:
+            self._outro_wait(keep_playing=True)
         if self._stop.is_set():
             sc["state"] = "abgebrochen"
         else:
