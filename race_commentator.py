@@ -100,8 +100,15 @@ QUALI_FORMATS = {
 }
 
 
-def quali_format(league_slug: str | None) -> dict | None:
-    return QUALI_FORMATS.get((league_slug or "").split("/")[0])
+def quali_format(league_slug: str | None, cls_event_format: dict | None = None) -> dict | None:
+    """The quali split: from CLS's event format when it has one, else the
+    built-in QUALI_FORMATS of the league."""
+    try:
+        import cls_format
+        q = cls_format.quali_split(cls_event_format)
+    except Exception:
+        q = None
+    return q or QUALI_FORMATS.get((league_slug or "").split("/")[0])
 
 
 def quali_phase(fmt: dict, elapsed_s: float) -> str:

@@ -431,6 +431,8 @@ class WizardDialog:
         if race:
             sub += (f"Heute laut CLS: {race['league_name']} · Lauf {race['round']} · {race['track']} · "
                     f"Stream {race.get('start_at') or '?'} Uhr · Streamer: {race.get('streamer') or '–'}")
+            if race.get("format_text"):
+                sub += f"\nAblauf: {race['format_text']}"
         else:
             sub += "Heute steht in CLS kein Rennen." + (f" ({self.ctx['error']})" if self.ctx["error"] else "")
         self._title("1 · Was steht heute an?", sub)
@@ -450,7 +452,8 @@ class WizardDialog:
         for i, r in enumerate(self.ctx["races"]):
             self._radio(self.v_pick, f"race:{i}",
                         f"{r['league_name']} · Lauf {r['round']} · {r['track']}",
-                        f"heute {r.get('start_at') or ''} · {r.get('season') or ''}")
+                        f"heute {r.get('start_at') or ''} · {r.get('season') or ''}"
+                        + (f"\n{r['format_text']}" if r.get("format_text") else ""))
         self._radio(self.v_pick, "other", "Andere Liga / Saison:", "z. B. Replay eines früheren Laufs")
         f = tk.Frame(self.body, bg=c["bg"])
         f.pack(fill="x", padx=28, pady=(2, 6))
@@ -535,6 +538,12 @@ class WizardDialog:
         self.changes = plan(ans, self.ctx, base=self.base)
         mode = dict((k, t) for k, t, _ in MODES)[ans["mode"]]
         self._title("4 · Zusammenfassung", f"{mode} · {league_name(self.ctx, ans['league']) if ans['league'] != AUTO else 'Liga automatisch'}")
+        today = next((r for r in self.ctx["races"] if r.get("league") == ans.get("league")), None)
+        if today and today.get("format_text"):
+            self._note("• Ablauf laut CLS: " + today["format_text"], self.c["text"])
+        elif today:
+            self._note("• Ablauf: in CLS noch nicht eingetragen (Saison bearbeiten → Event format)",
+                       self.c["muted"])
         for ch in self.changes:
             self._note("• " + ch["label"], self.c["text"])
         if not self.changes:

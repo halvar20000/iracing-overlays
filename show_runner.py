@@ -469,8 +469,12 @@ def build_facts(roundinfo: dict | None, track: dict, notes: str | None, video_s:
     sched = _schedule(info, schedule_tracks(notes_dir or HERE / "show_notes", league.get("slug")))
     if sched:
         facts["saisonplan"] = sched
+    import cls_format
+    ablauf = cls_format.format_text(nxt.get("eventFormat"))
+    if ablauf:
+        facts["ablauf"] = ablauf                         # CLS event format of tonight's round
     from race_commentator import quali_format
-    qf = quali_format(league.get("slug"))
+    qf = quali_format(league.get("slug"), nxt.get("eventFormat"))
     if qf:
         facts["qualifying_format"] = qf["text"]          # WCT: AM first, then PRO
     lr = info.get("lastRound") or {}
@@ -903,6 +907,9 @@ def races_per_round(cfg: dict, roundinfo: dict | None) -> int:
     info = (roundinfo or {}).get("info") or {}
     slug = (info.get("league") or {}).get("slug")
     n = (cfg.get("races_per_round") or {}).get(slug)
+    if not n:                                    # CLS event format of tonight's round
+        import cls_format
+        n = cls_format.races_in((info.get("nextRound") or {}).get("eventFormat"))
     if not n:
         n = len(((info.get("lastRound") or {}).get("races")) or [])
     try:

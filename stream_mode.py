@@ -48,6 +48,7 @@ from datetime import datetime
 from pathlib import Path
 
 import show_runner
+import cls_format
 import stream_countdown
 
 HERE = Path(__file__).resolve().parent
@@ -142,7 +143,9 @@ def todays_races(round_infos: dict, now: float, tz=None) -> list:
                         "round": r.get("number"), "name": r.get("name") or "", "track": r.get("track") or "",
                         "streamer": r.get("streamer"), "season_id": season.get("id"),
                         "season": season.get("name"), "race_t": t, "stream_t": st,
-                        "start_at": stream_countdown.STREAM_START.get(slug) or ""})
+                        "start_at": stream_countdown.STREAM_START.get(slug) or "",
+                        # CLS v2.91 event format ("Fahrplan"), None on an older CLS / not set
+                        "format": r.get("eventFormat"), "format_text": cls_format.format_text(r.get("eventFormat"))})
     return sorted(out, key=lambda e: e["race_t"])
 
 

@@ -265,6 +265,21 @@ container), test_stream_mode / test_settings_page / test_incidents 460 pass. Lau
 CLS rendered under Xvfb. NOT tried on Windows. CLS "Fahrplan" (practice / quali / races per
 round) proposed - not built yet.
 
+**December 24, 2026, later (CLS EVENT FORMAT "Fahrplan", CLS v2.91.0 DEPLOYED with
+Thomas's OK incl. the new columns):** CLS `Season.eventFormat` + `Round.eventFormat`
+(JSONB, round overrides season; DDL run on the live Hetzner PG) = {sessionStart, practiceMin,
+quali {minutes, type lone|open, split [{label, minutes}]}, warmupMin, races [{name, minutes,
+laps, grid quali|quali_invert|previous|previous_invert, invertTop}], notes}, edited on the
+season edit page / per round; round-info rounds[] / nextRound carry `eventFormat` +
+`eventFormatSource` + `raceLengthMinutes`, season `racesPerRound`. Overlays: NEW
+`cls_format.py` (format_text = German line, quali_split, races_in); stream_mode.todays_races
+carries format / format_text -> wizard pages 1, 2 and the summary ("Ablauf laut CLS", or a
+hint to fill it in); show facts `ablauf`; race_commentator.quali_format(slug, cls_format)
+takes CLS's split first (QUALI_FORMATS = fallback); show_runner.races_per_round uses the
+format's races before the last round's count. Nothing filled in CLS yet - Thomas / Andreas
+enter it per season. Tests need websocket-client (gone from the container: pip --target
+scratchpad + PYTHONPATH).
+
 **December 24, 2026 (Andreas's feedback on the SFL Monza KI stream 23.12.):**
 (1) No result after race 1: the Zwischenstand waited post_delay_s 120 after the flag and
 was DROPPED when iRacing moved to race 2's session first (SessionState < 5 reset it). Now
