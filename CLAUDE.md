@@ -265,6 +265,28 @@ container), test_stream_mode / test_settings_page / test_incidents 460 pass. Lau
 CLS rendered under Xvfb. NOT tried on Windows. CLS "Fahrplan" (practice / quali / races per
 round) proposed - not built yet.
 
+**December 24, 2026 (Andreas's feedback on the SFL Monza KI stream 23.12.):**
+(1) No result after race 1: the Zwischenstand waited post_delay_s 120 after the flag and
+was DROPPED when iRacing moved to race 2's session first (SessionState < 5 reset it). Now
+`_post_flag` survives the session change: moved on = start at once (dropped only if the
+next race is already green); race number = SessionInfo race index (`_race_index`) or
+5010's earlier races minus the one that just ended; rid of the finished race kept
+(`_post_run`). (2) GRAFIK `grid` = OBS "Startaufstellung" on the iRacing scene once
+before the green (pace lap, or 20 s of gridding), race 1 only by default
+(`first_race_only`); `result` = "Ergebnis" on the TABLE scene (TableScene.show, title
+ERGEBNIS, 25 s, back after) 45 s after the flag, carried over a session change, spoken
+podium (`result_line` from 5002) - only when the Abspann / Zwischenstand does NOT run by
+itself (post_auto off or KI show off). /show "OBS prüfen" lists both. (3) Remaining
+time went with every line ("dauernd wie lange das Rennen noch geht"): Commentator
+`trim_context` gives minuten_uebrig / runden_uebrig every REMAIN_SAY_EVERY_S 300 s +
+once at 10 / 5 / 3 / 2 / 1. (4) Gaps: leader / field shots carry gap_ahead / gap_behind +
+names (director `neighbours`), facts gap_ahead_s / gap_behind_s, templates leader_gap /
+field_gap, prompt asks for one. NOT changed: "Gaby verliebt in Bernhard" - a simulation of
+4 spread cars gives the leader 27 % (no bias in the race logic); needs the stream PC's
+logs/kommentar_2026-12-23.jsonl (quali pole / attack shots?). Tests: race_graphics +13,
+race_commentator +8, race_director +2, trigger checked on the real method (scratchpad).
+Restart 5000.
+
 **December 19, 2026 (CAS Community SimHub plugin = Race Control on the DRIVERS' dash,
 for the GT3 WCT season start 22.12.; iCASControl 0.1.44, CLS v2.83.0):** Thomas: a driver
 overlay (extra screen / overlay / VR) with who is behind (PRO / AM, driver), iCAS messages

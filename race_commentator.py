@@ -83,7 +83,10 @@ SYSTEM_PROMPT = (
     "one_to_green = noch eine Runde bis zum Restart (Vorfreude), restart = grün, es geht wieder "
     "los (begeistert). 'stimmung' sagt, wie der Satz klingen soll (die Stimme wird passend "
     "schneller oder ruhiger): hype = kurz, ausrufend, mit Energie; calm = ruhig und erzählend; "
-    "normal = sachlich."
+    "normal = sachlich. "
+    "gap_ahead_s / gap_behind_s sind die Abstände des gezeigten Fahrers zum Vordermann (ahead) "
+    "und Hintermann (behind) in Sekunden – nenne möglichst einen davon. Die Restzeit "
+    "(minuten_uebrig / runden_uebrig) nur, wenn sie im Kontext steht, und dann höchstens nebenbei."
 )
 
 
@@ -111,6 +114,13 @@ LEADER_SAY_SAME_S = 60.0     # "X führt weiter" for the same leader at most thi
 ATTACK_SAY_MIN_PCT = 0.4     # a flying lap is commented once this much of it is done
 ATTACK_SAY_EVERY_S = 25.0    # at most one attack line this often
 ATTACK_SAY_CAR_S = 100.0     # ... and one per car and lap
+# The remaining time went with EVERY line and Claude said it in nearly every
+# sentence (Andreas, SFL Monza 23.12.: "die Abstände eher selten, dafür dauernd
+# wie lange das Rennen noch geht"). It now goes into the context at most every
+# REMAIN_SAY_EVERY_S, plus once at each of REMAIN_MARKS (minutes / laps left).
+REMAIN_SAY_EVERY_S = 300.0
+REMAIN_MARKS = (10, 5, 3, 2, 1)
+REMAIN_KEYS = ("minuten_uebrig", "runden_uebrig")
 
 
 def load_config() -> dict:
@@ -152,6 +162,11 @@ def facts_from(entry: dict) -> dict | None:
                 f[k] = v
     elif kind in ("leader", "field", "pit"):
         f.update(position=info.get("position"))
+        if kind != "pit":
+            # gaps to the neighbours (seconds; only when known, never a lap+)
+            for k, n in (("gap_ahead", "ahead"), ("gap_behind", "behind")):
+                if info.get(k) is not None and info.get(n):
+                    f[f"{k}_s"], f[n] = _gap_r(info[k]), info[n]
     elif kind == "incident":
         f.update(event=info.get("event"), position=info.get("position"))
     elif kind == "replay":
@@ -247,6 +262,14 @@ TEMPLATES = {
         "{driver} macht Druck auf {ahead} – {gap} Sekunden, es geht um Platz {fight_for_position}.",
         "Spannendes Duell um P{fight_for_position}: {ahead} vorne, {driver} direkt dahinter.",
         "{ahead} gegen {driver}, der Abstand im Kampf um Platz {fight_for_position}: {gap} Sekunden.",
+    ],
+    "leader_gap": [
+        "{driver} führt, {gap_behind} Sekunden vor {behind}.",
+        "An der Spitze {driver} – der Vorsprung auf {behind}: {gap_behind} Sekunden.",
+    ],
+    "field_gap": [
+        "{driver} auf Platz {position}, {gap_ahead} Sekunden hinter {ahead}.",
+        "Wir schauen auf {driver}, P{position} – {gap_behind} Sekunden Vorsprung auf {behind}.",
     ],
     "leader": [
         "Blick an die Spitze: {driver} führt das Rennen an.",
@@ -368,6 +391,10 @@ def template_line(f: dict, rng: random.Random, avoid: set | None = None) -> str 
     elif key == "field" and f.get("session") == "Qualifying":
         key = ("quali_field_time" if f.get("lap_time") and f.get("position") else
                "quali_field_flying" if f.get("on_flying_lap") else "quali_field")
+    elif key in ("leader", "field") and (f.get("gap_ahead_s") is not None or f.get("gap_behind_s") is not None):
+        line = template_line(dict(f, kind=f"{key}_gap"), rng, avoid)
+        if line:
+            return line
     elif key == "quali_lap":
         key = ("quali_lap_kept" if f.get("kept_pole") else
                "quali_lap_pole" if f.get("new_pole") else "quali_lap")
@@ -379,13 +406,16 @@ def template_line(f: dict, rng: random.Random, avoid: set | None = None) -> str 
     if f.get("gap_to_pole_s") is not None:
         vals["gap"] = _gap(f["gap_to_pole_s"])
     vals["delta"] = _gap(abs(f["delta_to_pole_s"])) if f.get("delta_to_pole_s") is not None else ""
+    for k in ("gap_ahead", "gap_behind"):
+        vals[k] = _gap(f[f"{k}_s"]) if f.get(f"{k}_s") is not None else ""
     if f.get("lap_time"):
         vals["lap_time"] = f["lap_time"].replace(".", ",")
     # a template needing a fact we do not have is skipped
     usable = [t for t in options
               if all(vals.get(n) not in ("", None) for n in
                      ("position", "fight_for_position", "ahead", "passed", "gap", "driver", "delta", "lap_time",
-                      "predicted_position", "car", "team") if "{" + n + "}" in t)]
+                      "predicted_position", "car", "team", "gap_ahead", "gap_behind", "behind")
+                     if "{" + n + "}" in t)]
     if not usable:
         return None
     fresh = [t for t in usable if t not in (avoid or set())] or usable
@@ -404,6 +434,8 @@ class Commentator:
         self._last_leader = ("", -1e9)
         self._last_attack = -1e9
         self._attack_by_car: dict = {}
+        self._last_remain = -1e9
+        self._remain_marks: set = set()
         self._next_id = 1
         self._lock = threading.Lock()
         self._api_call = api_call or self._call_claude
@@ -432,6 +464,31 @@ class Commentator:
             self.lines.clear()
             self.lines.extend(keep)
             self._seen_log.clear()
+            self._last_remain, self._remain_marks = -1e9, set()
+
+    def trim_context(self, ctx: dict | None, now: float) -> dict:
+        """The race context without the remaining time — unless it is due
+        (REMAIN_SAY_EVERY_S since it was last given) or a mark was reached."""
+        ctx = dict(ctx or {})
+        vals = {k: ctx[k] for k in REMAIN_KEYS if ctx.get(k) is not None}
+        if not vals:
+            return ctx
+        mark = None
+        for k, v in vals.items():
+            for m in REMAIN_MARKS:
+                if v == m and (k, m) not in self._remain_marks:
+                    mark = (k, m)
+                    break
+        if max(vals.values()) > max(REMAIN_MARKS):
+            self._remain_marks.clear()        # above the marks again: a new race
+        if mark is None and now - self._last_remain < REMAIN_SAY_EVERY_S:
+            for k in vals:
+                ctx.pop(k, None)
+            return ctx
+        self._last_remain = now
+        if mark:
+            self._remain_marks.add(mark)
+        return ctx
 
     # -- moderation (show_runner.py): spoken in full, in order -----------------
     def say_show(self, text: str, segment: str = "", mood: str | None = None) -> int:
@@ -493,6 +550,8 @@ class Commentator:
                 context = context()
             except Exception:
                 context = {}
+        if new:
+            context = self.trim_context(context if isinstance(context, dict) else {}, now)
         for e in new:
             f = facts_from(e)
             if f is None:

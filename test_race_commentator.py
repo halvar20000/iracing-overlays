@@ -227,5 +227,36 @@ nl = sum(1 for ln in cr.lines if ln["kind"] == "leader")
 check("race: field lines thinned (2 min of 12 s cuts -> <= 3)", nf <= 3, nf)
 check("race: same leader not every cut (2 min -> <= 2)", 1 <= nl <= 2, nl)
 
+
+# --- SFL Monza 23.12. (Andreas): remaining time not in every line, gaps more often ---
+ct = rc.Commentator(random.Random(1), dict(TEMPLATE_CFG))
+given = [t for t, m in [(0, 20), (12, 20), (60, 19), (200, 17), (310, 15), (330, 15), (500, 12),
+                         (560, 10), (575, 10), (640, 9), (760, 5), (765, 5), (800, 4), (850, 2)]
+         if "minuten_uebrig" in ct.trim_context({"minuten_uebrig": m, "strecke": "Monza"}, t)]
+check("remaining time: every 5 min + once at 10 / 5 / 2 min", given == [0, 310, 560, 760, 850], given)
+check("other context kept", ct.trim_context({"minuten_uebrig": 9, "strecke": "Monza"}, 870) == {"strecke": "Monza"})
+seen_ctx = []
+ca = rc.Commentator(random.Random(1), {"mode": "auto", "api_key": "x"},
+                    api_call=lambda f, ctx, recent: seen_ctx.append(dict(ctx)) or "Satz.")
+ca.feed([entry(4000.0, "leader", "Bernhard Wlach", {"position": 1}, idx=90)],
+        context=lambda: {"minuten_uebrig": 14}, now=4000.0)
+time.sleep(0.4)                         # the worker keeps only the newest of a backlog
+ca.feed([entry(4020.0, "field", "Jim Gallo", {"position": 3}, idx=91)],
+        context=lambda: {"minuten_uebrig": 14}, now=4020.0)
+time.sleep(0.5)
+check("Claude gets the remaining time once, not with the next line",
+      [("minuten_uebrig" in c) for c in seen_ctx] == [True, False], seen_ctx)
+f = rc.facts_from(entry(1.0, "leader", "Bernhard Wlach", {"position": 1, "gap_behind": 3.42, "behind": "Andreas W"}))
+check("leader facts carry the lead", f.get("gap_behind_s") == 3.4 and f.get("behind") == "Andreas W", f)
+check("leader template names the lead", rc.template_line(f, random.Random(2)) in (
+    "Bernhard Wlach führt, 3,4 Sekunden vor Andreas W.",
+    "An der Spitze Bernhard Wlach – der Vorsprung auf Andreas W: 3,4 Sekunden."))
+f = rc.facts_from(entry(1.0, "field", "Jim Gallo", {"position": 3, "gap_ahead": 12.3, "ahead": "Andreas W"}))
+check("field template names the gap ahead", "12,3 Sekunden hinter Andreas W" in (rc.template_line(f, random.Random(2)) or ""))
+f = rc.facts_from(entry(1.0, "leader", "X Y", {"position": 1}))
+check("no gap known -> the old leader lines", "{" not in (rc.template_line(f, random.Random(2)) or "{"))
+check("prompt asks for gaps and only occasional remaining time",
+      "gap_ahead_s" in rc.SYSTEM_PROMPT and "minuten_uebrig" in rc.SYSTEM_PROMPT)
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 raise SystemExit(1 if fails else 0)

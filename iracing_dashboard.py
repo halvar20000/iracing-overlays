@@ -24,7 +24,7 @@ from race_director import RaceDirector
 from iracing_sdk_base import StartLapGate
 from race_commentator import Commentator
 import race_commentator
-from race_graphics import GraphicsDirector, weather_line, dotd_line
+from race_graphics import GraphicsDirector, weather_line, dotd_line, result_line
 from cls_proam import ProAmRoster
 from class_colors import class_colors
 from race_voice import Voice
@@ -390,7 +390,8 @@ class TelemetryPoller:
                                  session_fn=self._qa_session, is_done=self.commentator.is_done)
         self._story_key = None
         self._post_key = None             # race the Abspann ran for (once per race)
-        self._chequered_at = None
+        self._post_flag = None            # {key, t, rid, si_no, moved}: chequered flag seen, start owed
+        self._post_run = None             # the race the Abspann / Zwischenstand is about
 
         def _on_line(ln):
             self.voice.say(ln["id"], ln["text"], keep=bool(ln.get("queue")), mood=ln.get("mood") or "normal")
@@ -2142,26 +2143,42 @@ class TelemetryPoller:
         del self._race_story[:-150]
 
     def _maybe_post_show(self):
-        """Start the Abspann post_delay_s after the chequered flag of the race
-        REGIE is running — once per race."""
+        """Start the Abspann / Zwischenstand post_delay_s after the chequered
+        flag of the race REGIE is running — once per race. If iRacing moves on
+        to the next session (race 2 gridding) before the delay is over, it
+        starts at once: the race is over all the same (SFL Monza 23.12.: no
+        result after race 1 — the pending start was dropped on the session
+        change). Too late once the next race has gone green."""
         cfg = self.post_show.cfg
-        if not (cfg.get("post_auto") and show_runner.show_enabled()
-                and self.director_enabled and self._cur_is_race):
-            self._chequered_at = None
+        if not (cfg.get("post_auto") and show_runner.show_enabled() and self.director_enabled):
+            self._post_flag = None
             return
         key = (self.ir["SessionUniqueID"], self.ir["SessionNum"])
-        if self._post_key == key or (self.ir["SessionState"] or 0) < 5:
-            if (self.ir["SessionState"] or 0) < 5:
-                self._chequered_at = None
-            return
+        state = int(self.ir["SessionState"] or 0)
         now = time.time()
-        if self._chequered_at is None:
-            self._chequered_at = now
+        pend = self._post_flag
+        if pend and pend["key"] != key:
+            if self._cur_is_race and state >= 4:
+                print("[abspann] nächstes Rennen schon grün - Zwischenstand entfällt")
+                self._post_flag = None
+                return
+            pend["moved"] = True
+        elif pend and state < 5:
+            self._post_flag = pend = None    # flag gone again (replay seek, restart)
+        if pend is None:
+            if not (self._cur_is_race and state >= 5 and self._post_key != key):
+                return
+            wk = self._weekend or {}
+            pend = self._post_flag = {
+                "key": key, "t": now, "moved": False,
+                "rid": f"{wk.get('SessionID')}-{wk.get('SubSessionID')}:{self.ir['SessionNum']}",
+                "si_no": self._race_index(self.ir["SessionNum"])[0]}
+            self._post_run = pend
             print(f"[abspann] chequered flag - Abspann in {cfg.get('post_delay_s', 120)} s")
             # write the goodbye now -> Gabi's video is made during the wait
             threading.Thread(target=self.post_show.prepare_early, daemon=True).start()
-        if now - self._chequered_at >= float(cfg.get("post_delay_s") or 120):
-            self._post_key = key
+        if pend["moved"] or now - pend["t"] >= float(cfg.get("post_delay_s") or 120):
+            self._post_key, self._post_flag, self._post_run = pend["key"], None, pend
             threading.Thread(target=self.start_post_show, daemon=True).start()
 
     def start_post_show(self):
@@ -2198,9 +2215,13 @@ class TelemetryPoller:
         # earlier races of the round), race 1 remembered for the Abspann
         total = show_runner.races_per_round(cfg, ri)
         rkey = show_runner.round_key(ri)
-        rid = f"{wk.get('SessionID')}-{wk.get('SubSessionID')}:{self.ir['SessionNum']}"
+        run = self._post_run or {}
+        rid = run.get("rid") or f"{wk.get('SessionID')}-{wk.get('SubSessionID')}:{self.ir['SessionNum']}"
         memo = show_runner.memo_load(rkey) if total > 1 else []
-        race_no = (show_runner.race_number(len((projection or {}).get("earlier_races") or []), memo, rid, total)
+        n5010 = len((projection or {}).get("earlier_races") or [])
+        if run.get("moved"):                  # 5010 already counts the race that just ended
+            n5010 = max(0, n5010 - 1)
+        race_no = (min(total, max(run.get("si_no") or 1, show_runner.race_number(n5010, memo, rid, total)))
                    if total > 1 else 1)
         earlier = [r for r in memo if r.get("id") != rid]
         facts = show_runner.build_post_facts(results, projection, ri, list(self._race_story), track,
@@ -2446,7 +2467,8 @@ class TelemetryPoller:
             self._gfx_key, self._gfx_dotd = key, None
             if g.on:
                 self._gfx_obs(g.on["key"], False)
-            g.reset()
+            g.reset(carry=True)               # race 1's result is still owed while race 2 grids
+            self._gfx_race_no = self._race_index(self.ir["SessionNum"])[0]
         now = time.time()
         cur = self.director.current
         prog = self._race_fraction() if self._cur_is_race else None
@@ -2458,14 +2480,48 @@ class TelemetryPoller:
         state = {"session": "race" if self._cur_is_race else "quali" if self._cur_is_quali else "other",
                  "racing": self.ir["SessionState"] == 4, "replay": now < self._own_replay_until,
                  "shot": cur.kind if cur else None, "shot_since": cur.started if cur else None,
-                 "progress": prog, "dotd_ready": bool(self._gfx_dotd)}
+                 "progress": prog, "dotd_ready": bool(self._gfx_dotd),
+                 "session_state": int(self.ir["SessionState"] or 0),
+                 "race_no": getattr(self, "_gfx_race_no", 1),
+                 # the Abspann / Zwischenstand shows the result itself
+                 "skip_result": bool(self.post_show.cfg.get("post_auto") and show_runner.show_enabled())}
         for act, k in g.tick(now, state):
             self._gfx_obs(k, act == "show")
             if act == "show":
                 print(f"[grafik] {k} -> {g.source(k)}")
                 threading.Thread(target=self._gfx_say, args=(k,), daemon=True).start()
 
+    def _race_index(self, num) -> tuple[int, bool]:
+        """(which race of this hosted session SessionNum `num` is, 1-based;
+        is another race session planned after it). Separate hosted sessions
+        per race always read (1, False)."""
+        try:
+            sessions = (self.ir["SessionInfo"] or {}).get("Sessions") or []
+        except Exception:
+            sessions = []
+        races = [s.get("SessionNum") for s in sessions
+                 if "race" in str(s.get("SessionType") or "").lower() and s.get("SessionNum") is not None]
+        if num is None:
+            return 1, False
+        return max(1, sum(1 for n in races if n <= num)), any(n > num for n in races)
+
     def _gfx_obs(self, key, visible):
+        gc = self.graphics.cfg.get(key) or {}
+        if gc.get("via") == "tables":         # the result: the table scene with its title card
+            def run_t():
+                src = self.graphics.source(key)
+                if visible:
+                    ok, msg = self.tables.show(src, gc.get("title") or "")
+                    if not ok:
+                        self.graphics.mark_missing(key)
+                        if self.graphics.on and self.graphics.on["key"] == key:
+                            self.graphics.on["until"] = 0
+                    print(f"[grafik] {key}: {msg}")
+                elif self.tables.shown == src:  # not if the operator moved on meanwhile
+                    print(f"[grafik] {key}: {self.tables.back()[1]}")
+            threading.Thread(target=run_t, daemon=True).start()
+            return
+
         def run():
             try:
                 self.show_obs.set_visible(self.graphics.cfg.get("scene") or "iRacing",
@@ -2486,6 +2542,11 @@ class TelemetryPoller:
                     text = weather_line(json.loads(r.read().decode("utf-8")))
             elif key == "dotd":
                 text = self._gfx_dotd
+            elif key == "grid":
+                text = "Ein Blick auf die Startaufstellung."
+            elif key == "result":
+                with urllib.request.urlopen("http://127.0.0.1:5002/results", timeout=5) as r:
+                    text = result_line(json.loads(r.read().decode("utf-8")))
         except Exception as e:
             print(f"[grafik] {key}: {e}")
         if text:
@@ -6455,12 +6516,15 @@ def show_check():
         gcfg = poller.graphics.cfg                       # GRAFIK sources on the iRacing scene
         gscene = gcfg.get("scene") or cfg["scenes"].get("iracing")
         gsrcs = poller.show_obs.scene_items(gscene) if gscene in scenes else {}
-        for key in ("weather", "battle", "dotd"):
+        tscene = poller.tables.cfg().get("scene") or "Tabellen"
+        tsrcs = poller.show_obs.scene_items(tscene) if tscene in scenes else {}
+        for key in ("weather", "battle", "dotd", "grid", "result"):
             name = (gcfg.get(key) or {}).get("source")
             if name:
-                real = show_runner.match_name(name, gsrcs)
-                items.append({"what": f"Grafik in {gscene}", "name": real or name, "found": bool(real),
-                              "optional": True, "near": []})
+                via = (gcfg.get(key) or {}).get("via") == "tables"
+                real = show_runner.match_name(name, tsrcs if via else gsrcs)
+                items.append({"what": f"Grafik in {tscene if via else gscene}", "name": real or name,
+                              "found": bool(real), "optional": True, "near": []})
         return jsonify({"ok": True, "items": items, "current": poller.show_obs.current_scene(),
                         "streaming": poller.show_obs.streaming()})
     except Exception as e:

@@ -15,6 +15,15 @@ Rules
                 graphic follows the camera car = the chaser of that battle)
   • dotd      — race: once per mark in `at` (share of the race done, 0.67 =
                 the last third); needs a provisional winner from 5013
+  • grid      — race: once in the pre-green phase (pace lap, or gridding for
+                `after_s`), by default before the FIRST race of the event only
+                (race 2's grid is often reversed / not known before the green)
+  • result    — race: `after_s` after the chequered flag, the race result on
+                the table scene (via "tables"); the session may already have
+                moved on to the next race's gridding. Skipped while the
+                Abspann / Zwischenstand runs by itself (it shows the result).
+                Andreas 2026-12-23: "Grid Einblendung vor dem Start",
+                "Ergebnisse auch nach den Einzelrennen einblenden"
   • a source OBS does not have is switched off for the session (no retries)
 
 Config: show_config.json "graphics": {"scene": ..., "weather": {"source":
@@ -33,6 +42,9 @@ DEFAULTS = {
     # in lap 1 — video 2026-10-16): not before after_green_s
     "battle": {"source": "Duell", "secs": 10.0, "after_s": 6.0, "every_s": 180.0, "after_green_s": 300.0},
     "dotd": {"source": "Fahrer des Tages", "secs": 14.0, "at": [0.67]},
+    "grid": {"source": "Startaufstellung", "secs": 20.0, "after_s": 20.0, "first_race_only": True},
+    # via "tables": shown on the table scene (title card) by table_scene, not on `scene`
+    "result": {"source": "Ergebnis", "title": "ERGEBNIS", "secs": 25.0, "after_s": 45.0, "via": "tables"},
 }
 
 
@@ -51,7 +63,13 @@ class GraphicsDirector:
         self.cfg = merge_config(cfg)
         self.reset()
 
-    def reset(self):
+    def reset(self, carry: bool = False):
+        """New session. carry: a race result still owed (race 1 ended, iRacing
+        already grids race 2) is kept."""
+        owed = (self.finished_at if carry and self.finished_at is not None
+                and "result" not in self.done else None)
+        self.finished_at = owed     # chequered flag seen (result owed after after_s)
+        self.pre_green_at = None    # gridding / pace lap began
         self.on = None              # {"key", "until"} — the graphic on screen
         self.last_end = -1e9        # when the last graphic went down
         self.green_at = None        # first racing tick of this race
@@ -78,6 +96,26 @@ class GraphicsDirector:
             out.append(("hide", self.on["key"]))
             self.last_end = now
             self.on = None
+        ss = state.get("session_state")
+        if state.get("session") == "race" and isinstance(ss, int):
+            if ss >= 5 and self.finished_at is None and self.green_at is not None:
+                self.finished_at = now
+            if ss in (2, 3):
+                if self.pre_green_at is None:
+                    self.pre_green_at = now
+            else:
+                self.pre_green_at = None
+        # the result is owed even when iRacing has already moved on (race 2 gridding)
+        r = self.cfg.get("result") or {}
+        if (not self.on and not state.get("replay") and self._ok("result")
+                and self.finished_at is not None and "result" not in self.done
+                and now - self.finished_at >= float(r.get("after_s", 45))):
+            self.done.add("result")
+            if not state.get("skip_result"):
+                self.on = {"key": "result", "until": now + float(r.get("secs", 25))}
+                self.log.append({"t": round(now, 1), "key": "result"})
+                out.append(("show", "result"))
+                return out
         if state.get("session") != "race":
             self.green_at = None
             return out
@@ -97,6 +135,13 @@ class GraphicsDirector:
 
     def _pick(self, now, state):
         c = self.cfg
+        # starting grid: once before the green (pace lap, or gridding after_s)
+        g = c.get("grid") or {}
+        if (self._ok("grid") and "grid" not in self.done and self.pre_green_at is not None
+                and (state.get("session_state") == 3 or now - self.pre_green_at >= float(g.get("after_s", 20)))
+                and (not g.get("first_race_only", True) or (state.get("race_no") or 1) <= 1)):
+            self.done.add("grid")
+            return "grid"
         # weather: once, shortly after the green
         if (self._ok("weather") and "weather" not in self.done and self.green_at is not None
                 and now - self.green_at >= float(c["weather"].get("after_s", 40))):
@@ -151,3 +196,16 @@ def dotd_line(d: dict) -> str | None:
         return None
     return (f"Zwischenstand bei der Wahl zum Fahrer des Tages: Im Moment liegt {w['name']} vorne."
             if d.get("provisional") else f"Fahrer des Tages ist {w['name']}.")
+
+
+def result_line(d: dict) -> str | None:
+    """Spoken line from the results overlay's /results (5002): the podium."""
+    rows = sorted((r for r in ((d or {}).get("results") or (d or {}).get("rows") or [])
+                   if r.get("position") and r.get("name")), key=lambda r: r["position"])
+    if not rows:
+        return None
+    names = [r["name"] for r in rows[:3]]
+    if len(names) == 1:
+        return f"Das Rennen ist entschieden: Sieg für {names[0]}."
+    rest = " und ".join(names[1:]) if len(names) == 2 else f"{names[1]} und {names[2]}"
+    return f"Das Rennen ist entschieden: Sieg für {names[0]} vor {rest}."

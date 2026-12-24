@@ -233,5 +233,16 @@ check("never Cockpit, Gyro used", "Cockpit" not in picked and "Gyro" in picked, 
 check("fallback never Cockpit", dcam._pick_group("leader", [{"id": 1, "name": "Cockpit"}, {"id": 2, "name": "Scenic"},
                                                             {"id": 3, "name": "Blimp"}], 0)["name"] == "Blimp")
 
+
+# gaps for the commentary (Andreas, SFL Monza 23.12.: "die Abstände eher selten")
+four = lambda t: [car(i, i * 15.0) for i in range(4)]
+s = Sim(3).run(300, four)
+lead = next(e for e in s.d.log if e["kind"] == "leader")
+check("leader shot carries the gap to P2", lead["info"].get("behind") == "Driver 1"
+      and abs(lead["info"].get("gap_behind") - 15.0) < 0.2, lead["info"])
+fld = next(e for e in s.d.log if e["kind"] == "field" and e["car_idx"] == 2)
+check("field shot carries both neighbours", fld["info"].get("ahead") == "Driver 1"
+      and fld["info"].get("behind") == "Driver 3", fld["info"])
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 raise SystemExit(1 if fails else 0)

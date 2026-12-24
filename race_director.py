@@ -488,6 +488,30 @@ class RaceDirector:
             p = f"P{pos.get(c['idx'], '?')}"
             return f"{p} {c.get('class_name')}" if multiclass and c.get("class_name") else p
 
+        def gap_between(a, b):
+            """seconds b is behind a (same class), None when unknown / a lap+."""
+            est = next((e for e in (b.get("est_lap"), a.get("est_lap")) if e and e >= 20), 100.0)
+            d = a["progress"] - b["progress"]
+            return round(d * est, 1) if 0 < d < 1 else None
+
+        def neighbours(c):
+            """gaps to the car ahead / behind in the class — for the commentary
+            (Andreas, SFL Monza: "die Abstände eher selten")."""
+            cl = classes.get(c.get("class_id")) or []
+            i = next((k for k, x in enumerate(cl) if x["idx"] == c["idx"]), None)
+            out = {}
+            if i is None:
+                return out
+            if i > 0:
+                g = gap_between(cl[i - 1], c)
+                if g is not None:
+                    out.update(gap_ahead=g, ahead=cl[i - 1]["name"])
+            if i + 1 < len(cl):
+                g = gap_between(c, cl[i + 1])
+                if g is not None:
+                    out.update(gap_behind=g, behind=cl[i + 1]["name"])
+            return out
+
         # 1) incidents — the freshest one that is still in the world
         for e in fresh:
             if e.get("type") in ("collision", "lost_control") and e.get("car_idx") in by_idx:
@@ -557,7 +581,7 @@ class RaceDirector:
                                          else self._recent_penalty(now, c["idx"]))
             out.append(Shot("leader", c, prio,
                             f"leader: #{c['number']} {c['name']} ({label(c)})",
-                            {"position": 1}))
+                            {"position": 1, **neighbours(c)}))
 
         # 6) the rest of the field — the current field car (if any) plus the
         #    one with the least screen time, so field shots can follow each
@@ -573,5 +597,5 @@ class RaceDirector:
         for c in picks:
             out.append(Shot("field", c, PRIO["field"],
                             f"on track: #{c['number']} {c['name']} ({label(c)})",
-                            {"position": pos.get(c["idx"])}))
+                            {"position": pos.get(c["idx"]), **neighbours(c)}))
         return out

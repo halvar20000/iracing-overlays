@@ -92,5 +92,46 @@ check("dotd line provisional", "Gregor Micewski" in (rg.dotd_line({"ok": True, "
                                                                   "winner": {"name": "Gregor Micewski"}}) or ""))
 check("dotd line nothing yet", rg.dotd_line({"ok": False, "error": "no lap"}) is None)
 
+# 7) grid before the green (Andreas, SFL Monza 23.12.): pace lap, race 1 only
+def pre(t, ss, **kw):
+    return race(t, racing=False, session_state=ss, dotd_ready=False, **kw)
+g = rg.GraphicsDirector({"weather": {"source": ""}})
+ev = run(g, 0, 60, lambda t: pre(t, 1 if t < 10 else 3))
+check("grid on the pace lap", [(t, k) for t, a, k in ev if a == "show"] == [(10.0, "grid")], ev)
+check("grid hidden after 20 s", (30.0, "hide", "grid") in ev, ev)
+g = rg.GraphicsDirector({"weather": {"source": ""}})
+ev = run(g, 0, 60, lambda t: pre(t, 2))
+check("grid after 20 s of gridding (no pace lap state)", ("grid" in [k for _, a, k in ev if a == "show"])
+      and ev[0][0] == 20.0, ev)
+g = rg.GraphicsDirector({"weather": {"source": ""}})
+ev = run(g, 0, 60, lambda t: pre(t, 3, race_no=2))
+check("no grid before race 2 by default", ev == [], ev)
+g = rg.GraphicsDirector({"weather": {"source": ""}, "grid": {"first_race_only": False}})
+ev = run(g, 0, 60, lambda t: pre(t, 3, race_no=2))
+check("grid before race 2 when configured", any(k == "grid" for _, a, k in ev), ev)
+
+# 8) the race result after the flag - also when iRacing already grids race 2
+def raced(t, flag_at, **kw):
+    return race(t, dotd_ready=False, racing=t < flag_at, session_state=4 if t < flag_at else 5, **kw)
+g = rg.GraphicsDirector({"weather": {"source": ""}, "grid": {"source": ""}})
+ev = run(g, 0, 200, lambda t: raced(t, 100))
+check("result 45 s after the flag", [(t, k) for t, a, k in ev if a == "show"] == [(145.0, "result")], ev)
+check("result hidden after 25 s", (170.0, "hide", "result") in ev, ev)
+g = rg.GraphicsDirector({"weather": {"source": ""}, "grid": {"source": ""}})
+run(g, 0, 110, lambda t: raced(t, 100))
+g.reset(carry=True)                     # race 2's session began 10 s after the flag
+ev = run(g, 111, 200, lambda t: pre(t, 2, race_no=2))
+check("result still shown after the session moved on", (145.0, "show", "result") in ev, ev)
+g = rg.GraphicsDirector({"weather": {"source": ""}, "grid": {"source": ""}})
+ev = run(g, 0, 200, lambda t: raced(t, 100, skip_result=True))
+check("no result while the Zwischenstand runs by itself", ev == [], ev)
+g = rg.GraphicsDirector({"weather": {"source": ""}, "grid": {"source": ""}})
+ev = run(g, 0, 200, lambda t: race(t, racing=False, session_state=5, dotd_ready=False))
+check("REGIE switched on after the flag: no result (green never seen)", ev == [], ev)
+check("result line", rg.result_line({"results": [{"position": 2, "name": "B"}, {"position": 1, "name": "A"},
+                                                 {"position": 3, "name": "C"}]})
+      == "Das Rennen ist entschieden: Sieg für A vor B und C.")
+check("result line without data", rg.result_line({}) is None)
+
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 raise SystemExit(1 if fails else 0)
