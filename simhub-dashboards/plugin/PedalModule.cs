@@ -23,6 +23,8 @@ namespace CASCommunity
     ///   Source     "own lap 1:47.312" | "track map" | ""      Hint  why there is no arrow yet, or what became of the last lap (6 s)
     ///   LapInfo    what my stored lap was driven with (setup, fuel, track temperature, wetness, date)
     ///   Cloud      state of the copy in CLS
+    ///   Template   whose lap the arrow follows ("" = mine)
+    /// CAS.Engineer.Text   what the race engineer said about the last lap
     /// </summary>
     public class PedalModule : IProModule
     {
@@ -30,7 +32,10 @@ namespace CASCommunity
 
         private readonly CornerCoach _coach = new CornerCoach();
         private readonly LapRecorder _rec = new LapRecorder();
-        private SpeedPlan _map, _own;
+        private SpeedPlan _map, _own, _tpl;     // _tpl = a team mate's lap chosen in CLS (/simhub/team)
+        private string _tplId = "", _tplName = "";
+        private readonly EngineerVoice _voice = new EngineerVoice();
+        private string _engineer = "";
         private string _key = "", _track = "", _mapNote = "";
         private double _length, _est;
         private bool _wet;
@@ -47,7 +52,8 @@ namespace CASCommunity
         private DateTime _retryAt;
         private volatile string _cloud = "";
         private readonly List<LapSlot> _delete = new List<LapSlot>();
-        private volatile Tuple<int, string> _incoming;      // (_ver it was asked for, lap JSON)
+        private volatile Tuple<int, LapCloud.Result> _incoming;      // (_ver it was asked for, answer)
+        private DateTime _pollAt;                            // the template may be chosen while I am driving
 
         private void Say(string text) { _msg = text; _msgUntil = DateTime.UtcNow.AddSeconds(6); }
 
@@ -66,6 +72,8 @@ namespace CASCommunity
             p.AddProp("CAS.Pedal.Hint", "");
             p.AddProp("CAS.Pedal.LapInfo", "");
             p.AddProp("CAS.Pedal.Cloud", "");
+            p.AddProp("CAS.Pedal.Template", "");
+            p.AddProp("CAS.Engineer.Text", "");
         }
 
         public void Reset() { _rec.Reset(); _coach.Reset(); }
@@ -79,6 +87,7 @@ namespace CASCommunity
             return _track + ": " + (_own != null ? "own lap " + Fmt(_own.LapTime) + " stored" : "no own lap yet")
                  + " · track map " + (_map != null ? "ok" : "not used (" + _mapNote + ")")
                  + (_own?.Meta != null ? "\n  driven with: " + _own.Meta.Text() + "\n  now:         " + _now.Text() : "")
+                 + (_tpl != null ? "\n  TEMPLATE: " + _tplName + " " + Fmt(_tpl.LapTime) + (_tpl.Meta != null ? " (" + _tpl.Meta.Text() + ")" : "") + " - the arrow follows this lap" : "")
                  + (_cloud != "" ? "\n  CLS: " + _cloud : "")
                  + (_lastLap != "" ? "\nlast lap: " + _lastLap : "")
                  + "\nthis lap: " + (_rec.Recording ? "being recorded"
@@ -107,7 +116,7 @@ namespace CASCommunity
             double curv = v > 5 ? -raw.TelDouble("YawRate", 0) / v : 0;
             bool was = _rec.Recording;
             var lap = _rec.Add(pct, t, v, raw.TelDouble("Throttle", 0), raw.TelDouble("Brake", 0), curv, driving && _length > 200, off, _length);
-            if (lap != null) { lap.Meta = _start; Take(lap); }
+            if (lap != null) { lap.Meta = _start; Engineer(p, lap); Take(lap); }
             // only until there is an own lap: afterwards a spoiled lap is no news
             else if (was && !_rec.Recording && driving && _own == null) Say("lap not learned: " + _rec.Note);
             if (_rec.Recording && (lap != null || !was)) _start = Conditions(p, raw);     // a new lap begins
@@ -116,7 +125,7 @@ namespace CASCommunity
             int flags = raw.TelInt("SessionFlags", 0), state = raw.TelInt("SessionState", 4);
             bool racing = state >= 4 && (flags & 0xC000) == 0;
 
-            var plan = p.Settings.PedalOwnLap && _own != null ? _own : _map;
+            var plan = _tpl ?? (p.Settings.PedalOwnLap && _own != null ? _own : _map);
             bool show = driving && racing && plan != null;
             p.SetProp("CAS.Pedal.Show", show);
             p.SetProp("CAS.Pedal.Hint", driving && racing && plan == null && _length > 200
@@ -124,7 +133,8 @@ namespace CASCommunity
                 : driving && racing && p.Settings.PedalOwnLap && DateTime.UtcNow < _msgUntil ? _msg : "");
             p.SetProp("CAS.Pedal.LapInfo", _own?.Meta?.Text() ?? "");
             p.SetProp("CAS.Pedal.Cloud", _cloud);
-            p.SetProp("CAS.Pedal.Source", plan == null ? "" : plan.OwnLap ? "own lap " + Fmt(plan.LapTime) : "track map");
+            p.SetProp("CAS.Pedal.Source", plan == null ? "" : plan == _tpl ? _tplName + " " + Fmt(plan.LapTime) : plan.OwnLap ? "own lap " + Fmt(plan.LapTime) : "track map");
+            p.SetProp("CAS.Pedal.Template", _tpl != null ? _tplName : "");
             if (!show) { _coach.Reset(); return; }
 
             _coach.WarnSeconds = p.Settings.PedalWarnSeconds;
@@ -172,7 +182,7 @@ namespace CASCommunity
             }
             catch (Exception e) { _mapNote = e.Message; Log(e); }
             if (sameLap) return;
-            _rec.Reset(); _coach.Reset(); _own = null; _lastLap = "";
+            _rec.Reset(); _coach.Reset(); _own = null; _tpl = null; _tplId = _tplName = ""; _lastLap = "";
             _slot = new LapSlot { Track = Safe(track), Car = Safe(car), Wet = wet }; _ver++; _cloud = "";
             try
             {
@@ -182,6 +192,33 @@ namespace CASCommunity
             }
             catch (Exception e) { Log(e); }
         }
+
+        /// <summary>The race engineer: this lap against the lap the arrow follows (a team mate's or my best),
+        /// before a faster lap becomes the new reference.</summary>
+        private void Engineer(CASPlugin p, SpeedPlan lap)
+        {
+            var r = _tpl ?? _own;
+            if (r == null) { _engineer = ""; return; }
+            string lang = EngineerVoice.Lang(p.Settings.EngineerLang);
+            string name = r == _tpl ? _tplName : "";
+            string text = LapEngineer.Say(r, lap, LapEngineer.Compare(r, lap), name, lang == "de");
+            _engineer = text == "" ? "" : Fmt(lap.LapTime) + ": " + text;
+            p.SetProp("CAS.Engineer.Text", _engineer);
+            if (p.Settings.EngineerVoice) _voice.Speak(text, lang, (int)p.Settings.EngineerVolume);
+        }
+
+        /// <summary>Settings page.</summary>
+        public void TestVoice(PluginSettings s)
+        {
+            string lang = EngineerVoice.Lang(s.EngineerLang);
+            _voice.Speak(lang == "de" ? "Hallo, hier ist dein Renningenieur. Verloren: Kurve 5 rechts, 2 Zehntel, 15 Meter zu früh gebremst."
+                                      : "Hello, this is your race engineer. Lost: turn 5 right, 2 tenths, 15 metres too early on the brakes.", lang, (int)s.EngineerVolume);
+        }
+
+        public string EngineerStatus() => (_engineer != "" ? _engineer : "nothing said yet - needs a stored lap, then every clean lap")
+                                          + (_voice.Status != "" ? "\n" + _voice.Status : "");
+
+        public void Stop() => _voice.Dispose();
 
         private void Take(SpeedPlan lap)
         {
@@ -230,22 +267,33 @@ namespace CASCommunity
                 _incoming = null;
                 if (got.Item1 == _ver)           // nothing changed meanwhile (else it is asked again)
                 {
-                    var lap = SpeedPlan.FromJson(got.Item2, _length);
+                    var r = got.Item2;
+                    if (r.DropMine) { _own = null; try { if (_file != null && File.Exists(_file)) File.Delete(_file); } catch (Exception e) { Log(e); } }
+                    var lap = r.Faster == null ? null : SpeedPlan.FromJson(r.Faster, _length);
                     if (lap != null) { lap.UseBendsOf(_map); _own = lap; WriteOwn(); }
+                    if (r.TemplateId == "") { if (_tpl != null) Say("your own lap again"); _tpl = null; _tplId = _tplName = ""; }
+                    else if (r.Template != null)
+                    {
+                        var t = SpeedPlan.FromJson(r.Template, _length);
+                        t?.UseBendsOf(_map);
+                        _tpl = t; _tplId = t == null ? "" : r.TemplateId; _tplName = r.TemplateName;
+                        if (t != null) Say("template: " + _tplName + " " + Fmt(t.LapTime));
+                    }
                 }
             }
             var s = p.Settings;
             long me = p.Field.Me?.UserId ?? 0;
             if (_key == "" || _busy) return;
+            if (!s.PedalCloud || !p.Link.Linked || me != s.LinkedIracingId) { _tpl = null; _tplId = _tplName = ""; }
             if (!s.PedalCloud) { _cloud = ""; _synced = -1; return; }
             if (!p.Link.Linked) { _cloud = "not connected - this lap is only on this PC"; _synced = -1; return; }
             if (me != s.LinkedIracingId) { _cloud = "not used (this is not " + s.LinkedName + "'s iRacing account)"; _synced = -1; return; }
             LapSlot? del = null;
             lock (_delete) if (_delete.Count > 0) del = _delete[0];
-            if ((_synced == _ver && del == null) || DateTime.UtcNow < _retryAt) return;
+            if ((_synced == _ver && del == null && DateTime.UtcNow < _pollAt) || DateTime.UtcNow < _retryAt) return;
 
             _busy = true;
-            int ver = _ver; var slot = _slot; var mine = _own; double len = _length; string token = s.ClsToken;
+            int ver = _ver; var slot = _slot; var mine = _own; double len = _length; string token = s.ClsToken, have = _tplId;
             bool may = mine?.Meta == null || mine.Meta.CustId == 0 || mine.Meta.CustId == me;
             var cls = new ClsClient { BaseUrl = s.ClsUrl };
             var cloud = new LapCloud { Send = (m, path, body) => cls.SendAuthAsync(m, path, body, token, CancellationToken.None) };
@@ -261,9 +309,8 @@ namespace CASCommunity
                     }
                     else
                     {
-                        r = await cloud.Sync(slot, mine, may, len).ConfigureAwait(false);
-                        if (r.Faster != null) _incoming = Tuple.Create(ver, r.Faster);
-                        if (r.Ok) _synced = ver;
+                        r = await cloud.Sync(slot, mine, may, len, have).ConfigureAwait(false);
+                        if (r.Ok) { _incoming = Tuple.Create(ver, r); _synced = ver; _pollAt = DateTime.UtcNow.AddSeconds(45); }
                     }
                     _cloud = r.Note;
                     if (!r.Ok) _retryAt = DateTime.UtcNow.AddSeconds(60);

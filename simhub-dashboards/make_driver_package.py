@@ -54,7 +54,12 @@ bestaetigen (bei league.simracing-hub.com angemeldet). Die Seite zeigt dann dein
 das Overlay im Rennen dein CR, wenn das Rennen jetzt enden wuerde, und nach jedem Boxenstopp gehen
 deine Reifenwerte an CLS (fuer den Stream) - nur fuer deinen eigenen iRacing-Account.
 Auch deine Runde fuer den Pfeil wird dann in CLS gespeichert (mit Setup-Name, Sprit, Temperatur;
-nur fuer dich, auf jedem PC da). Beides laesst sich auf der Seite abschalten.
+auf jedem PC da). Du findest sie auf league.simracing-hub.com/simhub/laps. Faehrst du fuer
+CAS-Tech Performance / Endurance, sehen Teamkollegen sie auch (dort abschaltbar), und du kannst
+nach der Runde eines Teamkollegen fahren (league.simracing-hub.com/simhub/team).
+Reifenwerte und Runden lassen sich auf der Plugin-Seite abschalten.
+NEU: Renningenieur - auf der Plugin-Seite "Speak after each clean lap" einschalten: Eine Stimme
+sagt dir nach jeder sauberen Runde, in welchen Kurven du verloren / gewonnen hast und warum.
 
 ENGLISH
 -------
@@ -77,8 +82,12 @@ Auto start (once): Dash Studio -> "Overlays" tab -> create an overlay layout wit
 SimHub never starts an overlay by itself without a layout.
 Optional: plugin page -> "Connect to CLS", confirm the code in your browser; then the page
 shows your CAS Rating, the overlay your CR if the race ended now, and your tire wear goes to CLS after each pit stop (for the stream), only for your own account.
-Your lap for the arrow is then kept in CLS too (with setup name, fuel, temperature; only for you,
-on every PC). Both can be switched off on the plugin page.
+Your lap for the arrow is then kept in CLS too (with setup name, fuel, temperature;
+on every PC): league.simracing-hub.com/simhub/laps. CAS-Tech Performance / Endurance drivers share
+them with the team (can be switched off there) and can drive by a team mate's lap (/simhub/team).
+Tire wear and laps can be switched off on the plugin page.
+NEW: race engineer - switch on "Speak after each clean lap" on the plugin page: a voice tells you
+after each clean lap in which corners you lost / gained time, and why.
 
 Already had "SimHub Pro Dash"? The installer takes it out (User.SimHubProDash.dll.old).
 Source: https://github.com/halvar20000/iracing-overlays/tree/main/simhub-dashboards

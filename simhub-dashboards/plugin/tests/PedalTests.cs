@@ -56,8 +56,8 @@ static class PedalTests
         return r;
     }
 
-    /// <summary>The copy in CLS. PEDAL_CLS=http://127.0.0.1:5999 = against the real route
-    /// (league-manager/scripts/lm_test_simhub_lap_server.ts), else a small stand-in.</summary>
+    /// <summary>The copy in CLS. PEDAL_CLS=http://127.0.0.1:5999 = against a local CLS
+    /// (token cls_rl_test = the driver, seeded), else a small stand-in.</summary>
     static void Cloud(Action<bool, string> ok, SpeedPlan good)
     {
         var m = new LapMeta { Setup = "Sprint_v3", Modified = true, FuelL = 34.24, TrackC = 28.4, Wetness = 4, CustId = 7, At = "2026-12-27T10:00:00.0000000Z" };
@@ -68,15 +68,15 @@ static class PedalTests
         var old = Newtonsoft.Json.Linq.JObject.Parse(good.ToJson()); old.Remove("meta");
         ok(SpeedPlan.FromJson(old.ToString(), 4000)?.Meta == null, "PH3 a lap of 0.6 still loads");
 
-        var db = new Dictionary<string, string>(); int posts = 0; string url = Environment.GetEnvironmentVariable("PEDAL_CLS");
+        var db = new Dictionary<string, string>(); var gone = new List<double>(); int posts = 0; string url = Environment.GetEnvironmentVariable("PEDAL_CLS");
         LapCloud C(string token) => new LapCloud { Send = (method, path, body) => {
             if (method == "POST") posts++;
             if (!string.IsNullOrEmpty(url)) return new ClsClient { BaseUrl = url }.SendAuthAsync(method, path, body, token, default);
             if (token != "cls_rl_test") return System.Threading.Tasks.Task.FromResult((401, "{}"));
-            string key = path;
+            string key = path.Split(new[] { "&mine=", "&have=" }, StringSplitOptions.None)[0];
             if (method == "POST") { var o = Newtonsoft.Json.Linq.JObject.Parse(body); key = LapCloud.Path + new LapSlot { Track = (string)o["track"], Car = (string)o["car"], Wet = (bool)o["wet"] }.Query; db[key] = o["lap"].ToString(); }
-            if (method == "DELETE") db.Remove(key);
-            return System.Threading.Tasks.Task.FromResult((200, "{\"ok\":true,\"lap\":" + (db.TryGetValue(key, out var l) ? l : "null") + "}"));
+            if (method == "DELETE" && db.TryGetValue(key, out var dl)) { gone.Add((double)Newtonsoft.Json.Linq.JObject.Parse(dl)["lapTime"]); db.Remove(key); }
+            return System.Threading.Tasks.Task.FromResult((200, "{\"ok\":true,\"lap\":" + (db.TryGetValue(key, out var l) ? l : "null") + ",\"deleted\":" + Newtonsoft.Json.JsonConvert.SerializeObject(gone) + "}"));
         } };
         var c = C("cls_rl_test"); var dry = new LapSlot { Track = "spa_2024_up", Car = "porsche992cup" }; var wet = dry; wet.Wet = true;
         LapCloud.Result Sync(LapSlot s, SpeedPlan p, bool may = true) => c.Sync(s, p, may, 4000).GetAwaiter().GetResult();
@@ -91,7 +91,59 @@ static class PedalTests
         r = Sync(dry, slow); ok(r.Faster != null && posts == 1, "PI7 CLS has the faster lap: loaded, not overwritten");
         r = Sync(dry, fast); ok(r.Ok && r.Faster == null && posts == 2 && SpeedPlan.FromJson(Sync(dry, null).Faster, 4000).LapTime == fast.LapTime, "PI8 mine is faster: replaces it");
         ok(c.Delete(dry).GetAwaiter().GetResult().Ok && Sync(dry, null).Faster == null, "PI9 forget deletes it in CLS too");
+        r = Sync(dry, fast); ok(r.Ok && r.DropMine && posts == 2, "PI11 a deleted lap does not come back from this PC: " + r.Note);
+        var newer = SpeedPlan.FromJson(good.ToJson(), 4000); newer.LapTime -= 0.5;
+        r = Sync(dry, newer); ok(r.Ok && !r.DropMine && posts == 3 && Sync(dry, newer).Note == "saved in CLS", "PI12 a new lap after deleting is taken: " + r.Note);
+        if (!string.IsNullOrEmpty(url))       // the seed gives this driver a team mate's lap as template on "tpl_track"
+        {
+            var ts = new LapSlot { Track = "tpl_track", Car = "porsche992cup" };
+            var mate = C("cls_rl_mate"); mate.Sync(ts, good, true, 4000).GetAwaiter().GetResult();
+            r = Sync(ts, null); var tp = r.Template == null ? null : SpeedPlan.FromJson(r.Template, 4000);
+            ok(r.TemplateName == "Mia Mate" && tp != null && Math.Abs(tp.LapTime - good.LapTime) < 1e-6 && r.Faster == null, "PJ1 the team mate's lap is the template, not my lap: " + r.TemplateName);
+            var again = c.Sync(ts, null, true, 4000, r.TemplateId).GetAwaiter().GetResult();
+            ok(again.TemplateId == r.TemplateId && again.Template == null, "PJ2 not sent twice");
+            mate.Sync(ts, fast, true, 4000).GetAwaiter().GetResult();
+            again = c.Sync(ts, null, true, 4000, r.TemplateId).GetAwaiter().GetResult();
+            ok(again.Template != null && again.TemplateId != r.TemplateId, "PJ3 the mate got faster: new template");
+            ok(C("cls_rl_out").Sync(ts, null, true, 4000).GetAwaiter().GetResult().TemplateId == "", "PJ4 a driver outside the team gets none");
+        }
         c = C("wrong"); r = Sync(dry, good); ok(!r.Ok && r.Note.Contains("connect again"), "PI10 unknown key: " + r.Note);
+    }
+
+    /// <summary>The race engineer: known changes to one bend have to come back with place, amount and cause.</summary>
+    static void Engineer(Action<bool, string> ok, SpeedPlan p)
+    {
+        SpeedPlan Copy() { var q = SpeedPlan.FromJson(p.ToJson(), p.Length); q.Bends = p.Bends; return q; }
+        void Time(SpeedPlan q) => q.LapTime = q.V.Sum(x => q.Ds / x);
+        var refLap = Copy(); Time(refLap); int n = p.N;
+        ok(LapEngineer.Compare(refLap, refLap).All(b => Math.Abs(b.Delta) < 1e-9 && b.Why == ""), "PK1 same lap: nothing");
+        // the hardest braking zone of the lap: brake 40 m earlier (speed curve of the braking pulled forward)
+        int slow = 0; double drop = 0;
+        for (int i = 60; i < n - 60; i++) if (refLap.V[i - 40] - refLap.V[i] > drop) { drop = refLap.V[i - 40] - refLap.V[i]; slow = i; }
+        int start = slow; while (refLap.Pedal[start - 1] < -0.08) start--; int end = slow; while (refLap.Pedal[end + 1] < -0.08) end++;
+        var early = Copy(); int sh = (int)Math.Round(40 / p.Ds);
+        for (int i = start - sh; i <= end; i++) { int j = Math.Min(end, i + sh); early.V[i] = refLap.V[j]; early.Pedal[i] = refLap.Pedal[j]; }
+        Time(early);
+        var rep = LapEngineer.Compare(refLap, early); var worst = rep.OrderByDescending(b => b.Delta).First();
+        ok(Math.Abs(rep.Sum(b => b.Delta) - (early.LapTime - refLap.LapTime)) < 0.02, $"PK2 the bends add up to the lap: {rep.Sum(b => b.Delta):0.000} / {early.LapTime - refLap.LapTime:0.000}");
+        ok(worst.Why == "brake-early" && Math.Abs(worst.Amount - 40) <= 8 && worst.Delta > 0.9 * (early.LapTime - refLap.LapTime), $"PK3 braked 40 m early: {worst.Why} {worst.Amount:0} m, {worst.Delta:0.000} s, bend {worst.From}-{worst.To}");
+        string de = LapEngineer.Say(refLap, early, rep, "", true), en = LapEngineer.Say(refLap, early, rep, "Mia Mate", false);
+        ok(de.Contains("langsamer als deine Bestzeit") && de.Contains("zu früh gebremst") && de.Contains("Verloren: Kurve"), "PK4 " + de);
+        ok(en.Contains("slower than Mia Mate") && en.Contains("too early on the brakes"), "PK5 " + en);
+        ok(LapEngineer.Say(early, refLap, LapEngineer.Compare(early, refLap), "", true).Contains("später gebremst"), "PK6 " + LapEngineer.Say(early, refLap, LapEngineer.Compare(early, refLap), "", true));
+        // 10 km/h slower through another bend
+        var b2 = p.Bends.Where(b => b.Exit > b.Entry && Math.Abs(b.Entry * n - slow) > n / 5).OrderByDescending(b => b.TurnDeg).First();
+        var mid = Copy(); for (int i = (int)(b2.Entry * n) - 5; i <= (int)(b2.Exit * n) + 5; i++) mid.V[i] -= 10 / 3.6; Time(mid);
+        var r2 = LapEngineer.Compare(refLap, mid).OrderByDescending(b => b.Delta).First();
+        ok(r2.Why == "slow-mid" && Math.Abs(r2.Amount - 10) < 2 && r2.From <= b2.Num && r2.To >= b2.Num, $"PK7 10 km/h slower in bend {b2.Num}: {r2.Why} {r2.Amount:0.0}, bend {r2.From}-{r2.To}");
+        var cool = Copy(); for (int i = 0; i < n; i++) cool.V[i] *= 0.9; Time(cool);
+        ok(LapEngineer.Say(refLap, cool, LapEngineer.Compare(refLap, cool), "", true) == "", "PK8 no word after a slow lap");
+        // the other lap sampled differently
+        var fine = Copy(); fine.V = Enumerable.Range(0, 2 * n).Select(i => refLap.V[i / 2]).ToArray(); fine.Pedal = Enumerable.Range(0, 2 * n).Select(i => refLap.Pedal[i / 2]).ToArray();
+        ok(LapEngineer.Compare(refLap, fine).All(b => Math.Abs(b.Delta) < 0.03), "PK9 another grid");
+        var dump = Environment.GetEnvironmentVariable("PEDAL_DUMP");
+        if (!string.IsNullOrEmpty(dump)) { File.WriteAllText(Path.Combine(dump, "lapA.json"), early.ToJson()); File.WriteAllText(Path.Combine(dump, "lapB.json"), refLap.ToJson()); }
+        Console.WriteLine("  engineer: " + de);
     }
 
     public static void All(Action<bool, string> ok)
@@ -153,6 +205,7 @@ r.Lap.UseBendsOf(p);
             var b0 = p.Bends.First(b => b.Entry * L > z * p.Ds);
             var near = new CornerCoach().Advise(p, b0.Entry - 20 / L, 40, 0);
             ok(b0.Dir == 1 && near.Angle >= 35 && near.Bend.Num == b0.Num, "PF7 Rettifilo first goes RIGHT");
+            Engineer(ok, p);
         }
 
         // recorder: dirty laps are not taken
@@ -172,6 +225,7 @@ r.Lap.UseBendsOf(p);
             ok(Lap(null, 0, 300) == null, "PG4 a jump (reset to the pits) spoils it");
             ok(SpeedPlan.FromJson("{broken", 4000) == null && SpeedPlan.FromJson(good.ToJson(), 5000) == null && SpeedPlan.FromJson(good.ToJson(), 4010) != null, "PG5 broken / other length refused");
             Cloud(ok, good);
+
         }
     }
 }

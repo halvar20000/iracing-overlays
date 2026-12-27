@@ -44,6 +44,12 @@ namespace CASCommunity
         /// <summary>Keep my laps in CLS too (needs the CLS connection): same lap on every PC.</summary>
         public bool PedalCloud { get; set; } = true;
 
+        // ---- race engineer (after each lap, spoken) ----
+        public bool EngineerVoice { get; set; } = false;
+        /// <summary>"auto" (Windows' language), "de" or "en".</summary>
+        public string EngineerLang { get; set; } = "auto";
+        public double EngineerVolume { get; set; } = 100;
+
         // ---- fuel ----
         /// <summary>Extra laps of fuel to target beyond the exact finish (safety margin).</summary>
         public double FuelMarginLaps { get; set; } = 0.5;

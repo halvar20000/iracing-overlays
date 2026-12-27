@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
@@ -74,7 +75,15 @@ namespace CASCommunity.Core
 
         public const string Path = "/api/simhub/lap";
 
-        public class Result { public bool Ok; public string Note = ""; public string Faster; /* the CLS lap when it is faster than mine */ }
+        public class Result
+        {
+            public bool Ok; public string Note = "";
+            public string Faster;            // the CLS lap when it is faster than mine
+            public bool DropMine;            // the driver deleted this very lap in CLS (or on another PC)
+            // a team mate's lap chosen on the CLS team page
+            public string TemplateId = "", TemplateName = "";
+            public string Template;          // its samples; null = the plugin already has this one
+        }
 
         public async Task<Result> Delete(LapSlot s)
         {
@@ -82,22 +91,33 @@ namespace CASCommunity.Core
             return new Result { Ok = st == 200, Note = st == 200 ? "deleted" : Why(st) };
         }
 
-        public async Task<Result> Sync(LapSlot s, SpeedPlan mine, bool mayUpload, double length)
+        public async Task<Result> Sync(LapSlot s, SpeedPlan mine, bool mayUpload, double length, string haveTemplate = "")
         {
-            var (st, body) = await Send("GET", Path + s.Query, null).ConfigureAwait(false);
+            var (st, body) = await Send("GET", Path + s.Query + (mine == null ? "" : "&mine=" + mine.LapTime.ToString("R", CultureInfo.InvariantCulture)) + (haveTemplate == "" ? "" : "&have=" + Uri.EscapeDataString(haveTemplate)), null).ConfigureAwait(false);
             if (st != 200) return new Result { Note = Why(st) };
-            JToken lap;
-            try { lap = JObject.Parse(body)["lap"]; } catch { return new Result { Note = "CLS answered something else" }; }
+            JObject o;
+            try { o = JObject.Parse(body); } catch { return new Result { Note = "CLS answered something else" }; }
+            var r = new Result { Ok = true };
+            if (o["template"] is JObject t)
+            {
+                r.TemplateId = (string)t["id"] ?? ""; r.TemplateName = (string)t["name"] ?? "";
+                if (t["lap"] is JObject tl) r.Template = tl.ToString(Formatting.None);
+            }
+            if (mine != null && o["deleted"] is JArray gone && gone.Any(x => Same((double)x, mine.LapTime))) { r.DropMine = true; r.Note = "deleted in CLS"; mine = null; }
+            var lap = o["lap"];
             var theirs = lap is JObject ? SpeedPlan.FromJson(lap.ToString(Formatting.None), length) : null;
-            if (theirs != null && (mine == null || theirs.LapTime < mine.LapTime - 0.0005))
-                return new Result { Ok = true, Note = "loaded from CLS", Faster = lap.ToString(Formatting.None) };
-            if (mine == null) return new Result { Ok = true, Note = "no lap in CLS yet" };
-            if (theirs != null && Math.Abs(theirs.LapTime - mine.LapTime) <= 0.0005) return new Result { Ok = true, Note = "saved in CLS" };
-            if (!mayUpload) return new Result { Ok = true, Note = "not saved (driven by another iRacing account)" };
-            var o = new JObject { ["track"] = s.Track, ["car"] = s.Car, ["wet"] = s.Wet, ["lap"] = JObject.Parse(mine.ToJson()) };
-            (st, body) = await Send("POST", Path, o.ToString(Formatting.None)).ConfigureAwait(false);
-            return new Result { Ok = st == 200, Note = st == 200 ? "saved in CLS" : Why(st) };
+            if (theirs != null && (mine == null || theirs.LapTime < mine.LapTime - 0.0005)) { r.Note = "loaded from CLS"; r.Faster = lap.ToString(Formatting.None); return r; }
+            if (mine == null) { if (r.Note == "") r.Note = "no lap in CLS yet"; return r; }
+            var time = o["lapTime"];         // the samples are left out when it is this very lap
+            if ((theirs != null && Same(theirs.LapTime, mine.LapTime)) || (time?.Type == JTokenType.Float && Same((double)time, mine.LapTime)) || (time?.Type == JTokenType.Integer && Same((double)time, mine.LapTime))) { r.Note = "saved in CLS"; return r; }
+            if (!mayUpload) { r.Note = "not saved (driven by another iRacing account)"; return r; }
+            var send = new JObject { ["track"] = s.Track, ["car"] = s.Car, ["wet"] = s.Wet, ["lap"] = JObject.Parse(mine.ToJson()) };
+            (st, body) = await Send("POST", Path, send.ToString(Formatting.None)).ConfigureAwait(false);
+            r.Ok = st == 200; r.Note = st == 200 ? "saved in CLS" : Why(st);
+            return r;
         }
+
+        private static bool Same(double a, double b) => Math.Abs(a - b) < 0.0006;
 
         private static string Why(int st) => st == 401 ? "CLS refused the key - connect again" : st == 404 ? "CLS does not know laps yet" : "CLS error " + st;
     }

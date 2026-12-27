@@ -59,7 +59,7 @@ simhub-dashboards/
 │   ├── tests/                  # dotnet run (offline) / dotnet run -- --live (CLS)
 │   ├── refs/                   # (gitignored) copy of the SimHub folder for off-PC builds
 │   ├── SectorModule.cs         # live S1/S2/S3 sector timing
-│   ├── PedalModule.cs          # pedal arrow (CAS.Pedal.*), logic in Core/CornerCoach.cs
+│   ├── PedalModule.cs          # pedal arrow (CAS.Pedal.*), logic in Core/CornerCoach.cs; race engineer: Core/LapEngineer.cs + EngineerVoice.cs
 │   ├── tools/                  # TrackSync: track maps vs race logs -> Assets/track_sync.json
 │   ├── AssemblyInfo.cs
 │   └── BUILD.md                # compile in Visual Studio + install into SimHub

@@ -138,6 +138,7 @@ namespace CASCommunity
         public void End(PluginManager pluginManager)
         {
             RaceControl?.Stop();
+            Pedal?.Stop();
             Link?.Cancel();
             this.SaveCommonSettings("GeneralSettings", Settings);
         }
@@ -196,6 +197,26 @@ namespace CASCommunity
             forget.Margin = new Thickness(0, 4, 0, 4);
             forget.Click += (s, e) => Pedal?.Forget();
             root.Children.Add(forget);
+            var pick = FlatButton("Drive by a team mate's lap (opens CLS)", false);
+            pick.HorizontalAlignment = HorizontalAlignment.Left;
+            pick.Margin = new Thickness(0, 4, 0, 4);
+            pick.Click += (s, e) => ClsLink.OpenBrowser((Settings.ClsUrl ?? Core.ClsClient.DefaultUrl).TrimEnd('/') + "/simhub/team");
+            root.Children.Add(pick);
+
+            root.Children.Add(Section("Race engineer (after each lap: where you lost / gained)"));
+            var engStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), Margin = new Thickness(0, 0, 0, 6) };
+            root.Children.Add(engStatus);
+            var engOn = new CheckBox { Content = "Speak after each clean lap (Windows voice)", IsChecked = Settings.EngineerVoice, Margin = new Thickness(0, 2, 0, 2) };
+            engOn.Checked += (s, e) => { Settings.EngineerVoice = true; Save(); };
+            engOn.Unchecked += (s, e) => { Settings.EngineerVoice = false; Save(); };
+            root.Children.Add(engOn);
+            root.Children.Add(TextRow("Language: auto, de or en", Settings.EngineerLang, v => Settings.EngineerLang = (v ?? "").Trim().ToLowerInvariant() == "de" ? "de" : (v ?? "").Trim().ToLowerInvariant() == "en" ? "en" : "auto"));
+            root.Children.Add(NumberRow("Volume (0-100)", Settings.EngineerVolume, v => Settings.EngineerVolume = v));
+            var engTest = FlatButton("Test the voice", false);
+            engTest.HorizontalAlignment = HorizontalAlignment.Left;
+            engTest.Margin = new Thickness(0, 4, 0, 4);
+            engTest.Click += (s, e) => Pedal?.TestVoice(Settings);
+            root.Children.Add(engTest);
 
             // ---- CLS connection: logo, the driver's CAS Rating, pit stop data ----
             var clsHead = new DockPanel { Margin = new Thickness(0, 14, 0, 6), LastChildFill = true };
@@ -264,6 +285,7 @@ namespace CASCommunity
                                + (Field.SubsessionId > 0 ? " · subsession " + Field.SubsessionId : " · no hosted session"))
                               + "\n" + (RaceControl?.StatusLine() ?? "");
                 pedalStatus.Text = Pedal?.StatusLine() ?? "";
+                engStatus.Text = Pedal?.EngineerStatus() ?? "";
                 var lines = new List<string>();
                 foreach (var m in RaceControl?.History(10) ?? new List<Core.RcMessage>())
                     lines.Add((m.SentLocalUtc.Year < 2000 ? "--:--" : m.SentLocalUtc.ToLocalTime().ToString("HH:mm:ss"))

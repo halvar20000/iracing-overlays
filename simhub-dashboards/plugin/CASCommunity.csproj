@@ -45,6 +45,7 @@
     <Compile Remove="tools/**" />
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.Net.Http" />
+    <Reference Include="System.Speech" />
   </ItemGroup>
 
   <!-- CLS + CAS Rating logos for the plugin page (embedded, no files next to the DLL) -->

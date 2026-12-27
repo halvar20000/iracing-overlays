@@ -191,6 +191,19 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 27, 2026, later (race engineer + team laps, plugin 0.8.0, CLS v2.93.0; Thomas):**
+CLS pages /simhub/laps (My laps: list, chart, delete, share switch), /simhub/team (drivers of the
+CAS-Tech Performance / Endurance teams, "Als Vorlage" = the arrow follows a team mate's lap; the
+plugin asks every 45 s). Deleted lap = its lap time stays in CLS, the plugin drops that very lap
+(LapCloud.Result.DropMine). NEW Core/LapEngineer.cs: clean lap against the lap the arrow follows
+(template, else own best BEFORE the new one is taken), per bend (closer than 60 m = one place):
+time, cause (braked early / late, slower in the corner, late on the throttle); at most 2 losses +
+1 gain, silent when > 5 % slower. EngineerVoice.cs = Windows' System.Speech (offline, no Claude, no
+cost), OFF by default, language auto / de / en, CAS.Engineer.Text. Bend numbers = OUR geometry
+numbers (as 5012), can differ from the official ones. Tests PI11-12, PK1-9; PJ1-4 only with
+PEDAL_CLS + a seeded CLS (was run: real Next dev server on a throwaway Postgres). NOT tried in
+SimHub: the voice, templates while driving.
+
 **December 27, 2026 (pedal arrow, plugin 0.7.0 - Thomas drove it: "genial"):** colour + arrow
 work in real SimHub. He never saw "= new reference": it was only on the plugin page -> CAS.Pedal.Hint
 now shows it on the overlay for 6 s, with the reason when a lap is not learned (until there is an own
@@ -200,7 +213,7 @@ shown only - key stays track + car + dry / wet (Thomas's rule, never a second re
 fuel). LapCloud = the same lap in CLS (GET / POST / DELETE /api/simhub/lap, AppSetting `simlap:`,
 the faster lap wins on both sides, Forget deletes it there too; only connected + own iRacing id;
 setting PedalCloud). Needs CLS v2.92.0. tests PH / PI: PEDAL_CLS=http://127.0.0.1:5999 runs them
-against the real route (league-manager/scripts/lm_test_simhub_lap_server.ts, gitignored). NOT done:
+against the real route (a local CLS). NOT done:
 fuel weight / temperature do not move the braking point yet (full tank = red comes a bit late).
 CLS v2.92.0 DEPLOYED and driver zip 0.7.0 with the arrow (DASHBOARDS) with Thomas's OK.
 
