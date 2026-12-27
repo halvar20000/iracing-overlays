@@ -13,3 +13,5 @@ plugin/refs/
 plugin/tests/bin/
 plugin/tests/obj/
 dist_driver/
+plugin/tools/bin/
+plugin/tools/obj/

@@ -1,4 +1,4 @@
-"""Build the driver download CAS-SimHub-Plugin.zip (plugin + Race Control dashboards only).
+"""Build the driver download CAS-SimHub-Plugin.zip (plugin, Race Control dashboards, pedal arrow).
 
     python3 make_driver_package.py            -> dist_driver/CAS-SimHub-Plugin.zip
     python3 make_driver_package.py --upload   -> also to the GitHub release "simhub-plugin"
@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = "halvar20000/iracing-overlays"
 TAG = "simhub-plugin"
 NAME = "CAS-SimHub-Plugin"
-DASHBOARDS = ["CAS Race Control.simhubdash", "CAS Race Control Screen.simhubdash"]
+DASHBOARDS = ["CAS Race Control.simhubdash", "CAS Race Control Screen.simhubdash", "CAS Pedal Arrow.simhubdash"]
 
 README = """CAS Community SimHub plugin {ver}
 ===================================
@@ -37,6 +37,11 @@ Installation:
      sonst zeigt das Overlay "no iRacing data".
   4. Dash Studio: "CAS Race Control" (Overlay, auch VR) oder
      "CAS Race Control Screen" (fuer ein Extra-Display / Tablet).
+     NEU: "CAS Pedal Arrow" (Overlay) - ein Pfeil zeigt dir, was die Fuesse tun sollen:
+     gruen = Gas (dunkler = mehr), weiss = kein Gas, rot = bremsen (tiefer = mehr).
+     Er richtet sich zuerst nach der Streckenkarte, dann nach deiner schnellsten sauberen
+     Runde (eine pro Strecke + Auto, trocken und nass getrennt). Mit vollem Tank oder
+     staerkerem Regen frueher bremsen, als er anzeigt.
   5. Overlay automatisch starten (einmalig): Dash Studio -> Reiter "Overlays" ->
      Overlay-Layout anlegen, "CAS Race Control" hinzufuegen und platzieren, speichern,
      beim Layout den Auto-Start (fuer iRacing) einschalten. Ohne Layout startet
@@ -48,6 +53,8 @@ Optional: auf der Seite "CAS Community" -> "Connect to CLS", den Code im Browser
 bestaetigen (bei league.simracing-hub.com angemeldet). Die Seite zeigt dann dein CAS Rating,
 das Overlay im Rennen dein CR, wenn das Rennen jetzt enden wuerde, und nach jedem Boxenstopp gehen
 deine Reifenwerte an CLS (fuer den Stream) - nur fuer deinen eigenen iRacing-Account.
+Auch deine Runde fuer den Pfeil wird dann in CLS gespeichert (mit Setup-Name, Sprit, Temperatur;
+nur fuer dich, auf jedem PC da). Beides laesst sich auf der Seite abschalten.
 
 ENGLISH
 -------
@@ -61,11 +68,17 @@ Install: close SimHub (also from the tray), unzip, double-click
 "CAS Community" plugin. Select iRacing as the game at the top of SimHub.
 Dash Studio: "CAS Race Control" (overlay, also VR) or
 "CAS Race Control Screen" (extra display).
+NEW: "CAS Pedal Arrow" (overlay) - one arrow for your feet: green = throttle (darker = more),
+white = no throttle, red = brake (deeper = more). First from the track map, then from your own
+fastest clean lap (one per track + car, dry and wet separately). With a full tank or in heavier
+rain brake earlier than it shows.
 Auto start (once): Dash Studio -> "Overlays" tab -> create an overlay layout with
 "CAS Race Control", place it, save, switch the layout's auto start on (for iRacing).
 SimHub never starts an overlay by itself without a layout.
 Optional: plugin page -> "Connect to CLS", confirm the code in your browser; then the page
 shows your CAS Rating, the overlay your CR if the race ended now, and your tire wear goes to CLS after each pit stop (for the stream), only for your own account.
+Your lap for the arrow is then kept in CLS too (with setup name, fuel, temperature; only for you,
+on every PC). Both can be switched off on the plugin page.
 
 Already had "SimHub Pro Dash"? The installer takes it out (User.SimHubProDash.dll.old).
 Source: https://github.com/halvar20000/iracing-overlays/tree/main/simhub-dashboards
@@ -97,7 +110,7 @@ def build():
 
 
 def upload(path, ver):
-    notes = (f"CAS Community SimHub plugin {ver} - plugin + Race Control dashboards for drivers.\n\n"
+    notes = (f"CAS Community SimHub plugin {ver} - plugin, Race Control dashboards and the pedal arrow for drivers.\n\n"
              "Download CAS-SimHub-Plugin.zip, unzip, close SimHub, double-click "
              "\"Install CAS Plugin.bat\".")
     have = subprocess.run(["gh", "release", "view", TAG, "-R", REPO], capture_output=True).returncode == 0

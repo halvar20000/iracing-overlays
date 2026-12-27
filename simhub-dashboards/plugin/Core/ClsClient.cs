@@ -77,6 +77,18 @@ namespace CASCommunity.Core
             }
         }
 
+        /// <summary>Any method with the driver's token (the laps of the pedal arrow).</summary>
+        public async Task<(int status, string body)> SendAuthAsync(string method, string path, string json, string bearer, CancellationToken ct)
+        {
+            using (var req = new HttpRequestMessage(new HttpMethod(method), Url(path)))
+            {
+                if (json != null) req.Content = new StringContent(json, Encoding.UTF8, "application/json");
+                req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", bearer);
+                using (var r = await Http.SendAsync(req, ct).ConfigureAwait(false))
+                    return ((int)r.StatusCode, await r.Content.ReadAsStringAsync().ConfigureAwait(false));
+            }
+        }
+
         public Task<(int status, string body)> PairStart(CancellationToken ct)
             => PostJsonAsync("/api/simhub/pair/start", "{\"client\":\"simhub/" + PluginVersion.Value + "\"}", null, ct);
 
@@ -96,6 +108,6 @@ namespace CASCommunity.Core
 
     public static class PluginVersion
     {
-        public const string Value = "0.5.1";
+        public const string Value = "0.7.0";
     }
 }

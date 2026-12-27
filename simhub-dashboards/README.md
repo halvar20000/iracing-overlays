@@ -59,11 +59,14 @@ simhub-dashboards/
 │   ├── tests/                  # dotnet run (offline) / dotnet run -- --live (CLS)
 │   ├── refs/                   # (gitignored) copy of the SimHub folder for off-PC builds
 │   ├── SectorModule.cs         # live S1/S2/S3 sector timing
+│   ├── PedalModule.cs          # pedal arrow (CAS.Pedal.*), logic in Core/CornerCoach.cs
+│   ├── tools/                  # TrackSync: track maps vs race logs -> Assets/track_sync.json
 │   ├── AssemblyInfo.cs
 │   └── BUILD.md                # compile in Visual Studio + install into SimHub
 ├── release/                    # the installable dashboards (.simhubdash) — SHIP THESE
 │   ├── CAS Race Control.simhubdash          # overlay (transparent, VR)
 │   ├── CAS Race Control Screen.simhubdash   # extra display
+│   ├── CAS Pedal Arrow.simhubdash           # overlay: one arrow, green = throttle, white = lift, red = brake
 │   ├── CAS DDU / Round / Pit Wall / Relative / Leaderboard / Standings
 ├── generators/                 # Python generators that produce the .simhubdash files
 │   ├── gen_ddu.py  gen_round.py  gen_pitwall.py

@@ -1,0 +1,177 @@
+using System; using System.Collections.Generic; using System.IO; using System.IO.Compression; using System.Linq;
+using CASCommunity.Core;
+
+/// <summary>Pedal arrow: a simulated driver who sees nothing but the arrow has to get round real tracks.</summary>
+static class PedalTests
+{
+    static string Root()
+    {
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (d != null && !Directory.Exists(Path.Combine(d.FullName, "tracks"))) d = d.Parent;
+        return d?.FullName;
+    }
+
+    static MemoryStream Zip(string root)
+    {
+        var m = new MemoryStream();
+        using (var z = new ZipArchive(m, ZipArchiveMode.Create, true))
+        {
+            foreach (var f in new[] { "monza_full", "spa_2024_up", "zolder_gp", "stpete", "zolder_grandprix", "nurburgring_gp", "spielberg_gp", "lemans_full" })
+                z.CreateEntryFromFile(Path.Combine(root, "tracks", f + ".json"), f + ".json");
+            z.CreateEntryFromFile(Path.Combine(root, "simhub-dashboards/plugin/Assets/track_sync.json"), "track_sync.json");
+        }
+        m.Position = 0; return m;
+    }
+
+    class Run { public double Time, Over, OverAt; public int Flips; public double RedShare, WhiteBefore; public SpeedPlan Lap; public string Note; public double AngleErr; }
+
+    /// <summary>Two laps with the arrow only (reaction 0.15 s); the second one counts.</summary>
+    static Run Drive(SpeedPlan plan, SpeedPlan limit, double hz, double startV)
+    {
+        var c = new CornerCoach(); var rec = new LapRecorder(); var r = new Run();
+        double L = plan.Length, s = 0, v = startV, t = 100, foot = 0; int lap = 0; double t0 = 0;
+        var delay = new Queue<double>(); int late = (int)Math.Round(0.15 * hz); double dt = 1 / hz; int red = 0, all = 0; string last = "";
+        for (int i = 0; i < 600 * hz * 2; i++)
+        {
+            double pct = s / L;
+            var a = c.Advise(plan, pct, v, t);
+            var got = rec.Add(pct, t, v, Math.Max(0, foot), Math.Max(0, -foot), 0, true, false, L); if (got != null) r.Lap = got;
+            delay.Enqueue(a.Pedal); double see = delay.Count > late ? delay.Dequeue() : 0;
+            foot += (see - foot) * (1 - Math.Exp(-dt / 0.05));
+            int cell = (int)(pct * plan.N) % plan.N;
+            double eng = Math.Min(7.8, 290 / Math.Max(v, 5)), acc = foot > 0 ? foot * eng : foot * 0.65 * (13 + 0.002 * v * v) - 0.7;
+            v = Math.Max(3, v + (acc - 290.0 / (72.0 * 72 * 72) * v * v) * dt);
+            if (lap == 2)
+            {
+                double lim = limit.V[(int)(pct * limit.N) % limit.N];
+                if (Math.Abs(limit.Curv[(int)(pct * limit.N) % limit.N]) > 1.0 / 250 && v / lim > r.Over) { r.Over = v / lim; r.OverAt = s; }
+                string col = a.Pedal > 0.05 ? "G" : a.Pedal < -0.05 ? "R" : "W"; all++; if (col == "R") red++;
+                if (col != "W" && last != "" && col != last) r.Flips++;
+                if (col != "W") last = col;
+            }
+            s += v * dt; t += dt;
+            if (s >= L) { s -= L; lap++; if (lap == 2) t0 = t; if (lap == 3) { r.Time = t - t0; break; } }
+        }
+        r.RedShare = (double)red / Math.Max(1, all); r.Note = rec.Note;
+        return r;
+    }
+
+    /// <summary>The copy in CLS. PEDAL_CLS=http://127.0.0.1:5999 = against the real route
+    /// (league-manager/scripts/lm_test_simhub_lap_server.ts), else a small stand-in.</summary>
+    static void Cloud(Action<bool, string> ok, SpeedPlan good)
+    {
+        var m = new LapMeta { Setup = "Sprint_v3", Modified = true, FuelL = 34.24, TrackC = 28.4, Wetness = 4, CustId = 7, At = "2026-12-27T10:00:00.0000000Z" };
+        good.Meta = m;
+        var back = SpeedPlan.FromJson(good.ToJson(), 4000);
+        ok(back.Meta.Text() == m.Text() && m.Text().StartsWith("setup Sprint_v3 (modified), 34.2 l, track 28 °C, lightly wet, 27.12.2026"), "PH1 details kept: " + back.Meta?.Text());
+        ok(back.Meta.CustId == 7 && double.IsNaN(back.Meta.AirC), "PH2 owner, unknown temperature stays unknown");
+        var old = Newtonsoft.Json.Linq.JObject.Parse(good.ToJson()); old.Remove("meta");
+        ok(SpeedPlan.FromJson(old.ToString(), 4000)?.Meta == null, "PH3 a lap of 0.6 still loads");
+
+        var db = new Dictionary<string, string>(); int posts = 0; string url = Environment.GetEnvironmentVariable("PEDAL_CLS");
+        LapCloud C(string token) => new LapCloud { Send = (method, path, body) => {
+            if (method == "POST") posts++;
+            if (!string.IsNullOrEmpty(url)) return new ClsClient { BaseUrl = url }.SendAuthAsync(method, path, body, token, default);
+            if (token != "cls_rl_test") return System.Threading.Tasks.Task.FromResult((401, "{}"));
+            string key = path;
+            if (method == "POST") { var o = Newtonsoft.Json.Linq.JObject.Parse(body); key = LapCloud.Path + new LapSlot { Track = (string)o["track"], Car = (string)o["car"], Wet = (bool)o["wet"] }.Query; db[key] = o["lap"].ToString(); }
+            if (method == "DELETE") db.Remove(key);
+            return System.Threading.Tasks.Task.FromResult((200, "{\"ok\":true,\"lap\":" + (db.TryGetValue(key, out var l) ? l : "null") + "}"));
+        } };
+        var c = C("cls_rl_test"); var dry = new LapSlot { Track = "spa_2024_up", Car = "porsche992cup" }; var wet = dry; wet.Wet = true;
+        LapCloud.Result Sync(LapSlot s, SpeedPlan p, bool may = true) => c.Sync(s, p, may, 4000).GetAwaiter().GetResult();
+        var r = Sync(dry, null); ok(r.Ok && r.Faster == null && posts == 0, "PI1 nothing in CLS, nothing here: " + r.Note);
+        r = Sync(dry, good, false); ok(r.Ok && posts == 0, "PI2 somebody else's lap is not sent");
+        r = Sync(dry, good); ok(r.Ok && posts == 1 && r.Note == "saved in CLS", "PI3 my lap is sent: " + r.Note);
+        r = Sync(dry, good); ok(r.Ok && posts == 1 && r.Faster == null, "PI4 the same lap is not sent again");
+        r = Sync(dry, null); var got = r.Faster == null ? null : SpeedPlan.FromJson(r.Faster, 4000);
+        ok(got != null && Math.Abs(got.LapTime - good.LapTime) < 1e-6 && got.N == good.N && got.Meta.Text() == m.Text(), "PI5 another PC loads it with its details: " + got?.Meta?.Text());
+        r = Sync(wet, null); ok(r.Ok && r.Faster == null, "PI6 rain is separate");
+        var slow = SpeedPlan.FromJson(good.ToJson(), 4000); slow.LapTime += 1; var fast = SpeedPlan.FromJson(good.ToJson(), 4000); fast.LapTime -= 1;
+        r = Sync(dry, slow); ok(r.Faster != null && posts == 1, "PI7 CLS has the faster lap: loaded, not overwritten");
+        r = Sync(dry, fast); ok(r.Ok && r.Faster == null && posts == 2 && SpeedPlan.FromJson(Sync(dry, null).Faster, 4000).LapTime == fast.LapTime, "PI8 mine is faster: replaces it");
+        ok(c.Delete(dry).GetAwaiter().GetResult().Ok && Sync(dry, null).Faster == null, "PI9 forget deletes it in CLS too");
+        c = C("wrong"); r = Sync(dry, good); ok(!r.Ok && r.Note.Contains("connect again"), "PI10 unknown key: " + r.Note);
+    }
+
+    public static void All(Action<bool, string> ok)
+    {
+        var root = Root();
+        double[] Map(string f, double len, out double L, out string n) { using (var z = Zip(root)) return TrackMaps.Load(z, f, len, out L, out n); }
+
+        // colours
+        ok(CornerCoach.Color(1) == "#FF007A1E" && CornerCoach.Color(-1) == "#FFC40000" && CornerCoach.Color(0) == "#FFFFFFFF", "PA1 full green / red / white");
+        int G(double p) => Convert.ToInt32(CornerCoach.Color(p).Substring(5, 2), 16);
+        ok(G(0.2) > G(0.6) && G(0.6) > G(1) && G(-0.2) > G(-0.6) && G(-0.6) > G(-1), "PA2 more pedal = darker");
+
+        // maps: checked, shifted, refused
+        ok(Map("stpete", 2900, out _, out var n1) == null && n1.Contains("not checked"), "PA3 backwards map with a weak fit refused");
+        ok(Map("zolder_grandprix", 4000, out _, out _) == null, "PA4 hand-made map without a check refused");
+        ok(Map("nurburgring_gp", 5148, out _, out var n2) == null && n2.Contains("length"), "PA5 wrong length refused");
+        ok(Map("nowhere", 4000, out _, out var n3) == null && n3 == "track not bundled", "PA6 unknown track");
+
+        foreach (var (f, len, est) in new[] { ("monza_full", 5793.0, 107.5), ("spa_2024_up", 7004.0, 137.5), ("zolder_gp", 4011.0, 88.0), ("spielberg_gp", 4318.0, 89.0), ("lemans_full", 13626.0, 235.0) })
+        {
+            var k = Map(f, len, out var L, out var note);
+            ok(k != null, "PB " + f + " loads: " + note); if (k == null) continue;
+            var p = SpeedPlan.FromMap(k, L, est);
+            ok(Math.Abs(p.LapTime - est) < 0.3, $"PB {f} plan {p.LapTime:0.0} = estimate {est}");
+            foreach (var hz in new[] { 60.0, 10.0 })
+            {
+                var r = Drive(p, p, hz, 40);
+                Console.WriteLine($"  {f,-14} {hz,2} Hz  map: lap {r.Time:0.0} (plan {est:0.0})  worst bend speed {r.Over * 100:0} % at {r.OverAt:0} m  G-R changes {r.Flips} braking {r.RedShare * 100:0} %");
+                ok(r.Time > 0 && r.Time < est * 1.10, $"PC {f} {hz} Hz lap time {r.Time:0.0}");
+                ok(r.Over < 1.12, $"PC {f} {hz} Hz never much too fast in a bend ({r.Over:0.00})");
+                ok(r.Flips <= 2 * p.Bends.Count + 4, $"PC {f} {hz} Hz no flicker ({r.Flips} for {p.Bends.Count} bends)");
+                ok(r.Lap != null && Math.Abs(r.Lap.LapTime - r.Time) < 0.05 + 2 / hz, $"PD {f} {hz} Hz recorded lap {r.Lap?.LapTime:0.00} = {r.Time:0.00}");
+                if (r.Lap == null) continue;
+r.Lap.UseBendsOf(p);
+                var back = SpeedPlan.FromJson(r.Lap.ToJson(), L);
+                ok(back != null && back.N == r.Lap.N && Math.Abs(back.LapTime - r.Lap.LapTime) < 0.01, "PD " + f + " stored + read back");
+                var o = Drive(back, p, hz, 40);
+                Console.WriteLine($"  {"",-14} {hz,2} Hz  own: lap {o.Time:0.0}  worst bend speed {o.Over * 100:0} % at {o.OverAt:0} m  G-R changes {o.Flips}");
+                ok(o.Time > 0 && o.Time < r.Time * 1.06 && o.Over < 1.12, $"PE {f} {hz} Hz follows its own lap ({o.Time:0.0}, {o.Over:0.00})");
+            }
+        }
+
+        // the approach to one braking point: full green -> lighter -> white -> red, monotonic
+        {
+            var p = SpeedPlan.FromMap(Map("monza_full", 5793, out var L, out _), L, 107.5);
+            int z = Enumerable.Range(0, p.N).First(i => p.Pedal[i] < -0.3 && p.V[i] > 60);
+            var c = new CornerCoach(); var ped = new List<double>(); double v = p.V[z] * 0.999;
+            double at = 0;
+            for (double d = 300, t = 0; d > -40; d -= v / 60, t += 1 / 60.0) { var a = c.Advise(p, (z * p.Ds - d) / L, v, t); ped.Add(a.Pedal); if (a.Pedal < -0.05 && at == 0) at = d; }
+            ok(ped[0] > 0.9 && ped[ped.Count - 1] < -0.4, "PF1 full green far away, red at the end");
+            ok(ped.Zip(ped.Skip(1), (a, b) => b - a).Take(ped.Count - 12).All(x => x < 0.03), "PF2 only ever less throttle / more brake");
+            ok(at > -10 && at < 60, $"PF3 red {at:0} m before the braking point of the plan");
+            var slow = new CornerCoach().Advise(p, (z * p.Ds - 40) / L, v * 0.6, 0);
+            ok(slow.Pedal > 0.5, "PF4 a much slower car still gets green there");
+            var fast = new CornerCoach().Advise(p, (z * p.Ds - 40) / L, v * 1.12, 0);
+            ok(fast.Pedal < -0.3, "PF5 a faster car brakes earlier");
+            var straight = new CornerCoach().Advise(p, (z * p.Ds - 400) / L, v, 0);
+            ok(Math.Abs(straight.Angle) < 1, "PF6 arrow up on the straight");
+            var b0 = p.Bends.First(b => b.Entry * L > z * p.Ds);
+            var near = new CornerCoach().Advise(p, b0.Entry - 20 / L, 40, 0);
+            ok(b0.Dir == 1 && near.Angle >= 35 && near.Bend.Num == b0.Num, "PF7 Rettifilo first goes RIGHT");
+        }
+
+        // recorder: dirty laps are not taken
+        {
+            SpeedPlan Lap(Action<int, LapRecorder> spoil, int offTicks = 0, double jump = 0)
+            {
+                var r = new LapRecorder(); SpeedPlan got = null; double L = 4000, s = 3500, t = 0;
+                for (int i = 0; i < 8000 && got == null; i++)
+                { s += 50 / 60.0; t += 1 / 60.0; if (jump > 0 && i == 3000) s += jump; if (s >= L) s -= L; got = r.Add(s / L, t, 50, 1, 0, 0.001, !(spoil != null && i == 3000), i > 3000 && i <= 3000 + offTicks, L) ?? got; }
+                return got;
+            }
+            var good = Lap(null);
+            ok(good != null && Math.Abs(good.LapTime - 80) < 0.02 && good.V.All(x => Math.Abs(x - 50) < 0.01), "PG1 clean lap = 80 s");
+            ok(Lap((i, r) => { }) == null, "PG2 pit road spoils it");
+            ok(Lap(null, 40) == null, "PG3 off track (0.7 s) spoils it");
+            ok(Lap(null, 9) != null, "PG3b a kerb hop (0.15 s) does not");
+            ok(Lap(null, 0, 300) == null, "PG4 a jump (reset to the pits) spoils it");
+            ok(SpeedPlan.FromJson("{broken", 4000) == null && SpeedPlan.FromJson(good.ToJson(), 5000) == null && SpeedPlan.FromJson(good.ToJson(), 4010) != null, "PG5 broken / other length refused");
+            Cloud(ok, good);
+        }
+    }
+}

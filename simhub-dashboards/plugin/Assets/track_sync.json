@@ -1,0 +1,157 @@
+{
+  "adelaide": {
+    "shift_m": 98.0,
+    "reverse": false,
+    "corr": 0.94
+  },
+  "algarve_gp": {
+    "shift_m": -9.0,
+    "reverse": false,
+    "corr": 0.95
+  },
+  "brandshatch_grandprix": {
+    "shift_m": 218.0,
+    "reverse": false,
+    "corr": 0.83
+  },
+  "donington_gp": {
+    "shift_m": -64.0,
+    "reverse": false,
+    "corr": 0.97
+  },
+  "fuji_gp": {
+    "shift_m": -9.0,
+    "reverse": false,
+    "corr": 0.94
+  },
+  "hockenheim_gp": {
+    "shift_m": 0.0,
+    "reverse": false,
+    "corr": 0.93
+  },
+  "indianapolis_2022_road": {
+    "shift_m": 0.0,
+    "reverse": false,
+    "corr": 0.97
+  },
+  "jerez_gp": {
+    "shift_m": 0.0,
+    "reverse": false,
+    "corr": 0.97
+  },
+  "ledenon": {
+    "shift_m": -19.0,
+    "reverse": false,
+    "corr": 0.7
+  },
+  "lemans_full": {
+    "shift_m": 0.0,
+    "reverse": false,
+    "corr": 0.94
+  },
+  "montreal": {
+    "shift_m": 35.0,
+    "reverse": false,
+    "corr": 0.99
+  },
+  "monza_full": {
+    "shift_m": -81.0,
+    "reverse": false,
+    "corr": 0.97
+  },
+  "navarra_speedmedium": {
+    "shift_m": -21.0,
+    "reverse": false,
+    "corr": 0.86
+  },
+  "nurburgring_combinedshortb": {
+    "shift_m": 49.0,
+    "reverse": false,
+    "corr": 0.91
+  },
+  "nurburgring_gp": {
+    "shift_m": 0.0,
+    "reverse": false,
+    "corr": 0.83
+  },
+  "nurburgring_gpnochicane": {
+    "shift_m": 13.0,
+    "reverse": false,
+    "corr": 0.79
+  },
+  "okayama_full": {
+    "shift_m": 0.0,
+    "reverse": false,
+    "corr": 0.93
+  },
+  "oran_gp": {
+    "shift_m": 47.0,
+    "reverse": false,
+    "corr": 0.69
+  },
+  "oschersleben_gp": {
+    "shift_m": -7.0,
+    "reverse": false,
+    "corr": 0.94
+  },
+  "oulton_fosters": {
+    "shift_m": -107.0,
+    "reverse": false,
+    "corr": 0.88
+  },
+  "roadamerica_full": {
+    "shift_m": 26.0,
+    "reverse": false,
+    "corr": 0.94
+  },
+  "sebring_international": {
+    "shift_m": -129.0,
+    "reverse": false,
+    "corr": 0.95
+  },
+  "silverstone_2019_gp": {
+    "shift_m": -12.0,
+    "reverse": false,
+    "corr": 0.91
+  },
+  "spa_2024_up": {
+    "shift_m": 0.0,
+    "reverse": false,
+    "corr": 0.93
+  },
+  "spielberg_gp": {
+    "shift_m": -9.0,
+    "reverse": false,
+    "corr": 0.97
+  },
+  "stpete": {
+    "shift_m": -6.0,
+    "reverse": true,
+    "corr": 0.79
+  },
+  "thebend_gt": {
+    "shift_m": -171.0,
+    "reverse": false,
+    "corr": 0.92
+  },
+  "virginia_2022_full": {
+    "shift_m": 0.0,
+    "reverse": false,
+    "corr": 0.95
+  },
+  "virginia_2022_north": {
+    "shift_m": 0.0,
+    "reverse": false,
+    "corr": 0.97
+  },
+  "zandvoort_2023_gp": {
+    "shift_m": -9.0,
+    "reverse": false,
+    "corr": 0.97
+  },
+  "zolder_gp": {
+    "shift_m": -152.0,
+    "reverse": false,
+    "corr": 0.95
+  }
+}

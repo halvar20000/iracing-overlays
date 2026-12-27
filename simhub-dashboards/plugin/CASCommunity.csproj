@@ -42,6 +42,8 @@
   <ItemGroup>
     <Compile Remove="tests/**" />
     <Compile Remove="refs/**" />
+    <Compile Remove="tools/**" />
+    <Reference Include="System.IO.Compression" />
     <Reference Include="System.Net.Http" />
   </ItemGroup>
 
@@ -49,6 +51,20 @@
   <ItemGroup>
     <EmbeddedResource Include="Assets/*.png" LogicalName="CASCommunity.%(Filename)%(Extension)" />
   </ItemGroup>
+
+  <!-- all track maps (+ track_sync.json, see tools/) as one zip inside the DLL, for the pedal arrow -->
+  <Target Name="PackTracks" BeforeTargets="BeforeBuild">
+    <ItemGroup>
+      <TrackMap Include="$(MSBuildProjectDirectory)/../../tracks/*.json" Exclude="$(MSBuildProjectDirectory)/../../tracks/*(*).json" />
+      <TrackMap Include="Assets/track_sync.json" />
+    </ItemGroup>
+    <RemoveDir Directories="$(MSBuildProjectDirectory)/obj/trackmaps" />
+    <Copy SourceFiles="@(TrackMap)" DestinationFolder="$(MSBuildProjectDirectory)/obj/trackmaps" />
+    <ZipDirectory SourceDirectory="$(MSBuildProjectDirectory)/obj/trackmaps" DestinationFile="$(MSBuildProjectDirectory)/obj/tracks.zip" Overwrite="true" />
+    <ItemGroup>
+      <EmbeddedResource Include="$(MSBuildProjectDirectory)/obj/tracks.zip" LogicalName="CASCommunity.tracks.zip" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <Reference Include="SimHub.Plugins">

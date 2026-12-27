@@ -208,6 +208,8 @@ Ok(RaceLogic.GapText(1.234) == "1.2" && RaceLogic.GapText(75.04) == "1:15.0" && 
     Ok(p.Display().kind == "", "PE12 new session = clean");
 }
 
+PedalTests.All(Ok);
+
 if (args.Length > 0 && args[0] == "--live")
 {
     var cls = new ClsClient();

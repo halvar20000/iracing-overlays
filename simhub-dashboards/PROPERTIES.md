@@ -197,6 +197,27 @@ iRacing exposes no per-car lateral position, so side awareness uses iRacing's ow
 | `AheadGap` / `BehindGap` | s | Nearest car ahead/behind, seconds |
 | `AheadDist` / `BehindDist` | m | Nearest car ahead/behind, metres (needs track length) |
 
+## Pedal arrow (`CAS.Pedal.*`) — overlay "CAS Pedal Arrow"
+
+| Property | Type | Meaning |
+|----------|------|---------|
+| `Show` | bool | On the circuit, under green, and there is a plan for this track |
+| `Color` | #AARRGGBB | Light → dark green = a little → full throttle, white = no throttle, light → deep red = a little → full brake |
+| `Value` | -100..100 | The same as a number (brake negative) |
+| `Angle` | degrees | 0 = straight on, + = right (35..90 near / in a bend) |
+| `BrakeInM` | m | Distance to the braking point at MY speed (-1 = none near) |
+| `Bend` / `BendDir` / `BendM` / `BendKmh` | | Next or current bend: number, L / R, metres to it, slowest planned speed |
+| `Source` | string | `track map` or `own lap 1:47.312` |
+| `Hint` | string | Why there is no arrow yet; for 6 s what became of a lap (`new reference 1:47.312`, `lap not learned: off track`) |
+| `LapInfo` | string | What the stored lap was driven with: setup, fuel, track temperature, wetness, date |
+| `Cloud` | string | State of the copy in CLS |
+
+Plan = the bundled track map with a car model fitted to iRacing's lap estimate for your car;
+from your first clean lap (no pit, no off track, within 7 % of the estimate, 15 % without a map) your own fastest
+lap. Laps are kept per track + car (rain separately) in `PluginsData\Common\CASPedalLaps` and, when connected, in CLS (`/api/simhub/lap`, the faster lap wins).
+Setup, fuel and temperature are stored for display only.
+Hand-made maps are only used after `plugin/tools` (TrackSync) checked them against race logs.
+
 ## Settings (SimHub → Pro Dash, persisted)
 
 `FuelMarginLaps`, `FuelBurnWindow`, `RelativeAhead`, `RelativeBehind`,

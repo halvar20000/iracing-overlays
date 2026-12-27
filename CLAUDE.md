@@ -191,6 +191,39 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 27, 2026 (pedal arrow, plugin 0.7.0 - Thomas drove it: "genial"):** colour + arrow
+work in real SimHub. He never saw "= new reference": it was only on the plugin page -> CAS.Pedal.Hint
+now shows it on the overlay for 6 s, with the reason when a lap is not learned (until there is an own
+lap); off track counts from 0.3 s on (was 2 samples = any kerb hop). NEW Core/LapStore.cs: LapMeta
+(setup, modified, fuel, track / air temperature, TrackWetness, driver, date) stored WITH the lap and
+shown only - key stays track + car + dry / wet (Thomas's rule, never a second record per setup /
+fuel). LapCloud = the same lap in CLS (GET / POST / DELETE /api/simhub/lap, AppSetting `simlap:`,
+the faster lap wins on both sides, Forget deletes it there too; only connected + own iRacing id;
+setting PedalCloud). Needs CLS v2.92.0. tests PH / PI: PEDAL_CLS=http://127.0.0.1:5999 runs them
+against the real route (league-manager/scripts/lm_test_simhub_lap_server.ts, gitignored). NOT done:
+fuel weight / temperature do not move the braking point yet (full tank = red comes a bit late).
+CLS v2.92.0 DEPLOYED and driver zip 0.7.0 with the arrow (DASHBOARDS) with Thomas's OK.
+
+**December 26, 2026 (SimHub overlay "CAS Pedal Arrow", plugin 0.6.0):** Thomas
+wanted the corner cues as ONE transparent arrow on his main screen: light .. dark green =
+throttle, white = no throttle, light .. deep red = brake. NEW plugin/Core/CornerCoach.cs
+(pure) + PedalModule.cs (CAS.Pedal.*), generators/gen_pedal_arrow.py -> release/"CAS Pedal
+Arrow" (240 x 240, ImageItem UseFillColor + FillColor / Rotation bound). Plan of the lap:
+`SpeedPlan.FromMap` = track map curvature + car model whose grip is fitted to
+DriverCarEstLapTime; from the first clean lap the driver's own fastest one (`LapRecorder`,
+PluginsData/Common/CASPedalLaps, per track + car, rain separate). The braking point moves with
+the CURRENT speed. Hidden in the pits, pace lap, caution, replay. Settings on the plugin page
+(own lap on / off, warning seconds 1.5, forget lap). FOUND: many hand-made track maps do not
+begin at iRacing's S/F line (Brands GP 218 m, The Bend GT 171, Zolder GP 152, Sebring 129,
+Oulton Fosters 107, Adelaide 98, Monza 81, Donington 64) and stpete.json runs BACKWARDS -
+measured by plugin/tools (TrackSync: 1 Hz `pos` events of the race logs vs the calculated
+speeds) -> Assets/track_sync.json, used ONLY by the arrow; trackmap 5007 / corner cues 5012
+still have the offset. Hand-made map without a check (corr >= 0.8) = not used, the arrow
+waits for the first clean lap. Re-run TrackSync after new races, then build. tests/PedalTests.cs: a
+simulated driver who sees only the arrow laps Monza, Spa, Zolder, Red Bull Ring, Le Mans.
+NOT tried in SimHub / iRacing: arrow turning + colour, yaw sign (= direction on tracks
+without a map). Not in the driver package (make_driver_package DASHBOARDS).
+
 **December 23, 2026 (livery 5006 shows the TURN label, Andreas):** the corner-cue
 overlay's "TURN 11" (5012 /turn) now also sits in the livery overlay, under the name pill
 (absolute, so name + car stay where they were in OBS), same dark pill look. The livery

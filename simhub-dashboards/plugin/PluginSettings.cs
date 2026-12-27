@@ -36,6 +36,14 @@ namespace CASCommunity
         public string LinkedName { get; set; } = "";
         public bool SendPitData { get; set; } = true;
 
+        // ---- pedal arrow (CAS.Pedal.*) ----
+        /// <summary>Use my own fastest clean lap as soon as there is one (off = track map only).</summary>
+        public bool PedalOwnLap { get; set; } = true;
+        /// <summary>Seconds before the braking point in which green fades to white.</summary>
+        public double PedalWarnSeconds { get; set; } = 1.5;
+        /// <summary>Keep my laps in CLS too (needs the CLS connection): same lap on every PC.</summary>
+        public bool PedalCloud { get; set; } = true;
+
         // ---- fuel ----
         /// <summary>Extra laps of fuel to target beyond the exact finish (safety margin).</summary>
         public double FuelMarginLaps { get; set; } = 0.5;

@@ -116,6 +116,9 @@ namespace CASCommunity
             return v?.ToString();
         }
 
+        /// <summary>A named member of SessionData.DriverInfo (e.g. DriverCarEstLapTime).</summary>
+        public object DriverInfo(string member) => GetMember(GetMember(_sess, "DriverInfo"), member);
+
         /// <summary>SessionData.SplitTimeInfo.Sectors[].SectorStartPct (sector boundaries, 0..1).</summary>
         public double[] SectorStartPcts()
         {

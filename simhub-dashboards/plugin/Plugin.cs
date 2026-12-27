@@ -36,6 +36,7 @@ namespace CASCommunity
         public RaceControlModule RaceControl { get; private set; }
         public PitDataModule PitData { get; private set; }
         public ClsLink Link { get; private set; }
+        public PedalModule Pedal { get; private set; }
 
         private readonly List<IProModule> _modules = new List<IProModule>();
         private readonly IRacingRaw _raw = new IRacingRaw();
@@ -69,6 +70,8 @@ namespace CASCommunity
             _modules.Add(new ProximityModule());
             _modules.Add(new LeaderboardModule());
             _modules.Add(new SectorModule());
+            Pedal = new PedalModule();
+            _modules.Add(Pedal);
 
             AddProp("CAS.Active", false);
             AddProp("CAS.Version", PluginSettings.Version);
@@ -176,6 +179,24 @@ namespace CASCommunity
             root.Children.Add(NumberRow("Incidents: then every", Settings.IncEveryPenalty, v => Settings.IncEveryPenalty = (int)v));
             root.Children.Add(TextRow("CLS address", Settings.ClsUrl, v => Settings.ClsUrl = string.IsNullOrWhiteSpace(v) ? Core.ClsClient.DefaultUrl : v.Trim()));
 
+            root.Children.Add(Section("Pedal arrow (overlay \"CAS Pedal Arrow\")"));
+            var pedalStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), Margin = new Thickness(0, 0, 0, 6) };
+            root.Children.Add(pedalStatus);
+            var ownLap = new CheckBox { Content = "Learn from my fastest clean lap (off = track map only)", IsChecked = Settings.PedalOwnLap, Margin = new Thickness(0, 2, 0, 2) };
+            ownLap.Checked += (s, e) => { Settings.PedalOwnLap = true; Save(); };
+            ownLap.Unchecked += (s, e) => { Settings.PedalOwnLap = false; Save(); };
+            root.Children.Add(ownLap);
+            var cloud = new CheckBox { Content = "Keep my laps in CLS too and load them from there (needs the CLS connection below)", IsChecked = Settings.PedalCloud, Margin = new Thickness(0, 2, 0, 2) };
+            cloud.Checked += (s, e) => { Settings.PedalCloud = true; Save(); };
+            cloud.Unchecked += (s, e) => { Settings.PedalCloud = false; Save(); };
+            root.Children.Add(cloud);
+            root.Children.Add(NumberRow("Seconds of warning before the braking point", Settings.PedalWarnSeconds, v => Settings.PedalWarnSeconds = v));
+            var forget = FlatButton("Forget my lap (this track + car)", false);
+            forget.HorizontalAlignment = HorizontalAlignment.Left;
+            forget.Margin = new Thickness(0, 4, 0, 4);
+            forget.Click += (s, e) => Pedal?.Forget();
+            root.Children.Add(forget);
+
             // ---- CLS connection: logo, the driver's CAS Rating, pit stop data ----
             var clsHead = new DockPanel { Margin = new Thickness(0, 14, 0, 6), LastChildFill = true };
             var clsLogo = Logo("cls-logo.png", 54);
@@ -242,6 +263,7 @@ namespace CASCommunity
                 status.Text = (me == null ? "iRacing: no car" : "iRacing: #" + me.Number + " " + me.Name
                                + (Field.SubsessionId > 0 ? " · subsession " + Field.SubsessionId : " · no hosted session"))
                               + "\n" + (RaceControl?.StatusLine() ?? "");
+                pedalStatus.Text = Pedal?.StatusLine() ?? "";
                 var lines = new List<string>();
                 foreach (var m in RaceControl?.History(10) ?? new List<Core.RcMessage>())
                     lines.Add((m.SentLocalUtc.Year < 2000 ? "--:--" : m.SentLocalUtc.ToLocalTime().ToString("HH:mm:ss"))
