@@ -191,6 +191,19 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 27, 2026, night (plugin 0.10.0 - tips BEFORE the corner; Thomas: "Kurve 9" means nothing
+while driving):** NEW Core/CornerTips.cs (pure): Learn() after each clean lap (max 3 places that cost
+>= 0.05 s), Tick() speaks an instruction finished 0.4 s before the braking point ("Hier 10 Meter
+später bremsen", another bend in between = "Nächste Kurve ..."), right after the place the result
+("Besser, 2 Zehntel gewonnen" / "Noch 15 Meter zu früh gebremst"), a solved place is praised once.
+Metres: rounded down, at most 20, never later than the lap really driven. A tip keeps ITS lap as
+target when a new best becomes the reference. After the lap only one sentence
+(LapEngineer.SayLap); the full report stays in CAS.Engineer.Text + plugin page. Text at the arrow =
+CAS.Engineer.Tip (also without the voice). Settings EngineerTips (on), EngineerTipsRace (off).
+Compare(): a flat-out kink in which the braking begins now belongs to the next bend (Zolder said the
+wrong reason). Speech length is an estimate (0.5 s + 0.07 s per letter). Tests TP1-17 drive five
+tracks at 60 and 10 Hz. NOT tried in SimHub yet: timing with the real voice, tip text size.
+
 **December 27, 2026, evening (plugin 0.9.0 - tells the driver to update; Thomas):** NEW
 plugin/Updater.cs + Core/UpdateInfo.cs: 10 s after the SimHub start and every 6 h it reads
 version.json on the GitHub release "simhub-plugin" ({version, sha256 of the zip, de, en}, written
@@ -200,8 +213,8 @@ while iRacingSim runs), orange bar on the plugin page, line on the CAS overlays 
 Install-CAS.ps1 -Update as admin: waits until SimHub is closed, installs, starts SimHub again
 through explorer (no admin rights). EVERY release: raise PluginVersion (Core/ClsClient.cs), change
 NEWS_DE / NEWS_EN in make_driver_package.py, --upload. Versions before 0.9.0 cannot tell - those
-drivers update by hand once. Installer update mode tried with pwsh on Linux; window, UAC and
-restart NOT tried on Windows.
+drivers update by hand once. CONFIRMED by Thomas on Windows (0.9.0 -> 0.9.1 with the update
+button).
 
 **December 27, 2026, later (race engineer + team laps, plugin 0.8.0, CLS v2.93.0; Thomas):**
 CLS pages /simhub/laps (My laps: list, chart, delete, share switch), /simhub/team (drivers of the

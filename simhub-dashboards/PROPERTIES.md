@@ -213,6 +213,7 @@ iRacing exposes no per-car lateral position, so side awareness uses iRacing's ow
 | `Cloud` | string | State of the copy in CLS |
 | `Template` | string | Whose lap the arrow follows (a team mate's, chosen on CLS /simhub/team); empty = mine |
 | `CAS.Engineer.Text` | string | Race engineer: what was better / worse in the last clean lap than in the lap the arrow follows |
+| `CAS.Engineer.Tip` | string | Short tip from 7 s before the braking point of a corner that has one ("10 m später bremsen"), else empty |
 | `CAS.Update.Available` / `.Version` | bool / string | A newer plugin is on the release |
 | `CAS.Update.Show` | bool | Same, but off while the driver is on track |
 

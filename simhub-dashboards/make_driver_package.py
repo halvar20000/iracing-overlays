@@ -19,8 +19,8 @@ NAME = "CAS-SimHub-Plugin"
 DASHBOARDS = ["CAS Race Control.simhubdash", "CAS Race Control Screen.simhubdash", "CAS Pedal Arrow.simhubdash"]
 
 # what the plugin's update window says (plain text, one or two sentences) - change it with every version
-NEWS_DE = "Kleines Update, um den neuen Update-Knopf zu pruefen. Sonst ist alles wie in 0.9.0."
-NEWS_EN = "Small update to check the new update button. Everything else is as in 0.9.0."
+NEWS_DE = "Der Renningenieur gibt dir jetzt vor der Kurve einen Tipp (z. B. 10 Meter später bremsen) und sagt direkt danach, ob es besser war. Einschalten auf der Plugin-Seite unter Race engineer."
+NEWS_EN = "The race engineer now gives you a tip before the corner (e.g. brake 10 metres later) and tells you right after it whether it was better. Switch it on on the plugin page under Race engineer."
 
 README = """CAS Community SimHub plugin {ver}
 ===================================
@@ -64,8 +64,10 @@ nach der Runde eines Teamkollegen fahren (league.simracing-hub.com/simhub/team).
 Reifenwerte und Runden lassen sich auf der Plugin-Seite abschalten.
 NEU: Das Plugin meldet sich selbst, wenn es eine neue Version gibt - "Jetzt aktualisieren" klicken,
 SimHub schliessen, fertig.
-NEU: Renningenieur - auf der Plugin-Seite "Speak after each clean lap" einschalten: Eine Stimme
-sagt dir nach jeder sauberen Runde, in welchen Kurven du verloren / gewonnen hast und warum.
+NEU: Renningenieur - auf der Plugin-Seite unter "Race engineer" den Haken bei "Speak" setzen: Vor den
+Kurven, in denen du am meisten Zeit verlierst, kommt ein Tipp ("Hier 10 Meter spaeter bremsen"),
+direkt danach das Ergebnis. Als Text steht der Tipp auch am Pedal-Pfeil. Im Rennen ist er still
+(Schalter "Tips in races too").
 
 ENGLISH
 -------
@@ -93,8 +95,9 @@ on every PC): league.simracing-hub.com/simhub/laps. CAS-Tech Performance / Endur
 them with the team (can be switched off there) and can drive by a team mate's lap (/simhub/team).
 Tire wear and laps can be switched off on the plugin page.
 NEW: the plugin tells you when there is a new version - click "Update now", close SimHub, done.
-NEW: race engineer - switch on "Speak after each clean lap" on the plugin page: a voice tells you
-after each clean lap in which corners you lost / gained time, and why.
+NEW: race engineer - tick "Speak" under "Race engineer" on the plugin page: before the corners where
+you lose most time you get a tip ("Here brake 10 metres later"), right after them the result. The tip
+is also shown at the pedal arrow. Silent in races (switch "Tips in races too").
 
 Already had "SimHub Pro Dash"? The installer takes it out (User.SimHubProDash.dll.old).
 Source: https://github.com/halvar20000/iracing-overlays/tree/main/simhub-dashboards

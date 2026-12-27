@@ -13,6 +13,9 @@ namespace CASCommunity.Core
         public double Delta;             // s, + = slower than the reference
         public string Why = "";          // cause code, see LapEngineer.Say
         public double Amount;            // m or km/h
+        public double Entry;             // position 0..1 of the first bend
+        public int A, Z;                 // cells of the reference this place covers (A may be < 0, Z may be > N)
+        public int Brake;                // cell where braking begins in the earlier of the two laps, else the entry
     }
 
     /// <summary>The race engineer: after a lap, where was it slower / faster than the reference and why.
@@ -33,11 +36,20 @@ namespace CASCommunity.Core
             // the speeds are samples: scale so that each lap adds up to its measured time
             double k = lap.LapTime / v.Sum(x => ds / x), k0 = reference.LapTime / v0.Sum(x => ds / x);
 
-            // bends closer together than 60 m = one place
+            // bends closer together than 60 m = one place; so is a flat-out kink in which (or right after which)
+            // the braking for the next bend begins - cut there, nobody would see where the driver brakes
+            int near = (int)(60 / ds);
+            bool Kink(Bend b)
+            {
+                int i0 = (int)(b.Entry * n), i1 = (int)(b.Exit * n);
+                if (ped0[M(i0, n)] < 0.5) return false;
+                for (int j = i1; j <= i1 + near; j++) if (ped0[M(j, n)] < -0.08) return true;
+                return false;
+            }
             var g = new List<List<Bend>>();
             foreach (var b in bends)
             {
-                if (g.Count > 0 && (b.Entry - g[g.Count - 1].Last().Exit) * reference.Length < 60 && b.Entry >= g[g.Count - 1].Last().Exit) g[g.Count - 1].Add(b);
+                if (g.Count > 0 && b.Entry >= g[g.Count - 1].Last().Exit && ((b.Entry - g[g.Count - 1].Last().Exit) * reference.Length < 60 || (g[g.Count - 1].Count == 1 && Kink(g[g.Count - 1][0])))) g[g.Count - 1].Add(b);
                 else g.Add(new List<Bend> { b });
             }
             for (int i = 0; i < g.Count; i++)
@@ -64,6 +76,8 @@ namespace CASCommunity.Core
                 int Brake(double[] q, int top) { for (int j = a; j <= top; j++) if (q[M(j, n)] < -0.15) return j; return -1; }
                 int Gas(double[] q, int from) { for (int j = from; j < z; j++) if (q[M(j, n)] > 0.5) return j; return z; }
                 int b0 = Brake(ped0, apex0), b1 = Brake(ped, apex);
+                r.Entry = g[i][0].Entry; r.A = a; r.Z = z;
+                r.Brake = b0 >= 0 && b1 >= 0 ? Math.Min(b0, b1) : b0 >= 0 ? b0 : b1 >= 0 ? b1 : e;
                 double brakeM = b0 >= 0 && b1 >= 0 ? (b1 - b0) * ds : 0, gasM = (Gas(ped, apex) - Gas(ped0, apex0)) * ds;
                 bool entryHalf = first * sign >= second * sign;
                 if (r.Delta > 0)
@@ -119,6 +133,16 @@ namespace CASCommunity.Core
             return string.Join(". ", s.Select(Upper)) + ".";
         }
 
+        /// <summary>The lap in one short sentence (the corners are told on the way to them).</summary>
+        public static string SayLap(SpeedPlan reference, SpeedPlan lap, string name, bool newBest, bool de)
+        {
+            double d = lap.LapTime - reference.LapTime;
+            if (lap.LapTime > reference.LapTime * MaxOff) return "";
+            string t = Math.Abs(d) < 0.01 ? (de ? "gleich schnell" : "same time") : T(Math.Abs(d), de) + (de ? d < 0 ? " schneller" : " langsamer" : d < 0 ? " faster" : " slower");
+            if (name != "") t += Math.Abs(d) < 0.01 ? (de ? " wie " : " as ") + name : (de ? " als " : " than ") + name;
+            return Upper(t) + (newBest ? (de ? ", neue Bestzeit." : ", new best lap.") : ".");
+        }
+
         private static string Upper(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s.Substring(1);
 
         private static string One(BendReport b, bool de)
@@ -129,7 +153,7 @@ namespace CASCommunity.Core
             return place + ", " + T(Math.Abs(b.Delta), de) + (why == "" ? "" : ", " + why);
         }
 
-        private static string Reason(BendReport b, bool de)
+        public static string Reason(BendReport b, bool de)
         {
             string m = Math.Max(5, Math.Round(b.Amount / 5) * 5).ToString("0", CultureInfo.InvariantCulture) + (de ? " Meter " : " metres ");
             string v = Math.Round(b.Amount).ToString("0", CultureInfo.InvariantCulture) + (de ? " Kilometer pro Stunde " : " kilometres per hour ");
@@ -147,7 +171,7 @@ namespace CASCommunity.Core
         }
 
         /// <summary>"3 Zehntel", "5 Hundertstel", "1,2 Sekunden".</summary>
-        private static string T(double s, bool de)
+        public static string T(double s, bool de)
         {
             int h = (int)Math.Round(s * 100), z = (int)Math.Round(s * 10);
             if (h < 10) return Math.Max(1, h) + (de ? " Hundertstel" : h <= 1 ? " hundredth" : " hundredths");

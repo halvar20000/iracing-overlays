@@ -24,7 +24,8 @@ namespace CASCommunity
     ///   LapInfo    what my stored lap was driven with (setup, fuel, track temperature, wetness, date)
     ///   Cloud      state of the copy in CLS
     ///   Template   whose lap the arrow follows ("" = mine)
-    /// CAS.Engineer.Text   what the race engineer said about the last lap
+    /// CAS.Engineer.Text   the race engineer's report of the last lap
+    /// CAS.Engineer.Tip    short tip while a corner is coming up ("10 m later braking"), else ""
     /// </summary>
     public class PedalModule : IProModule
     {
@@ -36,6 +37,8 @@ namespace CASCommunity
         private string _tplId = "", _tplName = "";
         private readonly EngineerVoice _voice = new EngineerVoice();
         private string _engineer = "";
+        private readonly CornerTips _tips = new CornerTips();
+        private bool _race;
         private string _key = "", _track = "", _mapNote = "";
         private double _length, _est;
         private bool _wet;
@@ -74,9 +77,10 @@ namespace CASCommunity
             p.AddProp("CAS.Pedal.Cloud", "");
             p.AddProp("CAS.Pedal.Template", "");
             p.AddProp("CAS.Engineer.Text", "");
+            p.AddProp("CAS.Engineer.Tip", "");
         }
 
-        public void Reset() { _rec.Reset(); _coach.Reset(); }
+        public void Reset() { _rec.Reset(); _coach.Reset(); _tips.Break(); }
 
         /// <summary>Settings page: drop the stored lap of this track + car.</summary>
         public void Forget() => _forget = true;
@@ -98,10 +102,11 @@ namespace CASCommunity
         public void Update(CASPlugin p, GameData data, IRacingRaw raw, int frame)
         {
             if (frame % 30 == 0 || _key == "") LoadPlans(p, raw);
+            if (frame % 30 == 0) _race = IsRace(raw);
             if (frame % 30 == 0) { _now = Conditions(p, raw); Cloud(p); }
             if (_forget && _key != "")
             {
-                _forget = false; _own = null; _lastLap = "forgotten"; _ver++;
+                _forget = false; _own = null; _lastLap = "forgotten"; _ver++; _tips.Clear();
                 lock (_delete) _delete.Add(_slot);
                 try { if (_file != null && File.Exists(_file)) File.Delete(_file); } catch (Exception e) { Log(e); }
             }
@@ -116,7 +121,7 @@ namespace CASCommunity
             double curv = v > 5 ? -raw.TelDouble("YawRate", 0) / v : 0;
             bool was = _rec.Recording;
             var lap = _rec.Add(pct, t, v, raw.TelDouble("Throttle", 0), raw.TelDouble("Brake", 0), curv, driving && _length > 200, off, _length);
-            if (lap != null) { lap.Meta = _start; Engineer(p, lap); Take(lap); }
+            if (lap != null) { lap.Meta = _start; Engineer(p, lap, t); Take(lap); }
             // only until there is an own lap: afterwards a spoiled lap is no news
             else if (was && !_rec.Recording && driving && _own == null) Say("lap not learned: " + _rec.Note);
             if (_rec.Recording && (lap != null || !was)) _start = Conditions(p, raw);     // a new lap begins
@@ -124,6 +129,18 @@ namespace CASCommunity
             // no advice behind the pace car, on the pace lap or under a full course caution
             int flags = raw.TelInt("SessionFlags", 0), state = raw.TelInt("SessionState", 4);
             bool racing = state >= 4 && (flags & 0xC000) == 0;
+
+            // the tips for the corners
+            var s = p.Settings;
+            string tip = "";
+            if (TipsOn(s) && driving && racing && !off)
+            {
+                string words = _tips.Tick(pct, v, raw.TelDouble("Throttle", 0), raw.TelDouble("Brake", 0), t, EngineerVoice.Lang(s.EngineerLang) == "de");
+                if (words != "" && s.EngineerVoice) _voice.Speak(words, EngineerVoice.Lang(s.EngineerLang), (int)s.EngineerVolume);
+                tip = _tips.Text;
+            }
+            else _tips.Break();
+            p.SetProp("CAS.Engineer.Tip", tip);
 
             var plan = _tpl ?? (p.Settings.PedalOwnLap && _own != null ? _own : _map);
             bool show = driving && racing && plan != null;
@@ -182,7 +199,7 @@ namespace CASCommunity
             }
             catch (Exception e) { _mapNote = e.Message; Log(e); }
             if (sameLap) return;
-            _rec.Reset(); _coach.Reset(); _own = null; _tpl = null; _tplId = _tplName = ""; _lastLap = "";
+            _rec.Reset(); _coach.Reset(); _own = null; _tpl = null; _tplId = _tplName = ""; _lastLap = ""; _tips.Clear();
             _slot = new LapSlot { Track = Safe(track), Car = Safe(car), Wet = wet }; _ver++; _cloud = "";
             try
             {
@@ -195,7 +212,17 @@ namespace CASCommunity
 
         /// <summary>The race engineer: this lap against the lap the arrow follows (a team mate's or my best),
         /// before a faster lap becomes the new reference.</summary>
-        private void Engineer(CASPlugin p, SpeedPlan lap)
+        private bool TipsOn(PluginSettings s) => s.EngineerTips && (!_race || s.EngineerTipsRace);
+
+        private static bool IsRace(IRacingRaw raw)
+        {
+            string num = raw.TelInt("SessionNum", -1).ToString(CultureInfo.InvariantCulture);
+            foreach (var x in raw.Sessions())
+                if (FieldInfo.Str(raw.Get(x, "SessionNum")) == num) return FieldInfo.Str(raw.Get(x, "SessionType")).IndexOf("race", StringComparison.OrdinalIgnoreCase) >= 0;
+            return false;
+        }
+
+        private void Engineer(CASPlugin p, SpeedPlan lap, double t)
         {
             var r = _tpl ?? _own;
             if (r == null) { _engineer = ""; return; }
@@ -204,18 +231,21 @@ namespace CASCommunity
             string text = LapEngineer.Say(r, lap, LapEngineer.Compare(r, lap), name, lang == "de");
             _engineer = text == "" ? "" : Fmt(lap.LapTime) + ": " + text;
             p.SetProp("CAS.Engineer.Text", _engineer);
-            if (p.Settings.EngineerVoice) _voice.Speak(text, lang, (int)p.Settings.EngineerVolume);
+            // with the tips on: one sentence about the lap, spoken by Tick() when no tip is due
+            string line = LapEngineer.SayLap(r, lap, name, _own == null || lap.LapTime < _own.LapTime, lang == "de");
+            if (TipsOn(p.Settings)) _tips.Learn(r, lap, line, t);
+            else if (p.Settings.EngineerVoice) _voice.Speak(_race ? line : text, lang, (int)p.Settings.EngineerVolume);
         }
 
         /// <summary>Settings page.</summary>
         public void TestVoice(PluginSettings s)
         {
             string lang = EngineerVoice.Lang(s.EngineerLang);
-            _voice.Speak(lang == "de" ? "Hallo, hier ist dein Renningenieur. Verloren: Kurve 5 rechts, 2 Zehntel, 15 Meter zu früh gebremst."
-                                      : "Hello, this is your race engineer. Lost: turn 5 right, 2 tenths, 15 metres too early on the brakes.", lang, (int)s.EngineerVolume);
+            _voice.Speak(lang == "de" ? "Hallo, hier ist dein Renningenieur. Hier 10 Meter später bremsen."
+                                      : "Hello, this is your race engineer. Here brake 10 metres later.", lang, (int)s.EngineerVolume);
         }
 
-        public string EngineerStatus() => (_engineer != "" ? _engineer : "nothing said yet - needs a stored lap, then every clean lap")
+        public string EngineerStatus() => (_tips.Count > 0 ? _tips.Count + " corner(s) with a tip\n" : "") + (_engineer != "" ? _engineer : "nothing said yet - needs a stored lap, then every clean lap")
                                           + (_voice.Status != "" ? "\n" + _voice.Status : "");
 
         public void Stop() => _voice.Dispose();
@@ -268,14 +298,15 @@ namespace CASCommunity
                 if (got.Item1 == _ver)           // nothing changed meanwhile (else it is asked again)
                 {
                     var r = got.Item2;
-                    if (r.DropMine) { _own = null; try { if (_file != null && File.Exists(_file)) File.Delete(_file); } catch (Exception e) { Log(e); } }
+                    if (r.DropMine) { _own = null; _tips.Clear(); try { if (_file != null && File.Exists(_file)) File.Delete(_file); } catch (Exception e) { Log(e); } }
                     var lap = r.Faster == null ? null : SpeedPlan.FromJson(r.Faster, _length);
                     if (lap != null) { lap.UseBendsOf(_map); _own = lap; WriteOwn(); }
-                    if (r.TemplateId == "") { if (_tpl != null) Say("your own lap again"); _tpl = null; _tplId = _tplName = ""; }
+                    if (r.TemplateId == "") { if (_tpl != null) { Say("your own lap again"); _tips.Clear(); } _tpl = null; _tplId = _tplName = ""; }
                     else if (r.Template != null)
                     {
                         var t = SpeedPlan.FromJson(r.Template, _length);
                         t?.UseBendsOf(_map);
+                        _tips.Clear();
                         _tpl = t; _tplId = t == null ? "" : r.TemplateId; _tplName = r.TemplateName;
                         if (t != null) Say("template: " + _tplName + " " + Fmt(t.LapTime));
                     }

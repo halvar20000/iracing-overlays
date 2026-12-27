@@ -46,6 +46,10 @@ namespace CASCommunity
 
         // ---- race engineer (after each lap, spoken) ----
         public bool EngineerVoice { get; set; } = false;
+        /// <summary>Tips on the way to the corners: text at the arrow, spoken with EngineerVoice.</summary>
+        public bool EngineerTips { get; set; } = true;
+        /// <summary>Tips in races too.</summary>
+        public bool EngineerTipsRace { get; set; } = false;
         /// <summary>"auto" (Windows' language), "de" or "en".</summary>
         public string EngineerLang { get; set; } = "auto";
         public double EngineerVolume { get; set; } = 100;

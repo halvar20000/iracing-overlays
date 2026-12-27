@@ -16,7 +16,8 @@ NAME = "CAS Pedal Arrow"
 P = "CASPlugin.CAS.Pedal."
 SHOW = f"return $prop('CASPlugin.CAS.Active') && $prop('{P}Show')"
 UPD = "$prop('CASPlugin.CAS.Update.Show')"
-HINT = f"return $prop('CASPlugin.CAS.Active') && ({UPD} || $prop('{P}Hint')!='')"
+TIP = "($prop('CASPlugin.CAS.Engineer.Tip')||'')!=''"      # tip for the corner coming up: bigger, instead of the hint
+HINT = f"return $prop('CASPlugin.CAS.Active') && ({UPD} || ($prop('{P}Hint')!='' && !{TIP}))"
 SIZE = 240                       # picture and overlay
 
 # arrow pointing up, inside the circle of the picture so that it can turn
@@ -73,7 +74,11 @@ hint = item("TextItem", "hint", 190, 0, SIZE, 50, IsTextItem=True, Font="Roboto"
             Text="", TextColor="#FFFFFFFF", HorizontalAlignment=1, VerticalAlignment=1, TextWrapping=2)
 hint["BackgroundColor"] = "#99101218"
 hint["Bindings"] = {"Visible": bnd(HINT, "Visible"), "Text": bnd(f"return {UPD} ? 'CAS plugin update '+$prop('CASPlugin.CAS.Update.Version')+' - open SimHub' : $prop('{P}Hint')", "Text")}
-ITEMS = [rim, arrow, hint]
+tip = item("TextItem", "tip", 192, 0, SIZE, 44, IsTextItem=True, Font="Roboto", FontWeight="Bold", FontSize=20.0,
+           Text="", TextColor="#FFFFFFFF", HorizontalAlignment=1, VerticalAlignment=1)
+tip["BackgroundColor"] = "#CC101218"
+tip["Bindings"] = {"Visible": bnd(f"return $prop('CASPlugin.CAS.Active') && !{UPD} && {TIP}", "Visible"), "Text": bnd("return $prop('CASPlugin.CAS.Engineer.Tip')", "Text")}
+ITEMS = [rim, arrow, hint, tip]
 
 
 def main():

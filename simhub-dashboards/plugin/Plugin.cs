@@ -225,13 +225,21 @@ namespace CASCommunity
             pick.Click += (s, e) => ClsLink.OpenBrowser((Settings.ClsUrl ?? Core.ClsClient.DefaultUrl).TrimEnd('/') + "/simhub/team");
             root.Children.Add(pick);
 
-            root.Children.Add(Section("Race engineer (after each lap: where you lost / gained)"));
+            root.Children.Add(Section("Race engineer (a tip before the corners where you lose most, the result right after)"));
             var engStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), Margin = new Thickness(0, 0, 0, 6) };
             root.Children.Add(engStatus);
-            var engOn = new CheckBox { Content = "Speak after each clean lap (Windows voice)", IsChecked = Settings.EngineerVoice, Margin = new Thickness(0, 2, 0, 2) };
+            var engOn = new CheckBox { Content = "Speak (Windows voice)", IsChecked = Settings.EngineerVoice, Margin = new Thickness(0, 2, 0, 2) };
             engOn.Checked += (s, e) => { Settings.EngineerVoice = true; Save(); };
             engOn.Unchecked += (s, e) => { Settings.EngineerVoice = false; Save(); };
             root.Children.Add(engOn);
+            var engTips = new CheckBox { Content = "Tips before the corners (text at the pedal arrow; spoken too if the voice is on)", IsChecked = Settings.EngineerTips, Margin = new Thickness(0, 2, 0, 2) };
+            engTips.Checked += (s, e) => { Settings.EngineerTips = true; Save(); };
+            engTips.Unchecked += (s, e) => { Settings.EngineerTips = false; Save(); };
+            root.Children.Add(engTips);
+            var engRace = new CheckBox { Content = "Tips in races too", IsChecked = Settings.EngineerTipsRace, Margin = new Thickness(0, 2, 0, 2) };
+            engRace.Checked += (s, e) => { Settings.EngineerTipsRace = true; Save(); };
+            engRace.Unchecked += (s, e) => { Settings.EngineerTipsRace = false; Save(); };
+            root.Children.Add(engRace);
             root.Children.Add(TextRow("Language: auto, de or en", Settings.EngineerLang, v => Settings.EngineerLang = (v ?? "").Trim().ToLowerInvariant() == "de" ? "de" : (v ?? "").Trim().ToLowerInvariant() == "en" ? "en" : "auto"));
             root.Children.Add(NumberRow("Volume (0-100)", Settings.EngineerVolume, v => Settings.EngineerVolume = v));
             var engTest = FlatButton("Test the voice", false);

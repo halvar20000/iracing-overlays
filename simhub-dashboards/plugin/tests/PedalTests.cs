@@ -146,6 +146,81 @@ static class PedalTests
         Console.WriteLine("  engineer: " + de);
     }
 
+    /// <summary>Drives a stored lap (its speeds and pedals) and collects what the engineer says: (position m, s, words).</summary>
+    static List<(double S, double T, string Say)> Feed(CornerTips c, SpeedPlan q, double hz, ref double t, double from = 0, double to = 1, bool de = true, List<string> texts = null)
+    {
+        var said = new List<(double, double, string)>(); double s = from * q.Length;
+        while (s < to * q.Length)
+        {
+            int i = Math.Min(q.N - 1, (int)(s / q.Ds)); double v = q.V[i], ped = q.Pedal[i];
+            var w = c.Tick(s / q.Length, v, Math.Max(0, ped), Math.Max(0, -ped), t, de);
+            if (w != "") said.Add((s, t, w));
+            if (texts != null && c.Text != "" && (texts.Count == 0 || texts[texts.Count - 1] != c.Text)) texts.Add(c.Text);
+            s += v / hz; t += 1 / hz;
+        }
+        return said;
+    }
+
+    /// <summary>The lap with one braking zone (cells start..end) begun m metres early.</summary>
+    static SpeedPlan EarlyAt(SpeedPlan p, int start, double m)
+    {
+        var q = SpeedPlan.FromJson(p.ToJson(), p.Length); q.Bends = p.Bends; int sh = (int)Math.Round(m / p.Ds), end = start; while (p.Pedal[end + 1] < -0.08) end++;
+        for (int i = start - sh; i <= end; i++) { int j = Math.Min(end, i + sh); q.V[i] = p.V[j]; q.Pedal[i] = p.Pedal[j]; }
+        q.LapTime = q.V.Sum(x => q.Ds / x); return q;
+    }
+
+    static void Tips(Action<bool, string> ok, SpeedPlan p, string name)
+    {
+        var r = SpeedPlan.FromJson(p.ToJson(), p.Length); r.Bends = p.Bends; r.LapTime = r.V.Sum(x => r.Ds / x);
+        // braking zones out of a long straight, not at the line
+        var zones = Enumerable.Range(60, r.N - 160).Where(i => r.Pedal[i] < -0.3 && r.Pedal[i - 1] >= -0.3 && r.V[i] > 60).Select(i => { while (r.Pedal[i - 1] < -0.08) i--; return i; }).Distinct()
+            .Where(i => Enumerable.Range((int)(30 / r.Ds), (int)(120 / r.Ds)).All(o => i - o > 0 && r.Pedal[i - o] > 0.3)).ToList();
+        double M = r.Length > 10000 ? 60 : 30;       // metres too early, enough to cost time at Le Mans speeds
+        int z = zones[zones.Count / 2]; double zm = z * r.Ds;
+        foreach (var hz in new[] { 60.0, 10.0 })
+        {
+            var slow = EarlyAt(r, z, M); var half = EarlyAt(r, z, M / 2); double t = 100; var c = new CornerTips(); string at = $"{name} {hz} Hz ";
+            var none = Feed(c, slow, hz, ref t); ok(none.Count == 0, "TP1 " + at + "silent without a lap to compare");
+            c.Learn(r, slow, "Fünf Zehntel langsamer.", t); ok(c.Count == 1, "TP2 " + at + "one place: " + c.Count);
+            var tx = new List<string>(); var a = Feed(c, slow, hz, ref t, 0, 1, true, tx);
+            var tip = a.FirstOrDefault(x => x.Say.Contains("später bremsen"));
+            ok(a.Count > 0 && a[0].Say == "Fünf Zehntel langsamer." && a[0].S < 400, "TP3 " + at + "the lap time right after the line");
+            ok(tip.Say != null && tip.Say.EndsWith("20 Meter später bremsen."), "TP4 " + at + string.Join(" | ", a.Select(x => $"{x.S:0}: {x.Say}")));
+            // the words are over before the driver brakes (30 m before the reference), and not long before
+            double need = CornerTips.Seconds(tip.Say ?? ""), brake = 0; { double s = tip.S; while (s < zm - M) { double v = slow.V[(int)(s / slow.Ds)]; s += v / 100; brake += 0.01; } }
+            ok(brake > need && brake < need + 2.5, $"TP5 {at}said {brake:0.0} s before the brakes, takes {need:0.0} s");
+            ok(a.Any(x => x.S > zm && x.Say.StartsWith("Noch ") && x.Say.Contains("zu früh gebremst")), "TP6 " + at + "same again: still too early");
+            ok(tx.Contains("20 m später bremsen"), "TP7 " + at + "text at the arrow: " + string.Join(",", tx));
+            c.Learn(r, slow, "", t); a = Feed(c, half, hz, ref t);
+            ok(a.Any(x => x.S > zm && x.Say.StartsWith("Besser, ")), "TP8 " + at + "half way: " + string.Join(" | ", a.Select(x => x.Say)));
+            c.Learn(r, half, "", t); a = Feed(c, r, hz, ref t);
+            ok(a.Any(x => x.S < zm && x.Say.Contains("Meter später")) && a.Any(x => x.S > zm && x.Say.StartsWith("Sehr gut, ")), "TP9 " + at + "solved: " + string.Join(" | ", a.Select(x => x.Say)));
+            // equal to the reference = nothing left but the praise, once
+            c.Learn(r, r, "", t); a = Feed(c, r, hz, ref t); ok(a.Count == 1 && a[0].Say.EndsWith("genau so wie letzte Runde.") && a[0].S < zm, "TP10 " + at + "praise: " + string.Join(" | ", a.Select(x => x.Say)));
+            c.Learn(r, r, "", t); ok(Feed(c, r, hz, ref t).Count == 0 && c.Count == 0, "TP11 " + at + "then silent");
+        }
+        {   // a new best lap that is still slow in one place keeps the tip against the older lap
+            double t = 100; var c = new CornerTips(); var slow = EarlyAt(r, z, M); c.Learn(r, slow, "", t);
+            var best = EarlyAt(r, z, M); int far = (z + r.N / 2) % r.N; for (int i = -40; i < 40; i++) best.V[(far + i + r.N) % r.N] *= 1.2; best.LapTime = best.V.Sum(x => best.Ds / x);
+            c.Learn(r, best, "", t); c.Learn(best, best, "", t); ok(c.Count == 1, "TP12 " + name + " the older, faster passage stays the target");
+            Feed(c, slow, 60, ref t, 0, (zm - 60) / r.Length); c.Break(); var a = Feed(c, slow, 60, ref t, (zm + 20) / r.Length, 1);
+            ok(!a.Any(x => x.Say.StartsWith("Noch ")), "TP13 " + name + " no result for a broken passage");
+            c.Clear(); ok(Feed(c, slow, 60, ref t).Count == 0, "TP14 " + name + " cleared");
+        }
+        {   // three places at most; every tip ends before its braking point, nothing overlaps
+            double t = 100; var c = new CornerTips(); var q = r; foreach (var i in zones) q = EarlyAt(q, i, 25);
+            c.Learn(r, q, "Eine Sekunde langsamer.", t); int cnt = c.Count; var a = Feed(c, q, 60, ref t, 0, 1, false);
+            ok(cnt <= CornerTips.Max && a.Where(x => x.Say.Contains("metres later")).Select(x => x.S > 0.95 * r.Length || x.S < 300 ? 0 : x.S).Distinct().Count() == cnt, $"TP15 {name} {cnt} places of {zones.Count}: " + string.Join(" | ", a.Select(x => $"{x.S:0}: {x.Say}")));
+            ok(a.Zip(a.Skip(1), (x, y) => y.T - x.T - CornerTips.Seconds(x.Say)).All(x => x > 0), "TP16 " + name + " no word cut off");
+        }
+        {   // the first corner after the line: approach before the line, the lap ends in between
+            int f = Enumerable.Range(5, r.N - 10).First(i => r.Pedal[i] < -0.3); while (r.Pedal[f - 1] < -0.08) f--;
+            double t = 100; var c = new CornerTips(); var q = EarlyAt(r, f, Math.Min(25, (f - 2) * r.Ds)); c.Learn(r, q, "", t); if (c.Count == 0) return;
+            Feed(c, q, 60, ref t, 0.3, 1); c.Learn(r, q, "Zwei Zehntel langsamer.", t); var a = Feed(c, r, 60, ref t, 0, 0.3);
+            ok(a.Any(x => x.Say.StartsWith("Sehr gut") || x.Say.StartsWith("Besser")), $"TP17 {name} first corner at {f * r.Ds:0} m measured across the line: " + string.Join(" | ", a.Select(x => $"{x.S:0}: {x.Say}")));
+        }
+    }
+
     static void Update(Action<bool, string> ok)
     {
         string J(string v, string sha) => "{\"version\":\"" + v + "\",\"sha256\":\"" + sha + "\",\"de\":\"neu\"}";
@@ -187,6 +262,7 @@ static class PedalTests
             var k = Map(f, len, out var L, out var note);
             ok(k != null, "PB " + f + " loads: " + note); if (k == null) continue;
             var p = SpeedPlan.FromMap(k, L, est);
+            Tips(ok, p, f);
             ok(Math.Abs(p.LapTime - est) < 0.3, $"PB {f} plan {p.LapTime:0.0} = estimate {est}");
             foreach (var hz in new[] { 60.0, 10.0 })
             {
