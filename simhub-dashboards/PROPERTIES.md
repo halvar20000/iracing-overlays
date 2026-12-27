@@ -213,6 +213,8 @@ iRacing exposes no per-car lateral position, so side awareness uses iRacing's ow
 | `Cloud` | string | State of the copy in CLS |
 | `Template` | string | Whose lap the arrow follows (a team mate's, chosen on CLS /simhub/team); empty = mine |
 | `CAS.Engineer.Text` | string | Race engineer: what was better / worse in the last clean lap than in the lap the arrow follows |
+| `CAS.Update.Available` / `.Version` | bool / string | A newer plugin is on the release |
+| `CAS.Update.Show` | bool | Same, but off while the driver is on track |
 
 Plan = the bundled track map with a car model fitted to iRacing's lap estimate for your car;
 from your first clean lap (no pit, no off track, within 7 % of the estimate, 15 % without a map) your own fastest

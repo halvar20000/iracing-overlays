@@ -146,8 +146,28 @@ static class PedalTests
         Console.WriteLine("  engineer: " + de);
     }
 
+    static void Update(Action<bool, string> ok)
+    {
+        string J(string v, string sha) => "{\"version\":\"" + v + "\",\"sha256\":\"" + sha + "\",\"de\":\"neu\"}";
+        string h = new string('a', 64);
+        ok(UpdateInfo.Parse(J("0.10.0", h)).NewerThan("0.9.1") && !UpdateInfo.Parse(J("0.9.0", h)).NewerThan("0.9.0") && !UpdateInfo.Parse(J("0.8.9", h)).NewerThan("0.9.0"), "UP1 newer / same / older");
+        ok(UpdateInfo.Parse("<html>") == null && UpdateInfo.Parse(J("abc", h)) == null && UpdateInfo.Parse(J("1.0.0", "")) == null, "UP2 unusable answers");
+        var dist = Path.Combine(Root(), "simhub-dashboards", "dist_driver");
+        if (File.Exists(Path.Combine(dist, "version.json")))
+        {
+            var i = UpdateInfo.Parse(File.ReadAllText(Path.Combine(dist, "version.json"))); var zip = File.ReadAllBytes(Path.Combine(dist, "CAS-SimHub-Plugin.zip"));
+            ok(i != null && i.Matches(zip), "UP3 the package matches its version.json"); zip[zip.Length / 2] ^= 1; ok(!i.Matches(zip), "UP4 a damaged download is refused"); zip[zip.Length / 2] ^= 1;
+            var tmp = Path.Combine(Path.GetTempPath(), "cas_up_" + Guid.NewGuid().ToString("N")); var script = UpdateInfo.Unpack(zip, tmp);
+            ok(File.Exists(script) && File.Exists(Path.Combine(Path.GetDirectoryName(script), "User.CASCommunity.dll")), "UP5 unpacked: installer + DLL"); Directory.Delete(tmp, true);
+        }
+        var m = new MemoryStream(); using (var z = new ZipArchive(m, ZipArchiveMode.Create, true)) z.CreateEntry("../../evil.txt");
+        bool threw = false; try { UpdateInfo.Unpack(m.ToArray(), Path.Combine(Path.GetTempPath(), "cas_up_x")); } catch (InvalidDataException) { threw = true; }
+        ok(threw, "UP6 a path out of the folder is refused");
+    }
+
     public static void All(Action<bool, string> ok)
     {
+        Update(ok);
         var root = Root();
         double[] Map(string f, double len, out double L, out string n) { using (var z = Zip(root)) return TrackMaps.Load(z, f, len, out L, out n); }
 

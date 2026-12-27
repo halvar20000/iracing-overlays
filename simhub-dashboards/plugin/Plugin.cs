@@ -37,6 +37,7 @@ namespace CASCommunity
         public PitDataModule PitData { get; private set; }
         public ClsLink Link { get; private set; }
         public PedalModule Pedal { get; private set; }
+        public UpdateModule Updates { get; private set; }
 
         private readonly List<IProModule> _modules = new List<IProModule>();
         private readonly IRacingRaw _raw = new IRacingRaw();
@@ -72,6 +73,8 @@ namespace CASCommunity
             _modules.Add(new SectorModule());
             Pedal = new PedalModule();
             _modules.Add(Pedal);
+            Updates = new UpdateModule();
+            _modules.Add(Updates);
 
             AddProp("CAS.Active", false);
             AddProp("CAS.Version", PluginSettings.Version);
@@ -139,6 +142,7 @@ namespace CASCommunity
         {
             RaceControl?.Stop();
             Pedal?.Stop();
+            Updates?.Stop();
             Link?.Cancel();
             this.SaveCommonSettings("GeneralSettings", Settings);
         }
@@ -161,6 +165,24 @@ namespace CASCommunity
                      + "Properties: [CASPlugin.CAS.*] - see PROPERTIES.md.",
                 TextWrapping = TextWrapping.Wrap, Opacity = 0.8, Margin = new Thickness(0, 0, 0, 12)
             });
+
+            // ---- a newer version: orange bar at the top of the page ----
+            var upHead = new TextBlock { FontSize = 16, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap };
+            var upNews = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) };
+            var upNow = FlatButton(UpdateModule.NowText, true);
+            upNow.HorizontalAlignment = HorizontalAlignment.Left;
+            upNow.Click += async (s, e) => { if (Updates != null) await Updates.Install(); };
+            var upBox = new StackPanel();
+            upBox.Children.Add(upHead); upBox.Children.Add(upNews); upBox.Children.Add(upNow);
+            var upBar = new Border { BorderBrush = Orange, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(4), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 10), Child = upBox, Visibility = Visibility.Collapsed };
+            root.Children.Add(upBar);
+            var upStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.8, Margin = new Thickness(0, 0, 0, 4) };
+            root.Children.Add(upStatus);
+            var upCheck = FlatButton("Check for updates", false);
+            upCheck.HorizontalAlignment = HorizontalAlignment.Left;
+            upCheck.Margin = new Thickness(0, 0, 0, 12);
+            upCheck.Click += async (s, e) => { if (Updates != null) await Updates.Check(); };
+            root.Children.Add(upCheck);
 
             var status = new TextBlock { TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), Margin = new Thickness(0, 0, 0, 8) };
             root.Children.Add(Section("Status"));
@@ -284,6 +306,8 @@ namespace CASCommunity
                 status.Text = (me == null ? "iRacing: no car" : "iRacing: #" + me.Number + " " + me.Name
                                + (Field.SubsessionId > 0 ? " · subsession " + Field.SubsessionId : " · no hosted session"))
                               + "\n" + (RaceControl?.StatusLine() ?? "");
+                upBar.Visibility = Updates?.New != null ? Visibility.Visible : Visibility.Collapsed;
+                upHead.Text = Updates?.Headline() ?? ""; upNews.Text = Updates?.News() ?? ""; upStatus.Text = Updates?.Status ?? "";
                 pedalStatus.Text = Pedal?.StatusLine() ?? "";
                 engStatus.Text = Pedal?.EngineerStatus() ?? "";
                 var lines = new List<string>();
@@ -325,7 +349,7 @@ namespace CASCommunity
 
         /// <summary>A flat button with its own template - SimHub's theme would paint over a plain
         /// Background. primary = CLS orange with dark text, else an outlined grey one.</summary>
-        private static Button FlatButton(string text, bool primary)
+        internal static Button FlatButton(string text, bool primary)
         {
             var bd = new FrameworkElementFactory(typeof(Border));
             bd.Name = "bd";

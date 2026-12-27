@@ -191,6 +191,18 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 27, 2026, evening (plugin 0.9.0 - tells the driver to update; Thomas):** NEW
+plugin/Updater.cs + Core/UpdateInfo.cs: 10 s after the SimHub start and every 6 h it reads
+version.json on the GitHub release "simhub-plugin" ({version, sha256 of the zip, de, en}, written
+by make_driver_package.py, uploaded AFTER the zip). Newer = window once per SimHub start (not
+while iRacingSim runs), orange bar on the plugin page, line on the CAS overlays while not on track
+(CAS.Update.Show). "Jetzt aktualisieren" = download, sha256 check, unpack to %TEMP%,
+Install-CAS.ps1 -Update as admin: waits until SimHub is closed, installs, starts SimHub again
+through explorer (no admin rights). EVERY release: raise PluginVersion (Core/ClsClient.cs), change
+NEWS_DE / NEWS_EN in make_driver_package.py, --upload. Versions before 0.9.0 cannot tell - those
+drivers update by hand once. Installer update mode tried with pwsh on Linux; window, UAC and
+restart NOT tried on Windows.
+
 **December 27, 2026, later (race engineer + team laps, plugin 0.8.0, CLS v2.93.0; Thomas):**
 CLS pages /simhub/laps (My laps: list, chart, delete, share switch), /simhub/team (drivers of the
 CAS-Tech Performance / Endurance teams, "Als Vorlage" = the arrow follows a team mate's lap; the

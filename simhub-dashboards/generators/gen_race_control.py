@@ -191,9 +191,10 @@ def inc_line(I, top, left, w, h, size=22):
 
 def status_line(I, top, left, w, h):
     I.append(TX("rcst", top, left, w, h, "", 14, LBL, 2, te=(
+        f"if($prop('{PP}Update.Show'))return 'CAS PLUGIN UPDATE '+$prop('{PP}Update.Version')+' · open SimHub';"
         f"if(!$prop('{PP}Active'))return 'CAS · no iRacing data - game in SimHub = iRacing?';"
         f"return 'RACE CONTROL · '+($prop('{PP}RC.Connected')?'connected':$prop('{PP}RC.Status'))"),
-        ce=f"return $prop('{PP}RC.Connected')?'{GRN}':'{LBL}'"))
+        ce=f"return $prop('{PP}Update.Show')?'{AMB}':$prop('{PP}RC.Connected')?'{GRN}':'{LBL}'"))
 
 
 def write(name, W, H, items, bg, overlay=False):

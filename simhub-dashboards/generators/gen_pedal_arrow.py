@@ -15,7 +15,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 NAME = "CAS Pedal Arrow"
 P = "CASPlugin.CAS.Pedal."
 SHOW = f"return $prop('CASPlugin.CAS.Active') && $prop('{P}Show')"
-HINT = f"return $prop('CASPlugin.CAS.Active') && $prop('{P}Hint')!=''"
+UPD = "$prop('CASPlugin.CAS.Update.Show')"
+HINT = f"return $prop('CASPlugin.CAS.Active') && ({UPD} || $prop('{P}Hint')!='')"
 SIZE = 240                       # picture and overlay
 
 # arrow pointing up, inside the circle of the picture so that it can turn
@@ -71,7 +72,7 @@ arrow["Bindings"]["FillColor"] = bnd(f"return $prop('{P}Color')", "FillColor")
 hint = item("TextItem", "hint", 190, 0, SIZE, 50, IsTextItem=True, Font="Roboto", FontWeight="Bold", FontSize=17.0,
             Text="", TextColor="#FFFFFFFF", HorizontalAlignment=1, VerticalAlignment=1, TextWrapping=2)
 hint["BackgroundColor"] = "#99101218"
-hint["Bindings"] = {"Visible": bnd(HINT, "Visible"), "Text": bnd(f"return $prop('{P}Hint')", "Text")}
+hint["Bindings"] = {"Visible": bnd(HINT, "Visible"), "Text": bnd(f"return {UPD} ? 'CAS plugin update '+$prop('CASPlugin.CAS.Update.Version')+' - open SimHub' : $prop('{P}Hint')", "Text")}
 ITEMS = [rim, arrow, hint]
 
 

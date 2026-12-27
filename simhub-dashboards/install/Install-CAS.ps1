@@ -7,7 +7,7 @@
     Run by double-clicking "Install CAS Plugin.bat" (it launches this, elevating if needed).
     Close SimHub first.
 #>
-[CmdletBinding()] param([string]$SimHubDir)
+[CmdletBinding()] param([string]$SimHubDir, [switch]$Update)
 
 $ErrorActionPreference = 'Stop'
 # any error: show it and wait - the elevated window must not just vanish
@@ -45,6 +45,17 @@ function Find-SimHub {
 }
 
 Write-Host "== CAS Community SimHub plugin installer ==" -ForegroundColor Cyan
+
+# started by the plugin's "Update now": wait until SimHub is closed
+if ($Update -and (Get-Process -Name SimHubWPF -EA SilentlyContinue)) {
+    Write-Host ""
+    Write-Host "  Bitte SimHub jetzt schliessen (auch unten rechts im Tray)." -ForegroundColor Yellow
+    Write-Host "  Please close SimHub now (also from the tray)." -ForegroundColor Yellow
+    Write-Host "  Danach geht es von selbst weiter / then it goes on by itself ..."
+    $until = (Get-Date).AddMinutes(20)
+    while ((Get-Process -Name SimHubWPF -EA SilentlyContinue) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 500 }
+    Start-Sleep -Seconds 1      # the DLL is released a moment after the window is gone
+}
 
 if (Get-Process -Name SimHubWPF -EA SilentlyContinue) {
     Write-Host "  ! SimHub is running - close it first, then run this again." -ForegroundColor Red
@@ -104,9 +115,19 @@ if (Test-Path $dll) {
         }
     } catch {
         Write-Host "  ! Could not copy the DLL (need admin?). $_" -ForegroundColor Red
+        if ($Update) { Read-Host "Press Enter to close"; exit 1 }
     }
 } else {
     Write-Host "  (no User.CASCommunity.dll found - skipping plugin copy)" -ForegroundColor DarkYellow
+}
+
+if ($Update) {
+    Write-Host ""
+    Write-Host "  Fertig - SimHub startet wieder / done - SimHub starts again." -ForegroundColor Cyan
+    # through explorer: SimHub must not inherit the admin rights of this window
+    try { Start-Process explorer.exe -ArgumentList ('"' + (Join-Path $sh 'SimHubWPF.exe') + '"') } catch { Write-Host "  Bitte SimHub selbst starten / please start SimHub yourself." }
+    Start-Sleep -Seconds 4
+    exit 0
 }
 
 Write-Host ""

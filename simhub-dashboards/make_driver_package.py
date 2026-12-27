@@ -10,13 +10,17 @@ releases/latest/download/RaceLogger.exe.
 
 Build the DLL first (dotnet build plugin/CASCommunity.csproj -c Release -> install/dist/).
 """
-import os, re, subprocess, sys, zipfile
+import hashlib, json, os, re, subprocess, sys, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = "halvar20000/iracing-overlays"
 TAG = "simhub-plugin"
 NAME = "CAS-SimHub-Plugin"
 DASHBOARDS = ["CAS Race Control.simhubdash", "CAS Race Control Screen.simhubdash", "CAS Pedal Arrow.simhubdash"]
+
+# what the plugin's update window says (plain text, one or two sentences) - change it with every version
+NEWS_DE = "Neu: Hinweis auf neue Versionen mit Update-Knopf, Renningenieur mit Stimme, Runden im CLS-Konto und Team-Runden als Vorlage fuer den Pedal-Pfeil."
+NEWS_EN = "New: update notice with an update button, spoken race engineer, laps in your CLS account and team laps as the template for the pedal arrow."
 
 README = """CAS Community SimHub plugin {ver}
 ===================================
@@ -58,6 +62,8 @@ auf jedem PC da). Du findest sie auf league.simracing-hub.com/simhub/laps. Faehr
 CAS-Tech Performance / Endurance, sehen Teamkollegen sie auch (dort abschaltbar), und du kannst
 nach der Runde eines Teamkollegen fahren (league.simracing-hub.com/simhub/team).
 Reifenwerte und Runden lassen sich auf der Plugin-Seite abschalten.
+NEU: Das Plugin meldet sich selbst, wenn es eine neue Version gibt - "Jetzt aktualisieren" klicken,
+SimHub schliessen, fertig.
 NEU: Renningenieur - auf der Plugin-Seite "Speak after each clean lap" einschalten: Eine Stimme
 sagt dir nach jeder sauberen Runde, in welchen Kurven du verloren / gewonnen hast und warum.
 
@@ -86,6 +92,7 @@ Your lap for the arrow is then kept in CLS too (with setup name, fuel, temperatu
 on every PC): league.simracing-hub.com/simhub/laps. CAS-Tech Performance / Endurance drivers share
 them with the team (can be switched off there) and can drive by a team mate's lap (/simhub/team).
 Tire wear and laps can be switched off on the plugin page.
+NEW: the plugin tells you when there is a new version - click "Update now", close SimHub, done.
 NEW: race engineer - switch on "Speak after each clean lap" on the plugin page: a voice tells you
 after each clean lap in which corners you lost / gained time, and why.
 
@@ -114,6 +121,11 @@ def build():
         for d in DASHBOARDS:
             z.write(os.path.join(HERE, "release", d), f"{NAME}/dashboards/{d}")
         z.writestr(f"{NAME}/LIES-MICH README.txt", README.format(ver=ver).replace("\n", "\r\n"))
+    # version.json: the plugin compares its own version with it (Core/UpdateInfo.cs)
+    with open(out, "rb") as f:
+        sha = hashlib.sha256(f.read()).hexdigest()
+    with open(os.path.join(out_dir, "version.json"), "w", encoding="utf-8") as f:
+        json.dump({"version": ver, "sha256": sha, "de": NEWS_DE, "en": NEWS_EN}, f, ensure_ascii=False, indent=1)
     print(out, os.path.getsize(out), "bytes, plugin", ver)
     return out, ver
 
@@ -130,6 +142,8 @@ def upload(path, ver):
         subprocess.run(["gh", "release", "upload", TAG, path, "-R", REPO, "--clobber"], check=True)
         subprocess.run(["gh", "release", "edit", TAG, "-R", REPO, "--latest=false",
                         "--title", f"CAS SimHub Plugin {ver}", "--notes", notes], check=True)
+    # last: a plugin that sees the new version must find the new zip
+    subprocess.run(["gh", "release", "upload", TAG, os.path.join(os.path.dirname(path), "version.json"), "-R", REPO, "--clobber"], check=True)
     print(f"https://github.com/{REPO}/releases/download/{TAG}/{NAME}.zip")
 
 
