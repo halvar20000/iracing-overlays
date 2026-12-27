@@ -19,8 +19,8 @@ NAME = "CAS-SimHub-Plugin"
 DASHBOARDS = ["CAS Race Control.simhubdash", "CAS Race Control Screen.simhubdash", "CAS Pedal Arrow.simhubdash"]
 
 # what the plugin's update window says (plain text, one or two sentences) - change it with every version
-NEWS_DE = "Neu: Hinweis auf neue Versionen mit Update-Knopf, Renningenieur mit Stimme, Runden im CLS-Konto und Team-Runden als Vorlage fuer den Pedal-Pfeil."
-NEWS_EN = "New: update notice with an update button, spoken race engineer, laps in your CLS account and team laps as the template for the pedal arrow."
+NEWS_DE = "Kleines Update, um den neuen Update-Knopf zu pruefen. Sonst ist alles wie in 0.9.0."
+NEWS_EN = "Small update to check the new update button. Everything else is as in 0.9.0."
 
 README = """CAS Community SimHub plugin {ver}
 ===================================
