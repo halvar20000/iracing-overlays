@@ -72,6 +72,14 @@ namespace CASCommunity
 
         // ---- parsing helpers ----
 
+        /// <summary>WeekendInfo.TrackLength "4.23 km" -> metres.</summary>
+        public static double ParseLength(string s)
+        {
+            s = (s ?? "").Trim().ToLowerInvariant();
+            if (!double.TryParse(s.Split(' ')[0].Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v)) return 0;
+            return s.Contains("mi") ? v * 1609.344 : s.Contains("km") ? v * 1000 : v;
+        }
+
         public static string Str(object o) => o == null ? "" : o.ToString().Trim();
 
         public static long ParseLong(string s, long def = 0)

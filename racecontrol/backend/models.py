@@ -95,6 +95,8 @@ class CarFrame:
     laps_led: int = 0
     speed_ms: float = 0.0          # current speed, metres per second
     is_pace_car: bool = False
+    pace_row: int = -1             # CarIdxPaceRow / PaceLine: iRacing's own
+    pace_line: int = -1            # place in the pace formation, -1 = none
     is_player: bool = False
     finished: bool = False
     car_flags: int = 0             # CarIdxSessionFlags (blue 0x20, repair 0x100000)

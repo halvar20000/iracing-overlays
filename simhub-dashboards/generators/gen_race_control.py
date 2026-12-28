@@ -233,7 +233,8 @@ I.append(IM("logocas", 303, 8, 112, 34, "cas"))
 inc_line(I, 302, 132, 360, 36, 20)
 status_line(I, 302, 480, 296, 36)
 I.append(IM("logocls", 304, 786, 106, 32, "cls"))
-write("CAS Race Control", W, H, I, "#00000000", overlay=True)
+if __name__ == "__main__":
+    write("CAS Race Control", W, H, I, "#00000000", overlay=True)
 
 # ---- extra screen: everything + the last 5 lines ----------------------------------
 BG_ALPHA = None   # own screen, no game behind it
@@ -261,4 +262,5 @@ for n in range(1, 5):
     I.append(TX(f"l{n}x", y, 100, W - 120, 37, "", 19, WHT, 0, ve=has,
                 te=f"var h=$prop('{b}Header');var t=$prop('{b}Text');return (h&&h!='RACE CONTROL'?h+': ':'')+t",
                 ce=f"return $prop('{b}ForMe')?'{AMB}':'{WHT}'"))
-write("CAS Race Control Screen", W, H, I, "#FF000000")
+if __name__ == "__main__":
+    write("CAS Race Control Screen", W, H, I, "#FF000000")

@@ -170,7 +170,7 @@ namespace CASCommunity
         private void LoadPlans(CASPlugin p, IRacingRaw raw)
         {
             string track = TrackMaps.FileOf(raw.WeekendString("TrackName"));
-            double len = ParseLength(raw.WeekendString("TrackLength"));
+            double len = FieldInfo.ParseLength(raw.WeekendString("TrackLength"));
             if (track == "" || len < 200) return;
             int me = raw.PlayerCarIdx();
             string car = "";
@@ -349,13 +349,6 @@ namespace CASCommunity
                 catch (Exception e) { _cloud = "CLS not reachable, trying again"; _retryAt = DateTime.UtcNow.AddSeconds(60); Log(e); }
                 finally { _busy = false; }
             });
-        }
-
-        private static double ParseLength(string s)
-        {
-            s = (s ?? "").Trim().ToLowerInvariant();
-            if (!double.TryParse(s.Split(' ')[0].Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v)) return 0;
-            return s.Contains("mi") ? v * 1609.344 : s.Contains("km") ? v * 1000 : v;
         }
 
         private static string Fmt(double s) => (int)(s / 60) + ":" + (s % 60).ToString("00.000", CultureInfo.InvariantCulture);

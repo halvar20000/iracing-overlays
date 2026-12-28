@@ -223,6 +223,22 @@ lap. Laps are kept per track + car (rain separately) in `PluginsData\Common\CASP
 Setup, fuel and temperature are stored for display only.
 Hand-made maps are only used after `plugin/tools` (TrackSync) checked them against race logs.
 
+## Start zones (`CAS.Zone.*`) — overlay "CAS Start Zones"
+
+Only on the formation lap (SessionState 3) of a race with one car class that is not an official iRacing race.
+
+| Property | Type | Meaning |
+|----------|------|---------|
+| `Show` | bool | On the formation lap, in the car, switched on |
+| `Zone` / `Color` | 4..1 / #AARRGGBB | 4 free, 3 (1500 m before the line) form up, 2 (750 m) hold, 1 pace car in until green; counted from the leader |
+| `Title` / `Next` / `Rule` | string | Texts, German or English (language of the race engineer) |
+| `NextM` | m | To the next zone; in zones 2 and 1 to the start line |
+| `PlaceState` / `PlaceText` / `Row` | 0..3 | 0 no check, 1 fine, 2 wrong, 3 place lost; row of the grid (0 = end of the field) |
+| `SpeedState` / `SpeedText` | 0..3 | 0 no check, 1 fine, 2 too fast, 3 too slow (zone 2) |
+| `PaceKmh` / `LimitKmh` | km/h | Pace car (its best of the last 8 s) and what is allowed |
+
+The distances are iCASControl's standard values; a profile with other values is not known to the plugin.
+
 ## Settings (SimHub → Pro Dash, persisted)
 
 `FuelMarginLaps`, `FuelBurnWindow`, `RelativeAhead`, `RelativeBehind`,

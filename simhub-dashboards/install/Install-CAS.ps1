@@ -134,6 +134,6 @@ Write-Host ""
 Write-Host "Done. Next steps:" -ForegroundColor Cyan
 Write-Host "  1. Start SimHub. If it asks to enable the 'CAS Community' plugin, click YES."
 Write-Host "  2. Dash Studio: the dashboards are named 'CAS ...'. 'CAS Race Control' = overlay"
-Write-Host "     (also VR), 'CAS Race Control Screen' = extra display, 'CAS Pedal Arrow' = overlay."
+Write-Host "     (also VR), 'CAS Race Control Screen' = extra display, 'CAS Pedal Arrow' and 'CAS Start Zones' = overlays."
 Write-Host "  3. Old dashboards that use 'ProDash...' properties show nothing now - use the CAS ones."
 Read-Host "Press Enter to close"

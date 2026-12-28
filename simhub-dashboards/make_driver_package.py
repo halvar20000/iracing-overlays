@@ -1,4 +1,4 @@
-"""Build the driver download CAS-SimHub-Plugin.zip (plugin, Race Control dashboards, pedal arrow).
+"""Build the driver download CAS-SimHub-Plugin.zip (plugin, Race Control dashboards, pedal arrow, start zones).
 
     python3 make_driver_package.py            -> dist_driver/CAS-SimHub-Plugin.zip
     python3 make_driver_package.py --upload   -> also to the GitHub release "simhub-plugin"
@@ -16,11 +16,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = "halvar20000/iracing-overlays"
 TAG = "simhub-plugin"
 NAME = "CAS-SimHub-Plugin"
-DASHBOARDS = ["CAS Race Control.simhubdash", "CAS Race Control Screen.simhubdash", "CAS Pedal Arrow.simhubdash"]
+DASHBOARDS = ["CAS Race Control.simhubdash", "CAS Race Control Screen.simhubdash", "CAS Pedal Arrow.simhubdash", "CAS Start Zones.simhubdash"]
 
 # what the plugin's update window says (plain text, one or two sentences) - change it with every version
-NEWS_DE = "Der Renningenieur gibt dir jetzt vor der Kurve einen Tipp (z. B. 10 Meter später bremsen) und sagt direkt danach, ob es besser war. Einschalten auf der Plugin-Seite unter Race engineer."
-NEWS_EN = "The race engineer now gives you a tip before the corner (e.g. brake 10 metres later) and tells you right after it whether it was better. Switch it on on the plugin page under Race engineer."
+NEWS_DE = "Neues Overlay CAS Start Zones: In der Einführungsrunde siehst du deine Startzone, wann die nächste beginnt, was dort gilt und ob Platz und Tempo passen. Bitte einmal in dein Overlay-Layout aufnehmen (Dash Studio, Overlays)."
+NEWS_EN = "New overlay CAS Start Zones: on the formation lap it shows your start zone, when the next one begins, its rules and whether your place and speed are right. Add it once to your overlay layout (Dash Studio, Overlays)."
 
 README = """CAS Community SimHub plugin {ver}
 ===================================
@@ -68,6 +68,9 @@ NEU: Renningenieur - auf der Plugin-Seite unter "Race engineer" den Haken bei "S
 Kurven, in denen du am meisten Zeit verlierst, kommt ein Tipp ("Hier 10 Meter spaeter bremsen"),
 direkt danach das Ergebnis. Als Text steht der Tipp auch am Pedal-Pfeil. Im Rennen ist er still
 (Schalter "Tips in races too").
+NEU: "CAS Start Zones" (Overlay) - zeigt dir in der Einfuehrungsrunde eines Ligarennens, in welcher
+Startzone du bist, wann die naechste beginnt, was dort gilt, und ob dein Platz und dein Tempo passen.
+Nur bei Rennen mit einer Fahrzeugklasse. Bitte ins Overlay-Layout aufnehmen (Punkt 5).
 
 ENGLISH
 -------
@@ -98,6 +101,9 @@ NEW: the plugin tells you when there is a new version - click "Update now", clos
 NEW: race engineer - tick "Speak" under "Race engineer" on the plugin page: before the corners where
 you lose most time you get a tip ("Here brake 10 metres later"), right after them the result. The tip
 is also shown at the pedal arrow. Silent in races (switch "Tips in races too").
+NEW: "CAS Start Zones" (overlay) - on the formation lap of a league race it shows your start zone, when
+the next one begins, its rules, and whether your place and speed are right. Races with one car class
+only. Add it to your overlay layout.
 
 Already had "SimHub Pro Dash"? The installer takes it out (User.SimHubProDash.dll.old).
 Source: https://github.com/halvar20000/iracing-overlays/tree/main/simhub-dashboards
@@ -134,7 +140,7 @@ def build():
 
 
 def upload(path, ver):
-    notes = (f"CAS Community SimHub plugin {ver} - plugin, Race Control dashboards and the pedal arrow for drivers.\n\n"
+    notes = (f"CAS Community SimHub plugin {ver} - plugin, Race Control dashboards and the pedal arrow and start zone overlays for drivers.\n\n"
              "Download CAS-SimHub-Plugin.zip, unzip, close SimHub, double-click "
              "\"Install CAS Plugin.bat\".")
     have = subprocess.run(["gh", "release", "view", TAG, "-R", REPO], capture_output=True).returncode == 0

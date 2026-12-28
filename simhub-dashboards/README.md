@@ -60,6 +60,7 @@ simhub-dashboards/
 │   ├── refs/                   # (gitignored) copy of the SimHub folder for off-PC builds
 │   ├── SectorModule.cs         # live S1/S2/S3 sector timing
 │   ├── PedalModule.cs          # pedal arrow (CAS.Pedal.*), logic in Core/CornerCoach.cs; race engineer: Core/LapEngineer.cs + EngineerVoice.cs
+│   ├── StartZoneModule.cs      # start zones of the formation lap (CAS.Zone.*), logic in Core/StartZones.cs = iCAS racecontrol/backend/formation.py
 │   ├── tools/                  # TrackSync: track maps vs race logs -> Assets/track_sync.json
 │   ├── AssemblyInfo.cs
 │   └── BUILD.md                # compile in Visual Studio + install into SimHub
@@ -67,6 +68,7 @@ simhub-dashboards/
 │   ├── CAS Race Control.simhubdash          # overlay (transparent, VR)
 │   ├── CAS Race Control Screen.simhubdash   # extra display
 │   ├── CAS Pedal Arrow.simhubdash           # overlay: one arrow, green = throttle, white = lift, red = brake
+│   ├── CAS Start Zones.simhubdash           # overlay: formation lap, zone 4 .. 1, rules, my place + speed
 │   ├── CAS DDU / Round / Pit Wall / Relative / Leaderboard / Standings
 ├── generators/                 # Python generators that produce the .simhubdash files
 │   ├── gen_ddu.py  gen_round.py  gen_pitwall.py

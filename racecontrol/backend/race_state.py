@@ -62,6 +62,8 @@ class Car:
     interval: float = 0.0
     laps_down: int = 0
     speed_ms: float = 0.0
+    pace_row: int = -1
+    pace_line: int = -1
     finished: bool = False
     car_flags: int = 0              # CarIdxSessionFlags
     fast_repairs_used: int = -1     # -1 = iRacing did not send it
@@ -174,6 +176,7 @@ class RaceState:
         self.flags: list[str] = []
         self.flags_raw = 0
         self.pace_car_prog = -1.0
+        self.formation: list[dict] = []   # speeding on the formation lap / start
         self.pace_car_pit = False
         self.start_lights = "off"
         self.sim_date = ""
@@ -434,6 +437,8 @@ class RaceState:
         car.interval = cf.interval
         car.laps_down = cf.laps_down
         car.speed_ms = cf.speed_ms
+        car.pace_row = int(getattr(cf, "pace_row", -1))
+        car.pace_line = int(getattr(cf, "pace_line", -1))
         car.finished = cf.finished
         car.car_flags = cf.car_flags
         car.fast_repairs_used = cf.fast_repairs_used
@@ -759,6 +764,7 @@ class RaceState:
             "events": [e.to_dict() for e in self.events],
             "steward_chat": self.steward_chat,
             "short_caution": self.short_caution,
+            "formation": self.formation,
             "cars": {str(i): {k: getattr(c, k) for k in _SAVED_CAR_FIELDS}
                      for i, c in self.cars.items()},
         }
@@ -774,6 +780,8 @@ class RaceState:
         self.chat_revision += 1
         sc = data.get("short_caution")
         self.short_caution = dict(sc) if isinstance(sc, dict) else None
+        self.formation = [dict(r) for r in data.get("formation") or []
+                          if isinstance(r, dict)]
         for e in self.events:
             e.claimed_by = ""            # nobody is looking after a restart
         for key, saved in (data.get("cars") or {}).items():

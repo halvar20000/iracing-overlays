@@ -28,7 +28,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from backend import APP_NAME, __version__
-from backend import access, chat, driverfeed, follow, league, proam, startban, steward, stream, tunnel
+from backend import access, chat, driverfeed, follow, formation, league, proam, startban, steward, stream, tunnel
 from backend.race_state import RaceState, save_json
 from backend.sources.base import DataSource
 from backend.sources.simulator import SimulatorSource
@@ -307,6 +307,8 @@ class Engine:
                          lap=st._leader_lap())
             ev.kind, ev.source = "auto_start_zone", "auto"
             self.to_iracing("message_all", msg=act["text"])
+        elif kind.startswith("formation"):
+            self._formation_action(act)
         elif kind in ("chat_off", "chat_on"):
             off = kind == "chat_off"
             what = (f"driver chat OFF ({act['when']})" if off
@@ -399,6 +401,95 @@ class Engine:
                          f"{act['grace']:.0f}s to pull away before blue flags",
                          car=car, lap=car.lap)
             ev.kind, ev.source = "auto_blue_unlap", "auto"
+
+    def _formation_action(self, act: dict) -> None:
+        """Formation lap + rolling start (backend/formation.py)."""
+        st, kind = self.state, act["type"]
+        if kind == "formation_begin":
+            c = self.steward_cfg
+            st.note_system(
+                f"Start zones: formation lap begins, {act['to_go']:.0f} m to the "
+                f"start line - " + (
+                    f"zone 4 (free), zone 3 at {c['fl_zone3_m']} m, zone 2 at "
+                    f"{c['fl_zone2_m']} m" if act["free"] else
+                    f"too short for zone 4, double file from the grid, zone 2 "
+                    f"at {c['fl_zone2_m']} m")
+                + ("" if act["grid"] else " - the standing grid was not seen: "
+                   "places are NOT checked, only speeds")
+                + (" - SIMULATION, nothing goes to the drivers"
+                   if act["sim"] else ""), category="flag")
+        elif kind == "formation":
+            text = act["text"]
+            how = ("SIMULATED message (not sent to the drivers)" if act["sim"]
+                   else "RC message to all")
+            ev = st._log("message", f"AUTO STEWARD: zone {act['zone']} begins, "
+                         f"leader {act['to_go']:.0f} m before the line - {how}: "
+                         f"{text or '(no text)'}", lap=st._leader_lap())
+            ev.kind, ev.source = "auto_formation", "auto"
+            if text and not act["sim"]:
+                self.to_iracing("message_all", msg=text)
+        elif kind == "formation_start":
+            ref = act["ref"]
+            st.note_system(f"Zone 1: pace car is in, leader {act['to_go']:.0f} m "
+                           f"before the line - " + (
+                f"speed limit until the green {ref:.0f} km/h" if ref
+                else "its speed is unknown, no speed check"), category="flag")
+        elif kind == "formation_lost":
+            car = act["car"]
+            ev = st._log("flag", f"Start zones: #{car.number} {car.driver} has "
+                         f"lost his place ({act['why']}) - it stays empty",
+                         car=car, lap=car.lap)
+            ev.kind, ev.source = "auto_formation_lost", "auto"
+        elif kind == "formation_slots":
+            moved = ", ".join(f"#{c.number} row {a[0]} line {a[1]} -> row {b[0]} "
+                              f"line {b[1]}" for c, a, b in act["moved"][:12])
+            st.note_system("Start zones: iRacing "
+                           + (f"moves cars in its own formation: {moved}" if moved
+                              else f"gives {act['n']} cars a row and line"),
+                           category="flag")
+        elif kind == "formation_noref":
+            st.note_system("Formation lap: no pace car data from iRacing - "
+                           "no speed check (Rules: enter a fixed pace car "
+                           "speed)", category="flag")
+        elif kind == "formation_rec":
+            rec, car = act["rec"], act["car"]
+            st.formation.append(rec)
+            what = (f"{rec['max']:.0f} km/h for {rec['secs']:.1f}s (limit "
+                    f"{rec['limit']:.0f})" if rec["kind"] == "speed" else
+                    f"{'in front of' if rec['kind'] == 'overtake' else 'closed up, level with'} "
+                    f"{rec['other']} for {rec['secs']:.1f}s")
+            ev = st._log("flag", f"Start zone {rec['zone']}: #{car.number} "
+                         f"{car.driver} {what} - "
+                         f"{formation.rule_text(rec, self.steward_cfg['fl_sg_s'])}",
+                         car=car, lap=car.lap)
+            ev.kind, ev.source = "auto_formation_speed", "auto"
+            ev.sim_time = rec["t"]            # Replay jumps to its beginning
+        elif kind == "formation_penalty":
+            rec, car, sec = act["rec"], act["car"], act["sec"]
+            sg = rec["rule"] == "stop_go"
+            what = f"STOP AND GO {sec}s" if sg else "DRIVE THROUGH"
+            why = (f"{rec['over']:.0f} km/h faster than the pace car before "
+                   f"the green")
+            ev = st._log("penalty" if act["auto"] else "flag",
+                         f"AUTO STEWARD: {what} "
+                         f"{'' if act['auto'] else 'due (not given, only logged) '}"
+                         f"#{car.number} {car.driver} - {why}",
+                         car=car, lap=car.lap)
+            ev.kind, ev.source = "auto_formation_penalty", "auto"
+            if not act["auto"]:
+                return
+            cmd = "stop_go" if sg else "drive_through"
+            result = self.to_iracing(cmd, car=car, sec=sec if sg else 0,
+                                     verify=CHAT_VERIFY_KIND[cmd])
+            sent = self._chat_capable() and self.chat_cfg.get("enabled")
+            rec["given"] = what if sent else "nicht gesendet (Chat aus)"
+            st.note_system(f"Start speeding #{car.number}: {result}",
+                           category="flag")
+            self.to_iracing("message_all",
+                            msg=f"#{car.number} ({car.driver}) - {what} FOR "
+                                f"SPEEDING BEFORE THE GREEN")
+            self.to_stream("penalty", what, car=car,
+                           text="Speeding before the green")
 
     def _want_caution_laps(self) -> None:
         """Remember the Rules' caution length for the caution just called;
@@ -1284,6 +1375,19 @@ async def download_save() -> Response:
     name = (engine.save_path() or Path("icascontrol_race.json")).name
     return Response(json.dumps(data, ensure_ascii=False, indent=1),
                     media_type="application/json",
+                    headers={"Content-Disposition":
+                             f'attachment; filename="{name}"'})
+
+
+@app.get("/api/formation.csv")
+async def download_formation() -> Response:
+    """Speeding on the formation lap / before the green (Excel, German)."""
+    st = engine.state
+    slug = re.sub(r"[^A-Za-z0-9]+", "_", st.session_track).strip("_") or "race"
+    name = f"formation_{slug}_{time.strftime('%Y-%m-%d')}.csv"
+    return Response(formation.report_csv(st.formation,
+                                         engine.steward_cfg["fl_sg_s"]),
+                    media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition":
                              f'attachment; filename="{name}"'})
 

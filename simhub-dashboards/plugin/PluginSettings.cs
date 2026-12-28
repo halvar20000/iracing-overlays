@@ -54,6 +54,10 @@ namespace CASCommunity
         public string EngineerLang { get; set; } = "auto";
         public double EngineerVolume { get; set; } = 100;
 
+        // ---- start zones ----
+        /// <summary>"CAS Start Zones" overlay on the formation lap.</summary>
+        public bool StartZones { get; set; } = true;
+
         // ---- fuel ----
         /// <summary>Extra laps of fuel to target beyond the exact finish (safety margin).</summary>
         public double FuelMarginLaps { get; set; } = 0.5;

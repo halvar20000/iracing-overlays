@@ -191,6 +191,23 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 28, 2026 (START ZONES: iCASControl 0.1.48 + plugin 0.11.0; league rulebook, single class):**
+Zones count back in METRES to the start line, begin when the LEADER is there: 4 free, 3 "Build grid
+formation" 1500 m, 2 "Keep grid formation" 750 m, 1 = pace car off the track until green; zone 4 is left out
+when < 800 m (Motegi, Monza; percent did not work on shortened formation laps: Le Mans, Motegi, Monza).
+racecontrol/backend/formation.py (pure) and plugin Core/StartZones.cs carry the SAME rules - change both.
+Rule `fl_enabled` (default OFF, per profile), `fl_mode` "sim" (default: ONLY the log, Thomas) | "messages" |
+"auto" (+ zone 1 penalties). Speed against the MEASURED pace car: +20 zone 3, +5 / +20 zone 2, +1 for 1 s =
+DT / +20 = S&G 20 s in zone 1. Places = rows of the standing grid (pairs every 8-10 m, read on 12 real grids);
+distances are metres really driven (a straggler a lap behind is not "ahead"). Overtaking / closing up into an
+empty place: only logged. Passed by two (or slow + passed) = place lost, may come back until zone 1, then end of
+the field. CSV GET /api/formation.csv. iRacing's own CarIdxPaceRow / PaceLine are only logged ("iRacing moves
+cars ...") - look at them after the first test: does it move cars up when one drops out? Overlay "CAS Start
+Zones" (generators/gen_start_zones.py, CAS.Zone.*): only formation lap, one class, not official races; always
+1500 / 750 / 800. Tests: test_formation.py 41, plugin ZN1-20; ZONE_TRACE = both sides on the same frames (12
+real starts identical). Race logs have NO pace car: its speed and the moment it leaves are UNCHECKED.
+NOT tried in iRacing / SimHub. Not judged: left / right lane, gaps, weaving, contacts.
+
 **December 27, 2026, night (plugin 0.10.0 - tips BEFORE the corner; Thomas: "Kurve 9" means nothing
 while driving):** NEW Core/CornerTips.cs (pure): Learn() after each clean lap (max 3 places that cost
 >= 0.05 s), Tick() speaks an instruction finished 0.4 s before the braking point ("Hier 10 Meter

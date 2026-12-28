@@ -154,8 +154,11 @@ function handleMessage(msg) {
       $('#stw-toggle').classList.toggle('following', Me.following);
       $('#stw-pw').classList.toggle('hidden', msg.place !== 'local' || Me.following);
       $('#stw-net').classList.toggle('hidden', msg.place !== 'local');
-      $('#save-link').href = '/api/save' + (msg.place === 'local' ? ''
-        : '?t=' + encodeURIComponent(msg.token));
+      ['save-link:/api/save', 'formation-link:/api/formation.csv'].forEach((x) => {
+        const [id, url] = x.split(':');
+        $('#' + id).href = url + (msg.place === 'local' ? ''
+          : '?t=' + encodeURIComponent(msg.token));
+      });
       if (msg.place !== 'local' && !store('local', 'icas_name')) openLogin('');
       break;
     case 'stewards':
@@ -413,6 +416,7 @@ function updateStewardToggle() {
         + `${s.fcy_laps > 0 ? `, ${s.fcy_laps} laps` : ''})` : 'off'}`
     + (s.fcy_short ? ` | short caution: ${s.fcy_pitopen ? `pits +${s.fcy_pit_open_s}s, ` : ''}${s.fcy_short_laps} lap(s) from lap 2, wave ${s.fcy_wave}` : '')
     + (s.sz_enabled ? ' | start zone reminder: on' : '')
+    + (s.fl_enabled ? ` | start zones: ${s.fl_zone3_m} / ${s.fl_zone2_m} m, ${{ sim: 'SIMULATION (log only)', messages: 'messages sent, penalties only logged', auto: 'messages + penalties AUTOMATIC' }[s.fl_mode]}` : '')
     + (s.nc_enabled ? ` | driver chat off ${s.nc_when === 'parade' ? 'at the pace lap' : s.nc_when === 'quali' ? 'from the qualifying' : 'at the grid'}` : '')
     + ` | start ban: ${s.ban_enabled ? `remove after ${s.ban_grace_s}s${s.ban_manual ? ' + ' + s.ban_manual.split(' ').length + ' id(s)' : ''}` : 'off'}`
     + ` | sequencer: ${s.seq_enabled ? (s.sequence || []).length + ' msg' : 'off'}`
@@ -434,7 +438,10 @@ const STEWARD_FIELDS = ['dt_first', 'dt_every', 'fcy_enabled', 'fcy_incs',
   'fcy_short', 'fcy_pitopen', 'fcy_pit_open_s', 'fcy_short_laps', 'fcy_wave',
   'otg_enabled', 'otg_text', 'sz_enabled', 'sz_text',
   'nc_enabled', 'nc_when', 'nc_text', 'nc_back', 'nc_back_text',
-  'ban_enabled', 'ban_grace_s', 'ban_text', 'ban_manual'];
+  'ban_enabled', 'ban_grace_s', 'ban_text', 'ban_manual',
+  'fl_enabled', 'fl_mode', 'fl_zone3_m', 'fl_build_text', 'fl_zone2_m', 'fl_keep_text', 'fl_free_m',
+  'fl_tol_kmh', 'fl_over_kmh', 'fl_start_tol_kmh', 'fl_min_s', 'fl_pace_kmh',
+  'fl_sg_s'];
 function openStewardRules() {
   const s = State.steward || {};
   STEWARD_FIELDS.forEach((k) => {

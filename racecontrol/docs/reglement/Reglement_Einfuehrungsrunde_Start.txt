@@ -1,0 +1,77 @@
+REGELWERK: EINFÜHRUNGSRUNDE & FLIEGENDER START (MONOCLASS)
+================================================================================
+
+1. PHASE 1: SINGLE FILE & REIFENAUFWÄRMEN (0 % bis 70 % der Streckenlänge)
+--------------------------------------------------------------------------------
+- Formation: Nach dem Losfahren formiert sich das gesamte Feld zunächst im
+  Single File (Einerreihe) hinter dem Pace Car in der vom Qualifying
+  vorgegebenen Reihenfolge.
+- Reifen- & Bremsenwärmen: Schlangenlinienfahren (Weaving) sowie gezieltes
+  Beschleunigen und Abbremsen sind in dieser Phase ausdrücklich erlaubt.
+- Überhol- & Nebeneinanderfahrverbot: Das Nebeneinanderfahren (Side-by-Side)
+  sowie das Überholen anderer Fahrzeuge ist während der Single-File-Phase
+  strengstens untersagt. Jeder Fahrer ist verpflichtet, ausreichend
+  Sicherheitsabstand zum Vordermann zu halten.
+
+2. PHASE 2: FORMIERUNG ZUM DOUBLE FILE (70 % bis 85 % der Streckenlänge)
+--------------------------------------------------------------------------------
+- Signal: Bei 70 % der Streckenlänge erscheint die Meldung der Rennleitung:
+  "Build grid formation".
+- Einnehmen der Startspur: Ab diesem Moment beenden alle Fahrer sofort das
+  Schlangenlinienfahren und ordnen sich zügig und geordnet in der vom System
+  vorgegebenen Double-File-Formation (Zweierreihe: linke und rechte Startspur)
+  ein.
+- Abstand: Der Abstand zum Vordermann in der eigenen Startspur ist auf ca.
+  2 Wagenlängen einzupendeln.
+
+3. PHASE 3: HALTEN DER FORMATION (85 % bis "Pace Car is in")
+--------------------------------------------------------------------------------
+- Signal: Bei 85 % der Streckenlänge erscheint die Meldung der Rennleitung:
+  "Keep grid formation".
+- Geschwindigkeitsfenster: Ab diesem Zeitpunkt muss die vorgegebene
+  Pace-Car-Geschwindigkeit innerhalb einer Toleranz von +/- 5 km/h konstant
+  gehalten werden.
+- Abstandskorridor: Der Abstand zum Vordermann in der eigenen Reihe muss
+  konstant zwischen 1 und 3 Wagenlängen liegen. Abruptes Bremsen,
+  Zurückfallenlassen ("Lagging Back") oder Schlangenlinienfahren ist verboten.
+
+4. PHASE 4: STARTPHASE ("Pace Car is in" bis Grüne Flagge)
+--------------------------------------------------------------------------------
+- Signal: Die Startphase beginnt, sobald das Pace Car die Strecke in Richtung
+  Boxengasse verlässt und die iRacing-Meldung "Pace Car is in" erscheint, und
+  endet mit dem Umschalten auf die grüne Flagge / grüne Startampel.
+- Tempolimit für das gesamte Feld: Bis zum Schwenken der grünen Flagge darf die
+  Pace-Car-Geschwindigkeit zu keinem Zeitpunkt überschritten werden (Ausnahme:
+  minimale Toleranz von max. 1 km/h für unter 1 Sekunde).
+- Kein "Lagging Back" & Überholverbot: Das absichtliche Vergrößern der Lücke
+  zum Vordermann, um Schwung zu holen, sowie das Überholen vor der
+  Start-Ziel-Linie (innerhalb der eigenen Reihe) bleiben untersagt.
+
+5. STRAFENKATALOG (EINFÜHRUNGSRUNDE & STARTPHASE)
+--------------------------------------------------------------------------------
+Verstöße werden durch die Rennleitung / Stewards wie folgt geahndet:
+
+- Nebeneinanderfahren während Single File (0 % - 70 %):
+  -> Strafe Kategorie 1
+
+- Schlangenlinienfahren oder > 20 km/h über Pace-Car-Tempo ab 70 % (Double File):
+  -> Strafe Kategorie 1
+
+- Auffahrunfall mit bis zu 2x Incidents (gesamte Formation Lap):
+  -> Strafe Kategorie 2
+
+- Auffahrunfall mit 4x Incidents (gesamte Formation Lap):
+  -> Strafe Kategorie 3
+
+- Überschreiten der Pace-Car-Geschwindigkeit um > 1 km/h für > 1 Sekunde
+  (Startphase: "Pace Car is in" bis Grün):
+  -> Drive-Through-Strafe
+
+- Überschreiten der Pace-Car-Geschwindigkeit um > 20 km/h
+  (Startphase: "Pace Car is in" bis Grün):
+  -> Stop & Go (20 Sekunden)
+
+Hinweis für die Rennleitung: Bei Live-Strafen im Rennen werden Drive-Through
+und Stop & Go direkt ausgesprochen; bei nachträglicher Auswertung nach dem
+Rennen werden sie entsprechend dem Liga-Strafenkatalog in Zeitstrafen
+umgerechnet.

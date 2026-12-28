@@ -103,6 +103,8 @@ import sys
 from pathlib import Path
 from typing import Optional
 
+from backend import formation
+
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 CONFIG_PATH = DATA_DIR / "steward_config.json"
 PRO_AM_QUIET_S = 120.0   # at most one PRO-behind hint per AM in this time
@@ -126,6 +128,13 @@ DEFAULT_CONFIG = {
     # the point of the rule: the green flag does NOT mean go at these starts
     "sz_text": "IGNORE THE GREEN FLAG! ALL CLASSES INCL. LMP2: ACCELERATE ONLY "
                "IN THE STARTING ZONE - CLASS LEADER DECIDES WHERE",
+    # formation lap + rolling start, single class (0.1.48, backend/formation.py)
+    "fl_enabled": False,
+    # "sim" = only in the log, nothing to the drivers (Thomas 2026-12-28)
+    "fl_mode": "sim", "fl_zone3_m": 1500, "fl_zone2_m": 750, "fl_free_m": 800,
+    "fl_build_text": "Build grid formation", "fl_keep_text": "Keep grid formation",
+    "fl_tol_kmh": 5.0, "fl_over_kmh": 20.0, "fl_start_tol_kmh": 1.0,
+    "fl_min_s": 1.0, "fl_pace_kmh": 0.0, "fl_sg_s": 20,
     # driver chat off for the start (2026-11-15 Thomas)
     "nc_enabled": False, "nc_when": "grid",
     "nc_text": "DRIVER CHAT IS NOW DISABLED FOR THE START - RACE CONTROL ONLY",
@@ -158,17 +167,19 @@ DEFAULT_CONFIG = {
 _BOOL = ("enabled", "fcy_enabled", "seq_enabled", "blue_enabled",
          "meatball_enabled", "pro_enabled", "cb_enabled", "cb_dt", "fcy_short",
          "fcy_pitopen", "otg_enabled", "sz_enabled", "nc_enabled", "nc_back",
-         "ban_enabled")
+         "ban_enabled", "fl_enabled")
 _INT = ("dt_first", "dt_every", "fcy_incs", "fcy_window_s",
         "fcy_cooldown_s", "fcy_laps", "fcy_end_protect_min",
         "blue_repeat_s", "bf_warn_s", "bf_dt_s", "fr_used", "pro_from_lap",
         "cb_every_s", "cb_from_lap", "cb_dt_max_s", "cb_grace_s",
-        "fcy_short_laps", "fcy_pit_open_s", "ban_grace_s")
+        "fcy_short_laps", "fcy_pit_open_s", "ban_grace_s",
+        "fl_zone3_m", "fl_zone2_m", "fl_free_m", "fl_sg_s")
 _SIGNED: tuple = ()
-_FLOAT = ("blue_gap_s", "pro_gap_s", "cb_gap_s")
+_FLOAT = ("blue_gap_s", "pro_gap_s", "cb_gap_s", "fl_tol_kmh", "fl_over_kmh",
+          "fl_start_tol_kmh", "fl_min_s", "fl_pace_kmh")
 _TEXT = ("otg_text", "sz_text", "nc_text", "nc_back_text", "bf_warn_text", "bf_dt_text",
          "fr_text", "meatball_text", "pro_text", "cb_text", "cb_dt_text",
-         "ban_text")
+         "ban_text", "fl_build_text", "fl_keep_text")
 PACELAPS_RETRY_S = 10.0   # short caution: !pacelaps 1 again if no one-to-green
 PACELAPS_TRIES = 12
 PACELAPS_WINDOW_S = 120.0  # ... this long after the pace car's crossing
@@ -346,6 +357,13 @@ def clean(cfg: dict) -> dict:
     out["ban_grace_s"] = min(600, out["ban_grace_s"])
     if out["nc_when"] not in ("grid", "parade", "quali"):
         out["nc_when"] = "grid"
+    out["fl_zone2_m"] = min(5000, max(100, out["fl_zone2_m"]))
+    out["fl_zone3_m"] = min(10000, max(out["fl_zone2_m"] + 100, out["fl_zone3_m"]))
+    out["fl_over_kmh"] = max(out["fl_over_kmh"], out["fl_tol_kmh"],
+                             out["fl_start_tol_kmh"])
+    out["fl_sg_s"] = min(600, out["fl_sg_s"])
+    if out["fl_mode"] not in ("sim", "messages", "auto"):
+        out["fl_mode"] = "sim"
     return out
 
 
@@ -573,6 +591,7 @@ class AutoSteward:
         self.reset()
 
     def reset(self) -> None:
+        self._fl = formation.FormationWatch()
         self._otg: Optional[bool] = None  # one-to-green last seen
         self._sz_begun = False            # start zone: first message sent
         self._sz_armed = False            # ... field in the first part of a lap
@@ -601,9 +620,17 @@ class AutoSteward:
         if key != self._session:
             self.reset()
             self._session = key
-        if not rules.get("enabled") or not state.connected or state.in_replay:
+        if not state.connected or state.in_replay:
             return []
         out: list[dict] = []
+        if rules.get("fl_enabled") and _is_race(state):
+            # Auto Steward off (PASSIVE): still watched, but only for the log
+            fl = rules if rules.get("enabled") else dict(rules, fl_mode="sim")
+            for a in self._fl.update(state, fl, [
+                    c for c in self._live_cars(state) if _racing_car(c)]):
+                out.append(dict(a, sim=fl["fl_mode"] == "sim"))
+        if not rules.get("enabled"):
+            return out
         if rules.get("fcy_enabled"):
             out += self._fcy(state, rules)
         if rules.get("fcy_short"):

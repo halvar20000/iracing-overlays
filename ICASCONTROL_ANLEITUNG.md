@@ -367,6 +367,40 @@ noch einmal, wenn das Feld im letzten Viertel der Runde ist.
   aus, weil die Regel nur für bestimmte Events gilt; danach wieder ausschalten.
 - Braucht **iRACING CHAT** an und einen Admin-Account, wie alle Chat-Befehle.
 
+### Startzonen: Einführungsrunde + fliegender Start (eine Klasse)
+
+In den Rules das Häkchen **Start zones** setzen (anfangs aus, gilt je Profil). Die
+Zonen zählen in Metern **rückwärts bis zur Startlinie** und beginnen für alle, wenn der
+**Führende** dort ist. So passen sie auch bei verkürzter Einführungsrunde.
+
+| Zone | Beginn | Was gilt |
+|---|---|---|
+| 4 | Einführungsrunde beginnt | Einzeln hintereinander, Tempo frei. Entfällt, wenn weniger als 800 m dafür bleiben (z. B. Motegi, Monza): dann gleich Zweierreihe |
+| 3 | 1500 m vor der Linie | Formation bilden („Build grid formation“). Mehr als 20 km/h über dem Pace Car = Kategorie 1 |
+| 2 | 750 m vor der Linie | Platz und Tempo halten („Keep grid formation“). Mehr als 5 km/h drüber wird protokolliert, mehr als 20 = Kategorie 1 |
+| 1 | Pace Car ist von der Strecke | Bis Grün: mehr als 1 km/h länger als 1 s = Drive Through, mehr als 20 km/h = Stop & Go 20 s |
+
+- **what goes out:** Standard ist **SIMULATION**: Nichts geht an die Fahrer, alles steht
+  nur im Log („SIMULATED message …“, „DRIVE THROUGH due (not given …)“). Später
+  umschalten auf **messages** (nur die zwei Meldungen) oder **AUTOMATICALLY**
+  (Meldungen und Strafen aus Zone 1, höchstens eine je Auto). Dafür müssen Auto
+  Steward und **iRACING CHAT** an sein. Die Simulation läuft auch ohne beide.
+- **Plätze:** iCAS merkt sich die Aufstellung auf dem Grid (Reihen). In Zone 2 und 1
+  schreibt es mit, wer an einem Auto aus einer vorderen Reihe vorbeifährt oder in einen
+  leeren Platz aufschließt. Nur protokolliert, keine Strafe.
+- **Dreher:** Wer steht oder überholt wird, hat seinen Platz verloren, der Platz bleibt
+  leer. Er darf ihn bis zum Ende von Zone 2 zurückholen, danach gehört er ans Ende des
+  Feldes.
+- **Bericht:** Link **Formation CSV** über dem Race Log (öffnet in Excel): Fahrer,
+  Startnummer, Zone, Verstoß, betroffenes Auto, Beginn, Dauer, Höchsttempo, Limit.
+- **Genauigkeit:** iRacing liefert kein Tempo für fremde Autos. iCAS rechnet es aus
+  der Position auf der Strecke, in Kurven wirkt die Innenspur dadurch etwas zu schnell.
+  Fälle im Replay nachsehen (Klick auf den Log-Eintrag, dann **Replay**).
+- **Pace-Car-Tempo** wird gemessen. Passt es nicht, ein festes Tempo eintragen.
+- Nicht überwacht: links / rechts in der Reihe, Abstände, Schlangenlinien, Kontakte.
+- **Fahrer:** Das SimHub-Overlay **CAS Start Zones** (CAS-Plugin ab 0.11.0) zeigt Zone,
+  Regeln, eigenen Platz und Tempo. Es rechnet immer mit 1500 / 750 / 800 m.
+
 ### Driver Chat aus zum Start
 
 Kurz vor dem Start bekommen alle Fahrer eine Nachricht (`/all`), danach schaltet

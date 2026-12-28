@@ -485,6 +485,8 @@ class IRacingSource(DataSource):
         labels = class_labels(drivers)
         car_flags = self._g("CarIdxSessionFlags", []) or []
         fast_rep = self._g("CarIdxFastRepairsUsed", None)
+        pace_rows = self._g("CarIdxPaceRow", None)
+        pace_lines = self._g("CarIdxPaceLine", None)
 
         for d in drivers:
             idx = int(d.get("CarIdx", -1))
@@ -555,7 +557,7 @@ class IRacingSource(DataSource):
                 class_position=int(at(class_pos, idx, 0)),
                 lap=max(0, int(at(laps, idx, 0))),
                 laps_completed=max(0, int(at(laps_done, idx, 0))),
-                lap_dist_pct=round(p, 5),
+                lap_dist_pct=round(p, 8),     # 1e-5 is 14 cm at Le Mans
                 on_pit_road=bool(at(on_pit, idx, False)),
                 track_surface=_SURFACE_MAP.get(int(at(surface, idx, 3)),
                                                SURFACE_ON_TRACK),
@@ -564,6 +566,8 @@ class IRacingSource(DataSource):
                 gap_to_leader=gap, interval=interval, laps_down=laps_down,
                 laps_led=0, speed_ms=round(spd, 1),
                 is_pace_car=False,
+                pace_row=int(at(pace_rows, idx, -1)) if pace_rows else -1,
+                pace_line=int(at(pace_lines, idx, -1)) if pace_lines else -1,
                 is_player=(idx == int(driver_info.get("DriverCarIdx", -2))),
                 finished=False,
                 car_flags=int(at(car_flags, idx, 0) or 0),

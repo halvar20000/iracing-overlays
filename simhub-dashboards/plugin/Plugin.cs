@@ -37,6 +37,7 @@ namespace CASCommunity
         public PitDataModule PitData { get; private set; }
         public ClsLink Link { get; private set; }
         public PedalModule Pedal { get; private set; }
+        public StartZoneModule Zones { get; private set; }
         public UpdateModule Updates { get; private set; }
 
         private readonly List<IProModule> _modules = new List<IProModule>();
@@ -73,6 +74,8 @@ namespace CASCommunity
             _modules.Add(new SectorModule());
             Pedal = new PedalModule();
             _modules.Add(Pedal);
+            Zones = new StartZoneModule();
+            _modules.Add(Zones);
             Updates = new UpdateModule();
             _modules.Add(Updates);
 
@@ -225,6 +228,14 @@ namespace CASCommunity
             pick.Click += (s, e) => ClsLink.OpenBrowser((Settings.ClsUrl ?? Core.ClsClient.DefaultUrl).TrimEnd('/') + "/simhub/team");
             root.Children.Add(pick);
 
+            root.Children.Add(Section("Start zones (overlay \"CAS Start Zones\", formation lap of league races with one car class)"));
+            var zoneStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), Margin = new Thickness(0, 0, 0, 6) };
+            root.Children.Add(zoneStatus);
+            var zonesOn = new CheckBox { Content = "Show the zone, its rules, my place and my speed on the formation lap", IsChecked = Settings.StartZones, Margin = new Thickness(0, 2, 0, 2) };
+            zonesOn.Checked += (s, e) => { Settings.StartZones = true; Save(); };
+            zonesOn.Unchecked += (s, e) => { Settings.StartZones = false; Save(); };
+            root.Children.Add(zonesOn);
+
             root.Children.Add(Section("Race engineer (a tip before the corners where you lose most, the result right after)"));
             var engStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), Margin = new Thickness(0, 0, 0, 6) };
             root.Children.Add(engStatus);
@@ -318,6 +329,7 @@ namespace CASCommunity
                 upHead.Text = Updates?.Headline() ?? ""; upNews.Text = Updates?.News() ?? ""; upStatus.Text = Updates?.Status ?? "";
                 pedalStatus.Text = Pedal?.StatusLine() ?? "";
                 engStatus.Text = Pedal?.EngineerStatus() ?? "";
+                zoneStatus.Text = Zones?.StatusLine() ?? "";
                 var lines = new List<string>();
                 foreach (var m in RaceControl?.History(10) ?? new List<Core.RcMessage>())
                     lines.Add((m.SentLocalUtc.Year < 2000 ? "--:--" : m.SentLocalUtc.ToLocalTime().ToString("HH:mm:ss"))
