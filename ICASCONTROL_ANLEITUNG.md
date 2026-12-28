@@ -253,6 +253,16 @@ iRacing gerade zeigt. Meist ist das Replay so weit zurück nicht mehr gespeicher
 Damit Strafen und Rennleitungs-Befehle wirklich in iRacing ankommen:
 
 1. Der iRacing-Account auf diesem PC ist **Admin der Session**.
+   Das zeigt das Feld neben ARMED (ab 0.1.49):
+   - **ADMIN ✓** (grün): bewiesen. iRacing schickt die Incident-Punkte anderer
+     Fahrer live, oder eine Black Flag ist angekommen.
+   - **ADMIN ?** (gelb): noch nicht bewiesen. Kommt von selbst mit dem ersten
+     Incident eines anderen Autos.
+   - **NO ADMIN?** (rot): es spricht etwas dagegen, dazu das rote Warnband.
+   - **Selbst prüfen:** im Training ein Auto wählen (keins gewählt = dein eigenes) und
+     das Feld anklicken. Das Auto bekommt für ein paar Sekunden eine echte Black Flag,
+     iCAS prüft, ob sie ankommt, und löscht sie wieder. Geht nur im Training und
+     Warmup. Bitte dem Fahrer vorher sagen.
 2. In der Kopfzeile **iRACING CHAT** einschalten (ist anfangs aus).
 3. Methode **post** lassen (Standard, schreibt im Hintergrund). Nur wenn das nicht
    geht, **focus** wählen; dann kommt iRacing kurz in den Vordergrund.
@@ -385,6 +395,14 @@ Zonen zählen in Metern **rückwärts bis zur Startlinie** und beginnen für all
   umschalten auf **messages** (nur die zwei Meldungen) oder **AUTOMATICALLY**
   (Meldungen und Strafen aus Zone 1, höchstens eine je Auto). Dafür müssen Auto
   Steward und **iRACING CHAT** an sein. Die Simulation läuft auch ohne beide.
+- **Strafpunkte in CLS (ab 0.1.49):** Bei **AUTOMATICALLY** trägt iCAS bei Grün die
+  Strafpunkte direkt in den **Penalty Pool** des laufenden CLS-Laufs ein: 1 Punkt je
+  Verstoß, höchstens 4 je Fahrer und Rennen (einstellbar, 0 = keine). Es zählen die
+  Verstöße mit Strafe laut Reglement (Kategorie 1, Drive Through, Stop & Go), nicht das
+  nur Protokollierte. Nötig: das CLS-Token eines Stewards (Chat-Box, **DRIVER DASH →
+  Token**). Geht nur in Ligen mit vollem Pool (GT3 WCT) und nur am Renntag. In der
+  Simulation steht im Log, wer wie viele Punkte bekäme. Falsche Einträge löschen: CLS →
+  Admin → Season → Penalty Pool → „Manual penalty“.
 - **Plätze:** iCAS merkt sich die Aufstellung auf dem Grid (Reihen). In Zone 2 und 1
   schreibt es mit, wer an einem Auto aus einer vorderen Reihe vorbeifährt oder in einen
   leeren Platz aufschließt. Nur protokolliert, keine Strafe.

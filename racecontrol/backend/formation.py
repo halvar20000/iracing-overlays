@@ -277,6 +277,8 @@ class FormationWatch:
                 out = self._close_all(state, rules) + self._places_end(state, rules)
                 if state.session_state == "RACING":
                     out += self._judge(state, rules)
+                    out.append({"type": "formation_points",
+                                "auto": rules["fl_mode"] == "auto"})
                 self.reset()
             return out
         out: list[dict] = []
@@ -554,6 +556,31 @@ def rule_text(rec: dict, sg_s: int = 20) -> str:
                 rec.get("rule", ""), "ausserhalb der Toleranz")
 
 
+OFFENCES = ("cat1", "drive_through", "stop_go")   # what the rulebook punishes
+
+
+def points(records: list, session_num: int, each: int, most: int) -> list[dict]:
+    """Penalty points of one race: ``each`` per offence, at most ``most`` per
+    driver.  Also writes them into the records (for the CSV)."""
+    cars: dict[int, dict] = {}
+    for r in sorted(records, key=lambda r: r.get("t", 0)):
+        if r.get("session_num") != session_num or r.get("rule") not in OFFENCES:
+            continue
+        c = cars.setdefault(r["car_idx"], {
+            "car_idx": r["car_idx"], "number": r["number"], "driver": r["driver"],
+            "cust_id": int(r.get("cust_id") or 0), "points": 0, "what": []})
+        r["points"] = max(0, min(each, most - c["points"]))
+        c["points"] += r["points"]
+        c["what"].append(f"Zone {r['zone']}: {r['max']:.0f} km/h statt {r['limit']:.0f}")
+    out = [c for c in cars.values() if c["points"] > 0]
+    for c in out:
+        n = len(c["what"])
+        c["reason"] = (f"Startzonen, {n} Verstoss" if n == 1 else
+                       f"Startzonen, {n} Verstoesse") + " (" + "; ".join(c.pop("what")) + ")"
+        c["reason"] = c["reason"].replace("Verstoss", "Verstoß").replace("Verstoesse", "Verstöße")
+    return out
+
+
 def clock(secs: float) -> str:
     s = max(0.0, float(secs or 0))
     return f"{int(s // 3600)}:{int(s // 60) % 60:02d}:{s % 60:04.1f}"
@@ -577,7 +604,8 @@ def report_csv(records: list, sg_s: int = 20) -> str:
                 "Verstoss", "Betroffenes Auto",
                 "Beginn (Uhrzeit)", "Beginn (Sessionzeit)", "Streckenposition %",
                 "Pace-Car km/h", "Limit km/h", "Max km/h", "Zu schnell km/h",
-                "Dauer s", "Strafe laut Reglement", "Ausgesprochen"])
+                "Dauer s", "Strafe laut Reglement", "Ausgesprochen",
+                "Strafpunkte"])
     for r in sorted(records, key=lambda r: (r.get("session_num", 0), r.get("t", 0))):
         w.writerow([_cell(r.get("track")), r.get("session_num", ""),
                     _cell(r.get("number")), _cell(r.get("driver")),
@@ -587,5 +615,5 @@ def report_csv(records: list, sg_s: int = 20) -> str:
                                   time.localtime(r.get("wall", 0))),
                     clock(r.get("t")), _num(r.get("pct")), _num(r.get("ref")),
                     _num(r.get("limit")), _num(r.get("max")), _num(r.get("over")), _num(r.get("secs")),
-                    rule_text(r, sg_s), r.get("given", "")])
+                    rule_text(r, sg_s), r.get("given", ""), r.get("points", "")])
     return "\ufeff" + buf.getvalue()

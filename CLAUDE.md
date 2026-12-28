@@ -191,6 +191,22 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 28, 2026, evening (iCASControl 0.1.49 + CLS 2.95.0 - start zone penalty points into the CLS pool):**
+Thomas: 1 point per offence, max 4 per driver and race (`fl_points` / `fl_points_max`), registered at the green,
+only with fl_mode "auto" (sim = log line "penalty points due"). Offence = a record with a rulebook penalty
+(cat1, DT, S&G; `formation.OFFENCES`). backend/clspoints.py -> POST CLS /api/race-control/penalties (steward token
+of driverfeed_config, league from league.League): Penalty rows source IRACECONTROL_IMPORT, only FULL pool leagues
+(= GT3 WCT), only the round starting -1 h .. +6 h around now, one set per subsession + session number (AppSetting
+`startpen:`), replaced when sent again; deletable on the admin penalty pool page, public on /incidents. Race 2
+(29.12., Road America) = simulation, race 3 (5.1., Paul Ricard) = "auto" after checking race 2's data.
+test_formation.py 51; CLS side tested on a local Next + Postgres (22).
+SAME VERSION, ADMIN CHECK (Thomas: iCAS never worked right in a hosted session): the SDK has no admin field.
+backend/admincheck.py: `AdminWatch` = another car's live DriverInfo count goes up while the session runs = admin
+(more than 3 cars at once / last 10 s / after the flag = the session-end tally, no proof); 3 spins / contacts
+without points = doubt. `AdminTest` (badge next to ARMED, practice / warmup only): !black #N D, flag seen?,
+!clear #N until it is gone, watches 30 / 90 s for a late flag. chat_status `admin` {state, why, race, warn};
+warn = red band. test_admincheck.py 35. NOT tried in iRacing.
+
 **December 28, 2026 (START ZONES: iCASControl 0.1.48 + plugin 0.11.0; league rulebook, single class):**
 Zones count back in METRES to the start line, begin when the LEADER is there: 4 free, 3 "Build grid
 formation" 1500 m, 2 "Keep grid formation" 750 m, 1 = pace car off the track until green; zone 4 is left out

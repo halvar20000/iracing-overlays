@@ -597,6 +597,12 @@ fieldset.cb-replaced[disabled] .cb-off-note { display: block; }
   box-shadow: 0 0 10px rgba(255,59,59,.45); }
 .mode-toggle.mixed { background: #2a2208; color: #ffd27a; border-color: #ffb020; }
 .mode-toggle small { display: block; font-size: 9px; font-weight: 700; letter-spacing: 0; opacity: .8; }
+.admin-badge { font-family: var(--mono); font-weight: 800; font-size: 12px; padding: 0 10px;
+  border-radius: 6px; cursor: pointer; background: #2a2208; color: #ffd27a; border: 1px solid #ffb020; }
+.admin-badge.yes { background: #0c2a17; color: #6ee79a; border-color: #2fbf6b; }
+.admin-badge.doubt { background: #5a0b10; color: #fff; border-color: #ff3b3b; }
+.admin-badge.testing { opacity: .7; }
+.admin-badge.hidden { display: none; }
 .mode-more { background: var(--panel-2); color: var(--mut); border: 1px solid #444;
   border-radius: 6px; cursor: pointer; font-size: 14px; padding: 0 6px; }
 .mode-details { display: flex; gap: 6px; }

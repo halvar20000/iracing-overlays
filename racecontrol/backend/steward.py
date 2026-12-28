@@ -135,6 +135,8 @@ DEFAULT_CONFIG = {
     "fl_build_text": "Build grid formation", "fl_keep_text": "Keep grid formation",
     "fl_tol_kmh": 5.0, "fl_over_kmh": 20.0, "fl_start_tol_kmh": 1.0,
     "fl_min_s": 1.0, "fl_pace_kmh": 0.0, "fl_sg_s": 20,
+    # penalty points per offence into the CLS pool (only with "auto"), 0 = none
+    "fl_points": 1, "fl_points_max": 4,
     # driver chat off for the start (2026-11-15 Thomas)
     "nc_enabled": False, "nc_when": "grid",
     "nc_text": "DRIVER CHAT IS NOW DISABLED FOR THE START - RACE CONTROL ONLY",
@@ -173,7 +175,8 @@ _INT = ("dt_first", "dt_every", "fcy_incs", "fcy_window_s",
         "blue_repeat_s", "bf_warn_s", "bf_dt_s", "fr_used", "pro_from_lap",
         "cb_every_s", "cb_from_lap", "cb_dt_max_s", "cb_grace_s",
         "fcy_short_laps", "fcy_pit_open_s", "ban_grace_s",
-        "fl_zone3_m", "fl_zone2_m", "fl_free_m", "fl_sg_s")
+        "fl_zone3_m", "fl_zone2_m", "fl_free_m", "fl_sg_s",
+        "fl_points", "fl_points_max")
 _SIGNED: tuple = ()
 _FLOAT = ("blue_gap_s", "pro_gap_s", "cb_gap_s", "fl_tol_kmh", "fl_over_kmh",
           "fl_start_tol_kmh", "fl_min_s", "fl_pace_kmh")
@@ -362,6 +365,8 @@ def clean(cfg: dict) -> dict:
     out["fl_over_kmh"] = max(out["fl_over_kmh"], out["fl_tol_kmh"],
                              out["fl_start_tol_kmh"])
     out["fl_sg_s"] = min(600, out["fl_sg_s"])
+    out["fl_points"] = min(10, out["fl_points"])
+    out["fl_points_max"] = min(10, max(out["fl_points"], out["fl_points_max"]))
     if out["fl_mode"] not in ("sim", "messages", "auto"):
         out["fl_mode"] = "sim"
     return out

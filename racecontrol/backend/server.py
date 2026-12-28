@@ -28,7 +28,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from backend import APP_NAME, __version__
-from backend import access, chat, driverfeed, follow, formation, league, proam, startban, steward, stream, tunnel
+from backend import access, chat, clspoints, driverfeed, follow, formation, league, proam, startban, steward, stream, tunnel
 from backend.race_state import RaceState, save_json
 from backend.sources.base import DataSource
 from backend.sources.simulator import SimulatorSource
@@ -453,6 +453,7 @@ class Engine:
                            "speed)", category="flag")
         elif kind == "formation_rec":
             rec, car = act["rec"], act["car"]
+            rec["cust_id"] = car.user_id
             st.formation.append(rec)
             what = (f"{rec['max']:.0f} km/h for {rec['secs']:.1f}s (limit "
                     f"{rec['limit']:.0f})" if rec["kind"] == "speed" else
@@ -464,6 +465,8 @@ class Engine:
                          car=car, lap=car.lap)
             ev.kind, ev.source = "auto_formation_speed", "auto"
             ev.sim_time = rec["t"]            # Replay jumps to its beginning
+        elif kind == "formation_points":
+            self._formation_points(act["auto"])
         elif kind == "formation_penalty":
             rec, car, sec = act["rec"], act["car"], act["sec"]
             sg = rec["rule"] == "stop_go"
@@ -490,6 +493,39 @@ class Engine:
                                 f"SPEEDING BEFORE THE GREEN")
             self.to_stream("penalty", what, car=car,
                            text="Speeding before the green")
+
+    def _formation_points(self, auto: bool) -> None:
+        """At the green: the penalty points of this start for the CLS pool."""
+        c, st = self.steward_cfg, self.state
+        rows = formation.points(st.formation, st.session_num,
+                                int(c["fl_points"]), int(c["fl_points_max"]))
+        if not rows:
+            return
+        who = ", ".join(f"#{r['number']} {r['driver']} {r['points']}" for r in rows)
+        if not auto:
+            st.note_system(f"Start zones: penalty points due (NOT registered in "
+                           f"CLS, only logged): {who}", category="flag")
+            return
+        lg = (self.league.current or {}).get("slug") or ""
+        sub = driverfeed.subsession_of(st.session_key)
+        cfg = self.driverfeed.cfg
+        why = ("no iRacing session number" if not sub else
+               "league not known" if not lg else
+               "no CLS token (DRIVER DASH, Token)" if not cfg.get("token") else "")
+        st.note_system(f"Start zones: penalty points {who} - "
+                       + (f"NOT sent to CLS: {why}" if why else "sent to CLS"),
+                       category="flag")
+        if why:
+            return
+
+        def line(text: str) -> None:
+            with self._stream_lock:
+                self._stream_log.append(text)
+        clspoints.send(cfg, {
+            "league": lg, "subsession_id": sub, "session_num": st.session_num,
+            "penalties": [{"cust_id": r["cust_id"], "points": r["points"],
+                           "reason": r["reason"], "driver": r["driver"]}
+                          for r in rows if r["cust_id"] > 0]}, line)
 
     def _want_caution_laps(self) -> None:
         """Remember the Rules' caution length for the caution just called;
@@ -602,9 +638,26 @@ class Engine:
                 "available": self._chat_capable(),
                 "rights": self.rights_problem(),
                 "mode": self.mode(),
+                "admin": self.admin_status(),
                 # 0.1.42: rules running, but nothing reaches the drivers
                 "steward_no_chat": bool(self.steward_cfg.get("enabled"))
                 and not self.chat_cfg.get("enabled")}
+
+    def admin_status(self) -> Optional[dict]:
+        """0.1.49: is this account admin of the session?  None = no iRacing."""
+        f = getattr(self.source, "admin_status", None)
+        if not callable(f):
+            return None
+        a = f()
+        warn = ""
+        if self.mode() != "passive":
+            if a["state"] == "doubt":
+                warn = (f"PROBABLY NOT ADMIN of this session: {a['why']}. "
+                        "Penalties, cautions and commands do not work without it.")
+            elif a["state"] == "unknown" and a["race"]:
+                warn = ("ADMIN NOT CONFIRMED in this session yet - watch whether "
+                        "the first incident points / penalties arrive")
+        return {**a, "warn": warn}
 
     def rights_problem(self) -> str:
         """0.1.40: iRacing elevated, iCAS not = the chat never arrives.
@@ -1127,6 +1180,18 @@ class Engine:
                 "Chat test: /rc goes to the admins only, the /all line to "
                 "every driver - ask a driver whether he saw it")
             return {"type": "ack", "text": rc + " | " + al}
+
+        if action == "admin_test":
+            # 0.1.49: black flag for one car, seen?, cleared again (practice)
+            f = getattr(self.source, "start_admin_test", None)
+            if not callable(f):
+                return {"type": "ack", "text": "Admin test needs iRacing"}
+            idx = msg.get("car_idx")
+            text = f(int(idx) if isinstance(idx, int) else None,
+                     self.chat_cfg.get("method", "post"),
+                     float(self.chat_cfg.get("char_delay_ms", 6) or 6))
+            st.note_system(text)
+            return {"type": "ack", "text": text}
 
         if action == "command":
             command = str(msg.get("command", ""))

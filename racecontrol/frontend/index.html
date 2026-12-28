@@ -40,6 +40,7 @@
       <div class="mode-box">
         <button id="mode-toggle" class="mode-toggle passive"
                 title="ARMED = everything on: iRacing chat (penalties, messages, caution), Auto Steward, stream banner. PASSIVE = read only, nothing goes to iRacing.">PASSIVE</button>
+        <button id="admin-badge" class="admin-badge hidden">ADMIN ?</button>
         <button id="mode-more" class="mode-more" title="Show the single switches">&#9881;</button>
       </div>
       <div id="mode-details" class="mode-details hidden">
@@ -437,7 +438,7 @@
       <label>what goes out <select id="s-fl_mode">
         <option value="sim">SIMULATION - only in the log, nothing to the drivers</option>
         <option value="messages">messages to the drivers, penalties only logged</option>
-        <option value="auto">messages and zone 1 penalties AUTOMATICALLY</option></select></label>
+        <option value="auto">messages, zone 1 penalties and CLS penalty points AUTOMATICALLY</option></select></label>
       <label>zone 3 (build the formation) from <input id="s-fl_zone3_m" type="number" min="200" max="10000" step="50"> m before the start line, message:</label>
       <input id="s-fl_build_text" type="text" maxlength="200" class="wide">
       <label>zone 2 (hold it) from <input id="s-fl_zone2_m" type="number" min="100" max="5000" step="50"> m before the start line, message:</label>
@@ -447,6 +448,7 @@
       <label>zone 1 (pace car in until green): pace car speed + <input id="s-fl_start_tol_kmh" type="number" min="0" max="50" step="0.5"> km/h = drive through</label>
       <label>longer than <input id="s-fl_min_s" type="number" min="0" max="10" step="0.1"> s</label>
       <label>more than <input id="s-fl_over_kmh" type="number" min="1" max="100" step="1"> km/h over = category 1, in zone 1: stop &amp; go <input id="s-fl_sg_s" type="number" min="0" max="600" step="5"> s</label>
+      <label>penalty points into the CLS pool: <input id="s-fl_points" type="number" min="0" max="10" step="1"> per offence (0 = none), at most <input id="s-fl_points_max" type="number" min="1" max="10" step="1"> per driver and race</label>
       <label>fixed pace car speed <input id="s-fl_pace_kmh" type="number" min="0" max="300" step="1"> km/h (0 = measure the pace car)</label>
       <span class="note">Places: overtaking and closing up into an empty place are only logged. Every case is in the "Formation CSV" above the race log. The drivers' SimHub overlay "CAS Start Zones" uses the standard values (1500 / 750 / 800 m).</span>
     </fieldset>

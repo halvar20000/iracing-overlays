@@ -271,6 +271,19 @@ function updateModeToggle() {
   if (c.steward_no_chat)
     problems.push('AUTO STEWARD is ON but iRACING CHAT is OFF - none of its '
       + 'messages / commands reach the drivers. Click ARMED (or switch the chat on).');
+  const a = c.admin;
+  const b = $('#admin-badge');
+  b.classList.toggle('hidden', !a);
+  if (a) {
+    if (a.warn) problems.push(a.warn);
+    b.className = 'admin-badge ' + a.state;
+    b.textContent = { yes: 'ADMIN \u2713', doubt: 'NO ADMIN?', testing: 'TESTING\u2026' }[a.state]
+      || 'ADMIN ?';
+    b.title = (a.state === 'yes' ? 'This PC is admin of the session: '
+      : a.state === 'doubt' ? 'Probably not admin: '
+      : 'Not confirmed yet - comes by itself with the first incident of another car.')
+      + (a.why || '') + '\nClick = test it now with a real black flag (practice / warmup only)';
+  }
   w.textContent = problems.length ? '\u26a0 ' + problems.join('  \u26a0 ') : '';
   w.classList.toggle('hidden', !problems.length);
 }
@@ -441,7 +454,7 @@ const STEWARD_FIELDS = ['dt_first', 'dt_every', 'fcy_enabled', 'fcy_incs',
   'ban_enabled', 'ban_grace_s', 'ban_text', 'ban_manual',
   'fl_enabled', 'fl_mode', 'fl_zone3_m', 'fl_build_text', 'fl_zone2_m', 'fl_keep_text', 'fl_free_m',
   'fl_tol_kmh', 'fl_over_kmh', 'fl_start_tol_kmh', 'fl_min_s', 'fl_pace_kmh',
-  'fl_sg_s'];
+  'fl_sg_s', 'fl_points', 'fl_points_max'];
 function openStewardRules() {
   const s = State.steward || {};
   STEWARD_FIELDS.forEach((k) => {
@@ -1085,6 +1098,16 @@ function wire() {
         + 'go to the stream banner.\n\nThis PC\'s iRacing account must be '
         + 'ADMIN of the session.')) return;
     send({ action: 'set_mode', mode: armed ? 'passive' : 'armed' });
+  });
+  $('#admin-badge').addEventListener('click', () => {
+    const car = State.selectedCar === null ? null
+      : ((State.snapshot && State.snapshot.cars) || []).find((c) => c.car_idx === State.selectedCar);
+    const who = car ? '#' + car.number + ' ' + car.driver : 'YOUR OWN car (no car selected)';
+    if (!confirm('ADMIN TEST with ' + who + '\n\nThe car gets a real black flag '
+        + '(drive through) for a few seconds, iCAS checks that it arrives and '
+        + 'clears it again. The driver sees it, and so does a stream that shows '
+        + 'race control messages.\n\nOnly in practice / warmup.')) return;
+    send({ action: 'admin_test', car_idx: car ? car.car_idx : null });
   });
   $('#mode-more').addEventListener('click', () => {
     modeDetailsOpen = !modeDetailsOpen;

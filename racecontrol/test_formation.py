@@ -335,5 +335,76 @@ else:
           sorted(r["given"] for r in x.st.formation if r["given"])
           == ["DRIVE THROUGH", "STOP AND GO 20s"], (sent, x.st.formation))
 
+    # penalty points for the CLS pool
+    from backend import clspoints
+    posts = []
+    real_send = clspoints.send
+    ans = [(200, {"ok": True, "round": 3, "registered": [{"driver": "D1", "points": 1}],
+                  "unknown": ["D9"]})]
+
+    def poster(url, token, body):
+        posts.append((url, token, body))
+        return ans.pop(0) if len(ans) > 1 else ans[0]
+    clspoints.send = lambda cfg, body, on_line: real_send(
+        cfg, body, on_line, poster=poster, sleep=lambda s: None, thread=False)
+    e.driverfeed.cfg = {"enabled": False, "url": "cls.test/", "token": "tok"}
+    e.league.current = {"slug": "cas-gt3-wct"}
+
+    def points_run(mode, extra=None, token="tok", **rules):
+        x = Lap(dict({"fl_mode": mode}, **rules))
+        x.drive(extra or (lambda i, m, ti: 35.0 if ti and i == 0 and 4 < ti < 5 else
+                          30.0 if i == 1 and 1100 < m < 1200 else
+                          10.0 if i == 2 and 500 < m < 600 else 0)).green()
+        e.state, e.steward_cfg = x.st, x.rules
+        e.driverfeed.cfg["token"] = token
+        for c in x.st.cars.values():
+            c.user_id = 1000 + c.car_idx
+        x.st.formation = []
+        posts.clear()
+        for a in x.acts:
+            e._steward_action(a)
+        e._drain_stream_log()
+        return x, " | ".join(ev.text for ev in x.st.events)
+
+    x, log = points_run("sim")
+    check("FL42 simulation: points only in the log, nothing to CLS",
+          posts == [] and "penalty points due (NOT registered in CLS, only logged): "
+          "#2 D2 1, #1 D1 1" in log, log)
+    x, log = points_run("messages")
+    check("FL43 messages mode: nothing to CLS either", posts == [])
+    x, log = points_run("auto")
+    b = posts[0][2] if posts else {}
+    check("FL44 auto: one point per offence, tolerance cases (+10 in zone 2) none",
+          len(posts) == 1 and posts[0][0] == "https://cls.test/api/race-control/penalties"
+          and posts[0][1] == "tok" and b["league"] == "cas-gt3-wct"
+          and b["subsession_id"] == 2 and b["session_num"] == 3
+          and sorted((p["cust_id"], p["points"]) for p in b["penalties"]) == [(1000, 1), (1001, 1)],
+          posts)
+    check("FL45 the reason names zone and speed; the answer is in the log",
+          b["penalties"][0]["reason"] == "Startzonen, 1 Verstoß (Zone 3: 110 km/h statt 100)"
+          and "round 3: registered D1 1 - NOT in this season: D9" in log, (b, log))
+    x, log = points_run("auto", lambda i, m, ti: 35.0 if i == 0 and m > 100 and
+                        m < 1450 and int(m / 110) % 2 else 0)
+    p = posts[0][2]["penalties"][0]
+    n = sum(1 for r in x.st.formation if r["rule"] in formation.OFFENCES)
+    check(f"FL46 {n} offences of one driver: at most 4 points, the CSV adds up",
+          n > 4 and p["points"] == 4 and sum(r.get("points", 0) for r in x.st.formation) == 4
+          and f"{n} Verstöße" in p["reason"], (n, p))
+    x, log = points_run("auto", fl_points=2, fl_points_max=3)
+    check("FL47 points and maximum adjustable",
+          {p["points"] for p in posts[0][2]["penalties"]} == {2})
+    x, log = points_run("auto", fl_points=0)
+    check("FL48 0 points = nothing", posts == [])
+    x, log = points_run("auto", token="")
+    check("FL49 no token: said in the log", posts == [] and "NOT sent to CLS: no CLS token" in log, log)
+    ans[:] = [(0, {"error": "timeout"}), (502, {}), (200, {"ok": True, "round": 3, "registered": []})]
+    x, log = points_run("auto")
+    check("FL50 CLS not reached: tried again", len(posts) == 3 and "trying again" in log)
+    ans[:] = [(409, {"error": "No round of cas-gt3-wct is being raced now"})]
+    x, log = points_run("auto")
+    check("FL51 CLS refuses: once, with the reason",
+          len(posts) == 1 and "NOT registered (No round of" in log, log)
+    clspoints.send = real_send
+
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

@@ -37,6 +37,7 @@ from backend.models import (
     SURFACE_APPROACHING_PITS, SURFACE_NOT_IN_WORLD, IncidentEvent,
 )
 from backend.sources.base import DataSource
+from backend.admincheck import AdminTest, AdminWatch
 from backend.incidents import BehaviourDetector, OfficialIncidents
 from backend.chat import ChatSender
 from backend.tracks import load_track
@@ -222,6 +223,10 @@ class IRacingSource(DataSource):
         self._chat_checks: list[dict] = []      # waiting for iRacing to act
         self._chat_later: list[dict] = []       # black flag typed again later
         self._chat_verify: dict[str, tuple] = {}  # text -> (kind, car_idx)
+        self.admin = AdminWatch()               # is this account admin?
+        self._admin_test: Optional[AdminTest] = None
+        self._session_type = ""
+        self._in_replay = False
         self.detector = BehaviourDetector()
         self.official = OfficialIncidents()
         self._di_session: Optional[int] = None
@@ -321,6 +326,7 @@ class IRacingSource(DataSource):
             self._ir.freeze_var_buffer_latest()
             frame = self._read_frame(dt)
             self._check_chat()
+            self._check_admin()
         except Exception:
             frame = None
         finally:
@@ -417,6 +423,9 @@ class IRacingSource(DataSource):
                                  weekend.get("SubSessionID", 0) or 0)
         in_replay = bool(self._g("IsReplayPlaying", False)) and \
             int(self._g("ReplayFrameNumEnd", 0) or 0) > REPLAY_BEHIND_FRAMES
+
+        self._session_type, self._in_replay = session_type, in_replay
+        self.admin.session(session_key)
 
         # Telemetry arrays (indexed by CarIdx).
         pct = self._g("CarIdxLapDistPct", []) or []
@@ -764,6 +773,13 @@ class IRacingSource(DataSource):
                     if totals.get(i, 0) == self._di_base[i]:
                         totals[i] = 0   # the stale value went into totals above
             self._note_inc_debug(session_num, cur_session, raw)
+            if not in_replay:
+                proof = self.admin.points(
+                    now, session_num, state_id,
+                    self._g("SessionTimeRemain", None), self._my_idx(), seen)
+                if proof and self.admin.confirm("live incident points arrive"):
+                    self._note("ADMIN confirmed: iRacing sends the incident "
+                               "points of other cars live")
             for idx, delta, total in self.official.update(session_num, totals):
                 out.append(IncidentEvent(car_idx=idx, points=delta,
                                          kind="incident", lap=laps.get(idx, 0),
@@ -782,6 +798,7 @@ class IRacingSource(DataSource):
                              c.on_pit_road))
             for d in self.detector.update(t, session_num, state_id == 4, rows,
                                           track_km * 1000.0):
+                self.admin.seen(now, d.kind, d.car_idx, self._my_idx())
                 out.append(IncidentEvent(car_idx=d.car_idx, points=0,
                                          kind=d.kind, lap=laps.get(d.car_idx, 0),
                                          other_car_idx=d.other_car_idx,
@@ -990,6 +1007,11 @@ class IRacingSource(DataSource):
         yellow)."""
         if self._ir is None or not self._ir.is_connected:
             return "iRacing not connected"
+        test = self._admin_test
+        if test and not test.done and verify and verify[1] == test.car:
+            if test.stage != "watch":
+                return "admin test with this car is running - try again in a moment"
+            test.done = True          # a real command: hands off this car
         if verify and not retry and verify[0] in ("black", "dq", "clear", "yellow"):
             # a new penalty / clear for the car replaces a waiting retry
             self._chat_later = [c for c in self._chat_later
@@ -1011,12 +1033,94 @@ class IRacingSource(DataSource):
             self._chat.send(text, method, char_delay_ms)
         return f"to iRacing: {text}"
 
+    # -- is this account admin? (admincheck.py) ------------------------------
+
+    def _my_idx(self) -> int:
+        try:
+            return int((self._driver_info() or {}).get("DriverCarIdx", -1))
+        except (TypeError, ValueError):
+            return -1
+
+    def admin_status(self) -> dict:
+        test = self._admin_test
+        state = self.admin.state
+        if test and test.result is None:
+            state = "testing"
+        return {"state": state, "why": self.admin.why,
+                "race": "RACE" in self._session_type}
+
+    def start_admin_test(self, car_idx: Optional[int], method: str = "post",
+                         char_delay_ms: float = 6) -> str:
+        """Practice only: !black for one car (default: our own), flag seen?,
+        !clear.  Returns what the button says."""
+        if self._ir is None or not self._ir.is_connected:
+            return "Admin test: iRacing not connected"
+        if self._admin_test and not self._admin_test.done \
+                and self._admin_test.stage != "watch":
+            return "Admin test is already running"
+        if self._in_replay:
+            return "Admin test: go LIVE first (iRacing shows a replay)"
+        if not any(k in self._session_type for k in ("PRACTICE", "TEST", "WARM")):
+            return ("Admin test only in practice / warmup - a black flag in "
+                    f"{self._session_type or 'this session'} would hurt the driver")
+        idx = self._my_idx() if car_idx is None else int(car_idx)
+        drv = next((d for d in (self._driver_info() or {}).get("Drivers", []) or []
+                    if str(d.get("CarIdx")) == str(idx)
+                    and d.get("CarIsPaceCar") not in (1, "1")), None)
+        surf = self._g("CarIdxTrackSurface", []) or []
+        if drv is None or not 0 <= idx < len(surf) or int(surf[idx]) < 0:
+            return ("Admin test needs a car that is in the car / on track - "
+                    "select one in the timing list")
+        num = str(drv.get("CarNumber", "")).strip().strip('"')
+        if not num:
+            return "Admin test: this car has no number"
+        flags = self._g("CarIdxSessionFlags", []) or []
+        if idx < len(flags) and int(flags[idx]) & (FLAG_BLACK | FLAG_DQ):
+            return f"Admin test: #{num} already has a black flag - take another car"
+        if self._chat_verify or self._chat_checks or any(
+                c["car"] == idx for c in self._chat_later):
+            return "Admin test: another command is still running - try again"
+
+        def send(text: str, slow: bool) -> None:
+            self._chat.send(text, method,
+                            max(char_delay_ms, CHAT_RETRY_DELAY_MS)
+                            if slow else char_delay_ms,
+                            open_wait=CHAT_RETRY_OPEN_S if slow else 0.25)
+        self._admin_test = AdminTest(
+            num, idx, time.monotonic(), send,
+            lambda: bool(self._chat_effect("black", idx)), self._note)
+        return f"Admin test with #{num} started - result in a few seconds"
+
+    def _check_admin(self) -> None:
+        now = time.monotonic()
+        if self.admin.tick(now):
+            self._note(f"Admin? {self.admin.why} - this PC is probably NOT "
+                       f"admin of the session")
+        test = self._admin_test
+        if not test or test.done:
+            return
+        if not any(k in self._session_type for k in ("PRACTICE", "TEST", "WARM")) \
+                and test.stage == "watch":
+            test.done = True          # real penalties now: hands off
+            return
+        test.tick(now)
+        if test.result is True:
+            self.admin.confirm(f"admin test with #{test.number} passed")
+        elif test.result is False and self.admin.state != "yes":
+            self.admin.doubt(f"admin test with #{test.number} failed")
+
     def _chat_busy(self) -> bool:
         """A ! command is typed / not yet seen in the telemetry / waiting
         for a retry: chat messages wait."""
-        return bool(self._chat_verify or self._chat_checks or self._chat_later)
+        test = self._admin_test
+        return bool(self._chat_verify or self._chat_checks or self._chat_later
+                    or (test and not test.done and test.stage != "watch"))
 
     def _chat_done(self, text: str, ok: bool, info: str) -> None:
+        test = self._admin_test
+        if test and test.owns(text):
+            test.typed(text, ok, info)
+            return
         verify = self._chat_verify.pop(text, None)
         if not ok:
             self._note(f"NOT sent to iRacing: {text} - {info}")
@@ -1110,6 +1214,8 @@ class IRacingSource(DataSource):
         for c in self._chat_checks:
             done = self._chat_effect(c["kind"], c["car"])
             if done:
+                if c["kind"] in ("black", "dq"):
+                    self.admin.confirm(f"iRacing accepted {c['text']}")
                 self._note(f"iRacing confirmed: {c['text']}"
                            + (f" (try {int(c['retry']) + 1}, typed slower)"
                               if c.get("retry") else ""))
@@ -1148,6 +1254,7 @@ class IRacingSource(DataSource):
                     # served it - the admin rights were fine (#14 worked)
                     what = "black flag" if c["kind"] == "black" else "DQ"
                     n = int(c.get("retry") or 0) + 1
+                    self.admin.doubt(f"{c['text']} had no effect")
                     self._note(f"NO {what} at the car after "
                                f"{f'{n} tries' if c.get('retry') else f'{CHAT_VERIFY_S:.0f} s'}: "
                                f"{c['text']} - iRacing may have answered in the "
