@@ -425,7 +425,10 @@ class IRacingSource(DataSource):
             int(self._g("ReplayFrameNumEnd", 0) or 0) > REPLAY_BEHIND_FRAMES
 
         self._session_type, self._in_replay = session_type, in_replay
+        old = self.admin.key
         self.admin.session(session_key)
+        if self._admin_test and self.admin.key != old:
+            self._admin_test = None         # its question was the old session's
 
         # Telemetry arrays (indexed by CarIdx).
         pct = self._g("CarIdxLapDistPct", []) or []
@@ -1044,10 +1047,22 @@ class IRacingSource(DataSource):
     def admin_status(self) -> dict:
         test = self._admin_test
         state = self.admin.state
-        if test and test.result is None:
+        if test and test.asking and (state != "yes" or self.admin.by_hand):
+            state = "ask"
+        elif test and test.result is None and not test.asking:
             state = "testing"
         return {"state": state, "why": self.admin.why,
                 "race": "RACE" in self._session_type}
+
+    def answer_admin_test(self, ok: bool) -> str:
+        if not (self._admin_test and self._admin_test.asking):
+            return "Admin test: no question open"
+        self._admin_test.asking = False
+        self._admin_test.result = bool(ok)
+        self.admin.answer(bool(ok))
+        return ("ADMIN confirmed by hand: the test command was answered in the "
+                "iRacing chat" if ok else "Admin test: answer missing - this PC "
+                "is probably NOT admin, or the chat does not reach iRacing")
 
     def start_admin_test(self, car_idx: Optional[int], method: str = "post",
                          char_delay_ms: float = 6) -> str:
@@ -1106,7 +1121,7 @@ class IRacingSource(DataSource):
         test.tick(now)
         if test.result is True:
             self.admin.confirm(f"admin test with #{test.number} passed")
-        elif test.result is False and self.admin.state != "yes":
+        elif test.result is False and test.error:
             self.admin.doubt(f"admin test with #{test.number} failed")
 
     def _chat_busy(self) -> bool:

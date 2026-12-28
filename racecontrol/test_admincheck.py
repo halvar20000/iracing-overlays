@@ -84,19 +84,16 @@ class Sim:
 s = Sim([True], [True]).run()
 check("AT1 flag comes, is cleared", s.test.result is True and not s.flag
       and s.sent == ["!black #14 D", "!clear #14"], s.sent)
-s = Sim([False, True], [True]).run()
-check("AT2 first line lost: second try", s.test.result is True and not s.flag and len(s.sent) == 3)
 s = Sim([True], [False, False, True]).run()
 check("AT3 lost !clear is repeated until the flag is gone", not s.flag and s.sent.count("!clear #14") == 3)
 s = Sim([True], []).run()
 check("AT4 never cleared: says so loudly", s.flag and s.test.done and "STILL HAS" in s.notes[-1], s.notes)
-s = Sim([], [True]).run()
-check("AT5 not admin: failed, one !clear as a precaution",
-      s.test.result is False and s.sent == ["!black #14 D"] * 2 + ["!clear #14"], s.sent)
-s = Sim([False, 40], [True, True]).run()
-check("AT6 flag comes after the verdict: passed and cleared", s.test.result is True and not s.flag, s.notes)
-s = Sim([12, 9], [True, True, True]).run()
-check("AT7 both !black arrive late: no flag left", s.test.result is True and not s.flag, s.notes)
+s = Sim([], []).run()
+check("AT5 refused in practice (the normal case): one line, then it asks",
+      s.test.result is None and s.test.asking and s.sent == ["!black #14 D"], (s.sent, s.notes))
+s = Sim([40], [True]).run()
+check("AT6 flag comes after all: passed, cleared, no question", s.test.result is True
+      and not s.flag and not s.test.asking, s.notes)
 
 
 # -- the real source ---------------------------------------------------------
@@ -171,12 +168,33 @@ check("SR13 chat free again", not src._chat_busy())
 src.send_chat("!black #10 D", verify=("black", 0)); ir["CarIdxSessionFlags"][0] = 0x10000
 n = len(lines); poll(src, 3); poll(src, 3)
 check("SR14 a REAL penalty afterwards is not cleared", "!clear #10" not in lines[n:], lines)
-src, ir, lines, _ = make(); poll(src); src.start_admin_test(1)
-for _ in range(2):
+def refused():
+    src, ir, lines, _ = make(); poll(src); src.start_admin_test(1)
     src._chat_done("!black #11 D", True, "posted"); poll(src); poll(src, 9)
-log = " | ".join(src.drain_command_log())
-check("SR15 no flag: doubt, logged", src.admin_status()["state"] == "doubt" and "ADMIN TEST FAILED" in log, (src.admin_status(), log))
-src._chat_done("!clear #11", True, "posted"); poll(src); poll(src, 9)
+    return src, ir, lines
+
+
+src, ir, lines = refused()
+check("SR15 refused: asks, no false alarm, chat free",
+      src.admin_status()["state"] == "ask" and src.admin.state == "unknown"
+      and not src._chat_busy() and lines == ["!black #11 D"], (src.admin_status(), lines))
+for _ in range(12):
+    poll(src, 10)
+check("SR15b the question stays until answered", src.admin_status()["state"] == "ask")
+src.answer_admin_test(True)
+check("SR15c answered yes = admin, by hand", src.admin_status()["state"] == "yes" and "by hand" in src.admin.why)
+check("SR15d no second answer", "no question" in src.answer_admin_test(False) and src.admin.state == "yes")
+check("SR15e a hand answer can still be doubted, a proof not",
+      src.admin.doubt("x") and src.admin.confirm("p") and not src.admin.doubt("y"))
+src, ir, lines = refused(); src.answer_admin_test(False); poll(src)
+check("SR15f answered no = doubt", src.admin_status()["state"] == "doubt")
+src, ir, lines = refused(); ir["WeekendInfo"]["SubSessionID"] = 333; poll(src)
+check("SR15g another session: question gone", src.admin_status()["state"] == "unknown")
+src, ir, lines, _ = make(); poll(src); src.start_admin_test(1)
+src._chat_done("!black #11 D", False, "iRacing window not found"); poll(src); poll(src)
+check("SR15h line not typed: doubt with the reason", src.admin_status()["state"] == "doubt"
+      and "FAILED" in " ".join(src.drain_command_log()))
+src, ir, lines = refused()
 ir["SessionInfo"]["Sessions"][0]["SessionType"] = "Race"; poll(src)
 ir["CarIdxSessionFlags"][1] = 0x10000; n = len(lines); poll(src); poll(src)
 check("SR16 race began: black flags are left alone", len(lines) == n, lines)

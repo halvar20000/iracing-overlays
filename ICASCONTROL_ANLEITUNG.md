@@ -255,14 +255,14 @@ Damit Strafen und Rennleitungs-Befehle wirklich in iRacing ankommen:
 1. Der iRacing-Account auf diesem PC ist **Admin der Session**.
    Das zeigt das Feld neben ARMED (ab 0.1.49):
    - **ADMIN ✓** (grün): bewiesen. iRacing schickt die Incident-Punkte anderer
-     Fahrer live, oder eine Black Flag ist angekommen.
+     Fahrer live, oder eine Black Flag ist angekommen, oder du hast den Test bestätigt.
    - **ADMIN ?** (gelb): noch nicht bewiesen. Kommt von selbst mit dem ersten
      Incident eines anderen Autos.
    - **NO ADMIN?** (rot): es spricht etwas dagegen, dazu das rote Warnband.
-   - **Selbst prüfen:** im Training ein Auto wählen (keins gewählt = dein eigenes) und
-     das Feld anklicken. Das Auto bekommt für ein paar Sekunden eine echte Black Flag,
-     iCAS prüft, ob sie ankommt, und löscht sie wieder. Geht nur im Training und
-     Warmup. Bitte dem Fahrer vorher sagen.
+   - **Selbst prüfen:** im Training auf das Feld klicken. iCAS tippt einen Strafbefehl
+     in den iRacing-Chat. iRacing lehnt ihn im Training ab und antwortet, dass die
+     Strafe nur im Rennen geht. Genau diese Antwort zeigt, dass der Befehl angekommen ist.
+     iCAS kann den Chat nicht lesen und fragt dich deshalb danach (**ANSWER?**).
 2. In der Kopfzeile **iRACING CHAT** einschalten (ist anfangs aus).
 3. Methode **post** lassen (Standard, schreibt im Hintergrund). Nur wenn das nicht
    geht, **focus** wählen; dann kommt iRacing kurz in den Vordergrund.

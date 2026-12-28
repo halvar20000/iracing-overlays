@@ -654,7 +654,7 @@ class Engine:
             if a["state"] == "doubt":
                 warn = (f"PROBABLY NOT ADMIN of this session: {a['why']}. "
                         "Penalties, cautions and commands do not work without it.")
-            elif a["state"] == "unknown" and a["race"]:
+            elif a["state"] in ("unknown", "ask") and a["race"]:
                 warn = ("ADMIN NOT CONFIRMED in this session yet - watch whether "
                         "the first incident points / penalties arrive")
         return {**a, "warn": warn}
@@ -1181,8 +1181,14 @@ class Engine:
                 "every driver - ask a driver whether he saw it")
             return {"type": "ack", "text": rc + " | " + al}
 
+        if action == "admin_answer":
+            f = getattr(self.source, "answer_admin_test", None)
+            text = f(bool(msg.get("ok"))) if callable(f) else "Admin test needs iRacing"
+            st.note_system(text)
+            return {"type": "ack", "text": text}
+
         if action == "admin_test":
-            # 0.1.49: black flag for one car, seen?, cleared again (practice)
+            # 0.1.49: !black for one car (practice): refused there, a human reads the answer
             f = getattr(self.source, "start_admin_test", None)
             if not callable(f):
                 return {"type": "ack", "text": "Admin test needs iRacing"}

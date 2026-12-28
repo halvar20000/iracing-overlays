@@ -205,7 +205,11 @@ backend/admincheck.py: `AdminWatch` = another car's live DriverInfo count goes u
 (more than 3 cars at once / last 10 s / after the flag = the session-end tally, no proof); 3 spins / contacts
 without points = doubt. `AdminTest` (badge next to ARMED, practice / warmup only): !black #N D, flag seen?,
 !clear #N until it is gone, watches 30 / 90 s for a late flag. chat_status `admin` {state, why, race, warn};
-warn = red band. test_admincheck.py 35. NOT tried in iRacing.
+warn = red band. NOT tried in iRacing.
+0.1.50 (same evening, Thomas's first real try): iRacing REFUSES !black in practice ("only in a race session", in the
+chat) -> the test ended in a false "NO ADMIN?". No official command is harmless AND visible in the telemetry in
+practice, so the test now types it once and ASKS the human what the chat answered (state "ask", WS `admin_answer`;
+"yes" by hand can still be doubted). What a NON-admin gets as answer is UNKNOWN.
 
 **December 28, 2026 (START ZONES: iCASControl 0.1.48 + plugin 0.11.0; league rulebook, single class):**
 Zones count back in METRES to the start line, begin when the LEADER is there: 4 free, 3 "Build grid

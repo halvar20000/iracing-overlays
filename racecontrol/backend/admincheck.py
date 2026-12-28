@@ -8,8 +8,11 @@ The SDK has no field for it and no chat, so two indirect proofs (Thomas,
   other car's count going up while the session runs = admin.  An accepted
   !black is a proof too.  Several spins / contacts seen without any point =
   probably not admin.
-* ``AdminTest`` - on a button press, practice only: !black for one car, look
-  whether the flag shows up in the telemetry, take it away again.
+* ``AdminTest`` - on a button press, practice only: !black for one car.
+  iRacing refuses it there ("only in a race", Thomas, 2026-12-28, first real
+  try) - the answer stands in the iRacing chat, which only a human can read,
+  so iCAS ASKS (``asking``).  Should a flag come, that is the proof and it is
+  taken away again.
 
 Pure logic: no iRacing, no threads, the time is passed in.
 """
@@ -39,6 +42,7 @@ class AdminWatch:
         self.key = key
         self.state = "unknown"             # unknown | yes | doubt
         self.why = ""
+        self.by_hand = False               # "yes" only from the human answer
         self._session: Optional[int] = None
         self._last: dict[int, int] = {}
         self._open: list[float] = []       # detections still without points
@@ -51,17 +55,28 @@ class AdminWatch:
 
     def confirm(self, why: str) -> bool:
         """True when this is news."""
-        news = self.state != "yes"
-        self.state = "yes"
+        news = self.state != "yes" or self.by_hand
+        self.state, self.by_hand = "yes", False
         if news:
             self.why = why
         return news
 
     def doubt(self, why: str) -> bool:
-        if self.state != "unknown":
+        if self.state == "doubt" or (self.state == "yes" and not self.by_hand):
             return False
-        self.state, self.why = "doubt", why
+        self.state, self.why, self.by_hand = "doubt", why, False
         return True
+
+    def answer(self, ok: bool) -> None:
+        """What the human read in the iRacing chat after the test."""
+        if self.state == "yes" and not self.by_hand:
+            return                         # proven already
+        if ok:
+            self.state, self.by_hand = "yes", True
+            self.why = "iRacing answered the test command (confirmed by hand)"
+        else:
+            self.state, self.by_hand = "doubt", False
+            self.why = "the test command got no / another answer in the iRacing chat"
 
     def points(self, now: float, session_num: int, state_id: int,
                remain: Optional[float], my_idx: int,
@@ -112,6 +127,7 @@ class AdminTest:
         self.give, self.take = f"!black #{number} D", f"!clear #{number}"
         self.result: Optional[bool] = None     # None = still running
         self.done = False
+        self.asking = False                    # a human has to read the chat
         self.error = ""
         self._typed: list[tuple] = []          # filled by the chat thread
         self._gives = self._clears = 0
@@ -139,7 +155,7 @@ class AdminTest:
 
     def _passed(self) -> None:
         if self.result is not True:
-            self.result = True
+            self.result, self.asking = True, False
             self._note(f"ADMIN TEST PASSED: iRacing gave #{self.number} the "
                        f"black flag - this PC is admin, commands arrive")
 
@@ -160,30 +176,28 @@ class AdminTest:
                 self._passed()
                 self._do_clear(now)
             elif now >= self._until:
-                if self._gives < 2 and not self.error:
-                    self._do_give(now)
-                    return
-                self.result = False
-                self._note(
-                    f"ADMIN TEST FAILED: "
-                    + (f"the line was not typed - {self.error}" if self.error
-                       else f"no black flag at #{self.number} after "
-                            f"{self._gives} tries - this PC is probably NOT "
-                            f"admin, or the chat does not reach iRacing"))
-                self._do_clear(now)       # iRacing may have kept it hidden
+                self.stage = "watch"          # a late flag is still cleared
+                self._until = now + WATCH_FAIL_S
+                if self.error:
+                    self.result = False
+                    self._note(f"ADMIN TEST FAILED: the line was not typed - "
+                               f"{self.error}")
+                else:
+                    self.asking = True
+                    self._note("Admin test: look at the iRacing chat - does it "
+                               "say that this penalty is only possible in a "
+                               "race? Then the command arrived. Answer with the "
+                               "button next to ARMED")
         elif self.stage == "clear":
             if black:
                 self._passed()            # came late
             if self._wait and now < self._until:
                 return
             if not black:
-                if self.result is False and now < self._until:
-                    return
                 self.stage = "watch"
-                self._until = now + (WATCH_OK_S if self.result else WATCH_FAIL_S)
-                if self.result:
-                    self._note(f"Admin test: #{self.number} has no black flag "
-                               f"any more")
+                self._until = now + WATCH_OK_S
+                self._note(f"Admin test: #{self.number} has no black flag any "
+                           f"more")
             elif now >= self._until:
                 if self._clears < CLEAR_TRIES:
                     self._do_clear(now)

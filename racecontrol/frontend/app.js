@@ -254,6 +254,17 @@ function updateChatToggle() {
 }
 
 let modeDetailsOpen = false;
+let adminAskMe = false;       // this browser started the admin test
+function askAdminAnswer() {
+  adminAskMe = false;
+  if (confirm('ADMIN TEST - what does the iRacing chat say?\n\n'
+      + 'OK = iRacing answered that this penalty is only possible in a race\n'
+      + 'Cancel = something else, or nothing at all')) {
+    send({ action: 'admin_answer', ok: true });
+  } else if (confirm('Mark this PC as PROBABLY NOT ADMIN?\n\nCancel = decide later')) {
+    send({ action: 'admin_answer', ok: false });
+  }
+}
 function updateModeToggle() {
   const c = State.chat;
   if (!c) return;
@@ -277,12 +288,14 @@ function updateModeToggle() {
   if (a) {
     if (a.warn) problems.push(a.warn);
     b.className = 'admin-badge ' + a.state;
-    b.textContent = { yes: 'ADMIN \u2713', doubt: 'NO ADMIN?', testing: 'TESTING\u2026' }[a.state]
+    b.textContent = { yes: 'ADMIN \u2713', doubt: 'NO ADMIN?', testing: 'TESTING\u2026', ask: 'ANSWER?' }[a.state]
       || 'ADMIN ?';
     b.title = (a.state === 'yes' ? 'This PC is admin of the session: '
       : a.state === 'doubt' ? 'Probably not admin: '
       : 'Not confirmed yet - comes by itself with the first incident of another car.')
-      + (a.why || '') + '\nClick = test it now with a real black flag (practice / warmup only)';
+      + (a.why || '') + '\n' + (a.state === 'ask' ? 'Click = say what the iRacing chat answered'
+        : 'Click = test it now (practice / warmup only)');
+    if (a.state === 'ask' && adminAskMe) setTimeout(() => { if (adminAskMe) askAdminAnswer(); }, 50);
   }
   w.textContent = problems.length ? '\u26a0 ' + problems.join('  \u26a0 ') : '';
   w.classList.toggle('hidden', !problems.length);
@@ -1100,13 +1113,16 @@ function wire() {
     send({ action: 'set_mode', mode: armed ? 'passive' : 'armed' });
   });
   $('#admin-badge').addEventListener('click', () => {
+    if (State.chat && State.chat.admin && State.chat.admin.state === 'ask') { askAdminAnswer(); return; }
     const car = State.selectedCar === null ? null
       : ((State.snapshot && State.snapshot.cars) || []).find((c) => c.car_idx === State.selectedCar);
     const who = car ? '#' + car.number + ' ' + car.driver : 'YOUR OWN car (no car selected)';
-    if (!confirm('ADMIN TEST with ' + who + '\n\nThe car gets a real black flag '
-        + '(drive through) for a few seconds, iCAS checks that it arrives and '
-        + 'clears it again. The driver sees it, and so does a stream that shows '
-        + 'race control messages.\n\nOnly in practice / warmup.')) return;
+    if (!confirm('ADMIN TEST with ' + who + ' - practice / warmup only\n\n'
+        + 'iCAS types a penalty command into the iRacing chat. In practice iRacing '
+        + 'refuses it and answers that this penalty is only possible in a race - '
+        + 'that answer shows that the command arrived.\n\n'
+        + 'Watch the iRacing chat, iCAS asks you afterwards.')) return;
+    adminAskMe = true;
     send({ action: 'admin_test', car_idx: car ? car.car_idx : null });
   });
   $('#mode-more').addEventListener('click', () => {
