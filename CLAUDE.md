@@ -191,6 +191,18 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 29, 2026, later (iCASControl 0.1.52 - THE CAUSE: iRacing's interface was hidden; Paul Ricard map):**
+Thomas's own hosted AI session, replies read from his iRacing chat: `!yellow` works in lap 1 and after `!nchat`
+(so neither was the cause of Road America) - but with the interface HIDDEN (space bar, normal on the stream PC)
+no chat line arrives at all, while iCAS logged "Sent". ChatSender now takes `ui` (iracing_source.IRacingUI,
+CamCameraState bit 0x0008): show, 0.3 s, type, hide again when the queue is empty (~1 s visible on stream);
+cannot be shown / hidden while typing = "NOT sent". The dashboard's _reassert_ui_hide waits while
+%TEMP%/cas_icas_typing.lock is fresh (8 s). test_hidden_ui.py 11. The new code is NOT tried in iRacing yet.
+!pacelaps early = "Cannot adjust caution length until after the first full lap". OPEN: 18 AI cars "speeding" in
+zone 1 because the field accelerates BEFORE iRacing's green - the rule must allow that before it is armed.
+tracks/paulricard_gp.json (TrackName "paulricard gp", ID 606): paulricard.json + Chicane Nord from OSM, S/F from
+the cars' speeds (+-30 m); 19 geometry corners vs 15 official - no cues/ file yet.
+
 **December 29, 2026, night (iCASControl 0.1.51 - caution called, iRacing gave none; WCT Road America):**
 SAVE file: green 203 s, 42x in 15 s, `!yellow` 5x from 223 to ~297 s, never a caution; leader began lap 2 at
 332 s. Admin was proven, caution_type 2 as in Indianapolis (caution there), chat quiet. CAUSE OPEN: first lap or

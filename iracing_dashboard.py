@@ -13,8 +13,10 @@ v7 adds:
 """
 
 import json
+import os
 import re
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -92,6 +94,8 @@ try:
 except ImportError:
     HAS_WIN32 = False
 
+# written by iCASControl while it types (racecontrol iracing_source.UI_LOCK)
+ICAS_TYPING_LOCK = os.path.join(tempfile.gettempdir(), "cas_icas_typing.lock")
 VK_SPACE = 0x20
 
 
@@ -3233,6 +3237,13 @@ class TelemetryPoller:
         """
         if not self.iracing_ui_hidden or not self.connected:
             return
+        # iCASControl shows the UI for a moment to type into the chat (a hidden
+        # UI takes no chat line) and hides it again itself
+        try:
+            if 0 <= time.time() - os.path.getmtime(ICAS_TYPING_LOCK) < 8:
+                return
+        except OSError:
+            pass
         self._write_cam_bit(self.CAM_UI_HIDDEN, True)
 
     def replay_event(self, car_number: str, t_session: float | None = None,

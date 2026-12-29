@@ -272,6 +272,11 @@ Damit Strafen und Rennleitungs-Befehle wirklich in iRacing ankommen:
    zeigt, dass die Meldungen an die Fahrer durchgehen. (Misano 24.11.: die
    `/rc`-Zeile kam an, ein Fahrer sah keine der Rennmeldungen.)
 
+**Ausgeblendete iRacing-Oberfläche (Leertaste):** Dann nimmt iRacing keine Chat-Zeile
+an, auch keine Befehle. Ab 0.1.52 blendet iCASControl die Oberfläche zum Tippen selbst
+ein (gut eine Sekunde je Zeile) und danach wieder aus. Auf einem Stream-PC ist sie in
+dieser Zeit im Bild zu sehen. Ältere Versionen schrieben „Sent“, obwohl nichts ankam.
+
 Was wohin geht:
 
 | In iCASControl | Im iRacing-Chat |
@@ -644,6 +649,7 @@ auch dort abgefragt.
 |---|---|
 | TOTAL INC zeigt `*`, alle 0x | Der iRacing-Account ist nicht Admin der Session. Erkannte Vorfälle (DET) kommen trotzdem. |
 | „did NOT confirm“ nach einem Befehl | Admin? **iRACING CHAT** an? Methode auf **focus** stellen und **Test** drücken. |
+| „interface is hidden and could not be shown“ | In iRacing die Leertaste drücken, dann den Befehl wiederholen. |
 | EOL / Wave-around geht nicht | iRacing nimmt das nur unter einer Caution an. |
 | Replay-Knöpfe grau | Erst eine Zeile im Race Log anklicken. |
 | „Replay jump did not land“ | Das Replay ist so weit zurück nicht mehr gespeichert. |

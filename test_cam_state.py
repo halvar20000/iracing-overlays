@@ -5,7 +5,7 @@ cam tool 0x0004, ui hidden 0x0008, auto shot 0x0010, changeable 0x01FC.
 
 Run:  python test_cam_state.py [path to the project folder]
 """
-import sys, types
+import os, sys, tempfile, types
 from pathlib import Path
 
 root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent
@@ -113,6 +113,16 @@ p.ir.fields["CamCameraState"] = 0x0000             # something showed the UI
 p.set_play_speed(1)
 check("reassert: bit cleared -> set again", p.ir.fields["CamCameraState"] & 0x0008
       and len(p.ir.writes) == 1 and keys == [])
+# iCASControl shows the UI to type into the chat: hands off while it does
+dash.ICAS_TYPING_LOCK = os.path.join(tempfile.mkdtemp(), "typing.lock")
+open(dash.ICAS_TYPING_LOCK, "w").close()
+p.ir.fields["CamCameraState"] = 0x0000
+p.ir.writes.clear()
+p.set_play_speed(1)
+check("reassert: iCAS is typing -> left alone", p.ir.writes == [])
+os.utime(dash.ICAS_TYPING_LOCK, (1, 1))
+p.set_play_speed(1)
+check("reassert: old lock file does not count", len(p.ir.writes) == 1)
 p.iracing_ui_hidden = False
 p.ir.fields["CamCameraState"] = 0x0000
 p.ir.writes.clear()

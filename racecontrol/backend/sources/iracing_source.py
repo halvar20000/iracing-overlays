@@ -27,6 +27,8 @@ from __future__ import annotations
 import contextlib
 import re
 import io
+import os
+import tempfile
 import threading
 import time
 from typing import Optional
@@ -209,6 +211,59 @@ def class_labels(drivers: list) -> dict[int, str]:
     return out
 
 
+CAM_UI_HIDDEN = 0x0008          # CamCameraState bits (irsdk.CameraState)
+CAM_CHANGEABLE = 0x01FC
+CAM_TOOL = 0x0004
+# while this file is fresh the dashboard (5000) leaves the interface alone
+UI_LOCK = os.path.join(tempfile.gettempdir(), "cas_icas_typing.lock")
+
+
+class IRacingUI:
+    """iRacing's interface (space bar): shown while a chat line is typed."""
+
+    def __init__(self, source: "IRacingSource") -> None:
+        self.s = source
+
+    def _state(self) -> Optional[int]:
+        try:
+            v = self.s._ir["CamCameraState"]
+            return None if v is None else int(v)
+        except Exception:
+            return None
+
+    def hidden(self) -> bool:
+        return bool((self._state() or 0) & CAM_UI_HIDDEN)
+
+    def _set(self, hide: bool) -> bool:
+        v = self._state()
+        if v is None:
+            return False
+        if bool(v & CAM_UI_HIDDEN) == hide:
+            return True
+        want = v & CAM_CHANGEABLE & ~CAM_TOOL & ~CAM_UI_HIDDEN
+        self.s._ir.cam_set_state(want | (CAM_UI_HIDDEN if hide else 0))
+        for _ in range(20):             # until the telemetry shows it, max 1 s
+            time.sleep(0.05)
+            if self.hidden() == hide:
+                return True
+        return False
+
+    def show(self) -> bool:
+        try:
+            with open(UI_LOCK, "w") as f:
+                f.write("iCASControl types into the iRacing chat")
+        except OSError:
+            pass
+        return self._set(False)
+
+    def hide(self) -> bool:
+        try:
+            os.remove(UI_LOCK)
+        except OSError:
+            pass
+        return self._set(True)
+
+
 class IRacingSource(DataSource):
     """Reads live data from a running copy of iRacing."""
 
@@ -227,7 +282,8 @@ class IRacingSource(DataSource):
         self._log_lock = threading.Lock()
         self._chat = ChatSender(self._open_chat, self._chat_done,
                                 busy=self._chat_busy,
-                                run_macro=self._run_macro)
+                                run_macro=self._run_macro,
+                                ui=IRacingUI(self))
         self.yellow_macro = 0                   # chat_config yellow_macro
         self._yellow: Optional[dict] = None     # the caution being called
         self._yellow_failed = False             # gave up (read once by the engine)

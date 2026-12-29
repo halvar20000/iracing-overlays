@@ -99,3 +99,9 @@ paulricard.json (2026-12-10, new iRacing track, for the zoom-in video):
 Circuit Paul Ricard stitched from 21 OSM raceway ways (© OpenStreetMap
 contributors, ODbL), pit lane = way 799477739; 5757 m vs 5842 m official
 (GP layout drawn with the straight Mistral, no chicane). Slug NOT confirmed.
+
+paulricard_gp.json (2026-12-29, iRacing TrackName "paulricard gp", ID 606):
+the same OSM loop plus the Chicane Nord (OSM ways 1568166487 + 229454180,
+(c) OpenStreetMap contributors, ODbL) - iRacing's Grand Prix layout has it;
+5847 m vs 5842 m official. Start/finish set from the speeds of the cars in
+a real session (about +-30 m).

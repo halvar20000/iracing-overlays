@@ -283,6 +283,8 @@ class WinKeys:
 
 
 CMD_GAP_S = 3.0     # no other chat line this long before / after a ! command
+UI_SETTLE_S = 0.3   # iRacing's interface was just shown: wait before typing
+UI_LINGER_S = 0.5   # ... and stays this long after the last Enter
 HOLD_MAX_S = 30.0   # a message held back longer than this is dropped
 
 
@@ -296,8 +298,14 @@ class ChatSender:
                  done: Callable[[str, bool, str], None],
                  keys_factory: Callable[[], object] = WinKeys,
                  busy: Optional[Callable[[], bool]] = None,
-                 run_macro: Optional[Callable[[int], None]] = None) -> None:
+                 run_macro: Optional[Callable[[int], None]] = None,
+                 ui: Optional[object] = None) -> None:
         self.open_chat = open_chat
+        # ui.hidden() / ui.show() / ui.hide(): with iRacing's interface hidden
+        # (space bar, usual on a stream PC) NO chat line arrives (Thomas,
+        # 2026-12-29) - it is shown for the typing and hidden again
+        self.ui = ui
+        self._ui_shown = False      # shown by us, has to be hidden again
         self.run_macro = run_macro   # SDK call: iRacing sends its chat macro n
         # busy() = a ! command still waits for iRacing to show it: only
         # commands go out meanwhile, messages wait (and are dropped after
@@ -363,6 +371,7 @@ class ChatSender:
                 except Exception:
                     pass
             if item is None:
+                self._ui_back()
                 time.sleep(0.25)
                 continue
             text, method, delay, wait = item[:4]
@@ -374,12 +383,48 @@ class ChatSender:
             pause = self._last_t + gap - time.monotonic()
             if pause > 0:
                 time.sleep(pause)
-            ok, info = self._type(text, method, delay, wait)
+            ok, info = self._with_ui(text, method, delay, wait)
             self._last_t, self._last_cmd = time.monotonic(), cmd
+            with self._cv:
+                more = bool(self._q)
+            if not more:
+                self._ui_back()
             try:
                 self.done(text, ok, info)
             except Exception:
                 pass
+
+    def _with_ui(self, text: str, method: str, delay: float,
+                 wait: float) -> tuple[bool, str]:
+        """Type with iRacing's interface visible."""
+        if self.ui is None:
+            return self._type(text, method, delay, wait)
+        try:
+            if self.ui.hidden():
+                self._ui_shown = True
+                if not self.ui.show():
+                    return False, ("iRacing's interface is hidden and could not "
+                                   "be shown - NOTHING typed (space bar in iRacing)")
+                time.sleep(UI_SETTLE_S)
+        except Exception as exc:
+            print(f"[chat] interface check: {exc}")
+        ok, info = self._type(text, method, delay, wait)
+        try:
+            if ok and self.ui.hidden():
+                return False, "iRacing's interface was hidden while typing"
+        except Exception:
+            pass
+        return ok, info
+
+    def _ui_back(self) -> None:
+        if not self._ui_shown:
+            return
+        time.sleep(UI_LINGER_S)
+        try:
+            self.ui.hide()
+        except Exception as exc:
+            print(f"[chat] interface not hidden again: {exc}")
+        self._ui_shown = False
 
     def _type(self, text: str, method: str, delay: float,
               wait: float = 0.25) -> tuple[bool, str]:
