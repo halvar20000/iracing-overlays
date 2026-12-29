@@ -191,6 +191,15 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 29, 2026, late (iCASControl 0.1.53 - OBS still while iCAS types):** 0.1.52 CONFIRMED by Thomas in
+iRacing (message + `!yellow` arrive with the interface hidden, it shows for ~1 s). NEW backend/obsfreeze.py: for
+that second OBS on the SAME PC holds a still (SaveSourceScreenshot of the visible game capture in the scene on air ->
+image source "iCAS Standbild", created by iCAS directly above the capture, under all overlays; same transform).
+Order: still on, interface on, type, interface off, still off. Watchdog 8 s, leftovers of a crash go off at the
+start, no OBS = types all the same. The interface is not shown during the 3 s pause around ! commands; a row of
+messages rests 2 s after 3 s. Switch "OBS still" (chat_config `obs_freeze`). Captures inside OBS GROUPS are not
+found. test_obs_freeze.py 22 (fake OBS). NOT tried in the real OBS yet.
+
 **December 29, 2026, later (iCASControl 0.1.52 - THE CAUSE: iRacing's interface was hidden; Paul Ricard map):**
 Thomas's own hosted AI session, replies read from his iRacing chat: `!yellow` works in lap 1 and after `!nchat`
 (so neither was the cause of Road America) - but with the interface HIDDEN (space bar, normal on the stream PC)

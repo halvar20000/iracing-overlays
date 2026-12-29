@@ -253,6 +253,7 @@ function updateChatToggle() {
   if (document.activeElement !== m) m.value = c.method || 'post';
   const mac = $('#chat-macro');
   if (document.activeElement !== mac) mac.value = c.yellow_macro || 0;
+  $('#chat-freeze').checked = c.obs_freeze !== false;
   // 0.1.51: a caution was called, iRacing does not show it
   const y = c.yellow;
   $('#yellow-warn').classList.toggle('hidden', !y);
@@ -1159,6 +1160,10 @@ function wire() {
   $('#chat-macro').addEventListener('change', () => {
     send({ action: 'set_chat', enabled: !!(State.chat && State.chat.enabled),
            yellow_macro: parseInt($('#chat-macro').value, 10) || 0 });
+  });
+  $('#chat-freeze').addEventListener('change', () => {
+    send({ action: 'set_chat', enabled: !!(State.chat && State.chat.enabled),
+           obs_freeze: $('#chat-freeze').checked });
   });
   $('#yellow-again').addEventListener('click', () =>
     send({ action: 'command', command: 'pace_deploy', auto: true }));

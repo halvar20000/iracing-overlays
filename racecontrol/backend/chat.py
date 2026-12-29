@@ -24,6 +24,7 @@ command whether iRacing really did it (flag bits, see IRacingSource).
 
 Config: racecontrol/data/chat_config.json (gitignored, updater-protected):
     {"enabled": false, "method": "post", "char_delay_ms": 6,
+     "obs_freeze": true,       # OBS holds a still while iCAS types (obsfreeze)
      "yellow_macro": 0,        # 1-15: iRacing chat macro holding "!yellow"
      "commands": {"notify": "/all #{num} {msg}", ...}}   # template overrides
 """
@@ -86,7 +87,7 @@ MAX_LEN = 200
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 CONFIG_PATH = DATA_DIR / "chat_config.json"
 DEFAULT_CONFIG = {"enabled": False, "method": "post", "char_delay_ms": 6,
-                  "yellow_macro": 0, "commands": {}}
+                  "yellow_macro": 0, "obs_freeze": True, "commands": {}}
 
 
 def macro_no(cfg: dict) -> int:
@@ -285,6 +286,8 @@ class WinKeys:
 CMD_GAP_S = 3.0     # no other chat line this long before / after a ! command
 UI_SETTLE_S = 0.3   # iRacing's interface was just shown: wait before typing
 UI_LINGER_S = 0.5   # ... and stays this long after the last Enter
+UI_MAX_S = 3.0      # many messages in a row: hidden again after this ...
+UI_REST_S = 2.0     # ... for this long (the stream picture stands still)
 HOLD_MAX_S = 30.0   # a message held back longer than this is dropped
 
 
@@ -306,6 +309,7 @@ class ChatSender:
         # 2026-12-29) - it is shown for the typing and hidden again
         self.ui = ui
         self._ui_shown = False      # shown by us, has to be hidden again
+        self._ui_t = 0.0
         self.run_macro = run_macro   # SDK call: iRacing sends its chat macro n
         # busy() = a ! command still waits for iRacing to show it: only
         # commands go out meanwhile, messages wait (and are dropped after
@@ -380,6 +384,12 @@ class ChatSender:
             # every 1-5 s; they worked after a few quiet seconds)
             cmd = text.startswith("!")
             gap = CMD_GAP_S if (cmd or self._last_cmd) else 0.0
+            if self._ui_shown and not cmd \
+                    and time.monotonic() - self._ui_t > UI_MAX_S:
+                self._ui_back()
+                time.sleep(UI_REST_S)
+            if self._last_t + gap - time.monotonic() > 1.0:
+                self._ui_back()             # not visible during the pause
             pause = self._last_t + gap - time.monotonic()
             if pause > 0:
                 time.sleep(pause)
@@ -401,7 +411,7 @@ class ChatSender:
             return self._type(text, method, delay, wait)
         try:
             if self.ui.hidden():
-                self._ui_shown = True
+                self._ui_shown, self._ui_t = True, time.monotonic()
                 if not self.ui.show():
                     return False, ("iRacing's interface is hidden and could not "
                                    "be shown - NOTHING typed (space bar in iRacing)")

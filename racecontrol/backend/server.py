@@ -131,6 +131,9 @@ class Engine:
             with contextlib.suppress(Exception):
                 self.source.disconnect()
             self.source = ir
+            if hasattr(ir, "obs_freeze"):
+                ir.obs_freeze.enabled = bool(self.chat_cfg.get("obs_freeze", True))
+                ir.obs_freeze.start()
             self._fresh_state("Switched to live iRacing data")
 
     def _fresh_state(self, note: str) -> None:
@@ -654,6 +657,7 @@ class Engine:
                 "admin": self.admin_status(),
                 "yellow": self.yellow_status(),      # called, but not out
                 "yellow_macro": chat.macro_no(self.chat_cfg),
+                "obs_freeze": bool(self.chat_cfg.get("obs_freeze", True)),
                 # 0.1.42: rules running, but nothing reaches the drivers
                 "steward_no_chat": bool(self.steward_cfg.get("enabled"))
                 and not self.chat_cfg.get("enabled")}
@@ -752,6 +756,8 @@ class Engine:
         self.to_drivers(kind, car=car, msg=msg, sec=sec)
         if hasattr(self.source, "yellow_macro"):
             self.source.yellow_macro = chat.macro_no(self.chat_cfg)
+        if hasattr(self.source, "obs_freeze"):
+            self.source.obs_freeze.enabled = bool(self.chat_cfg.get("obs_freeze", True))
         return self.source.send_chat(
             text, self.chat_cfg.get("method", "post"),
             float(self.chat_cfg.get("char_delay_ms", 6) or 6), verify)
@@ -1056,6 +1062,8 @@ class Engine:
                 self.chat_cfg["method"] = msg["method"]
             if "yellow_macro" in msg:
                 self.chat_cfg["yellow_macro"] = chat.macro_no(msg)
+            if "obs_freeze" in msg:
+                self.chat_cfg["obs_freeze"] = bool(msg["obs_freeze"])
             chat.save_config(self.chat_cfg)
             st.note_system(
                 f"Chat to iRacing {'ON' if self.chat_cfg['enabled'] else 'OFF'}"
@@ -1418,6 +1426,8 @@ async def lifespan(_app: FastAPI):
     task = asyncio.create_task(_race_loop())
     yield
     engine._maybe_autosave(force=True)
+    if hasattr(engine.source, "obs_freeze"):
+        engine.source.obs_freeze.thaw()
     engine.follower.stop(quiet=True)
     engine.tunnel.stop()
     task.cancel()
