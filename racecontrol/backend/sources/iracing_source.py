@@ -104,6 +104,13 @@ CHAT_RETRY_TRIES = 5                  # ... until this many tries in all
 # retry it") - a caution up to ~1 min late beats none
 CHAT_LATER = {"black": (CHAT_RETRY_LATER_S, CHAT_RETRY_TRIES),
               "yellow": (15.0, 5)}
+# 0.1.51, Road America 2026-12-29: the start crash came 20 s after the green,
+# all 5 !yellow fell into the leader's FIRST lap and iRacing did nothing (cause
+# not proven: first lap or !nchat).  Called in lap 1 = go on until the leader
+# has begun lap 2 and this many tries were made there, at most YELLOW_MAX_S
+YELLOW_LAP2_TRIES = 3
+YELLOW_MAX_S = 300.0
+YELLOW_ALERT_S = 120.0              # the red "do it by hand" band after giving up
 CHAT_CLEAR_GAP_S = 10.0             # later tries: !clear #N, this long, !black
 CHAT_VERIFY_S = 6.0
 CAUTION_BITS = 0x4000 | 0x8000          # SessionFlags caution / caution waving
@@ -219,7 +226,11 @@ class IRacingSource(DataSource):
         self._command_log: list[str] = []
         self._log_lock = threading.Lock()
         self._chat = ChatSender(self._open_chat, self._chat_done,
-                                busy=self._chat_busy)
+                                busy=self._chat_busy,
+                                run_macro=self._run_macro)
+        self.yellow_macro = 0                   # chat_config yellow_macro
+        self._yellow: Optional[dict] = None     # the caution being called
+        self._yellow_failed = False             # gave up (read once by the engine)
         self._chat_checks: list[dict] = []      # waiting for iRacing to act
         self._chat_later: list[dict] = []       # black flag typed again later
         self._chat_verify: dict[str, tuple] = {}  # text -> (kind, car_idx)
@@ -325,6 +336,7 @@ class IRacingSource(DataSource):
         try:
             self._ir.freeze_var_buffer_latest()
             frame = self._read_frame(dt)
+            self._check_yellow()
             self._check_chat()
             self._check_admin()
         except Exception:
@@ -1001,6 +1013,84 @@ class IRacingSource(DataSource):
     def _open_chat(self) -> None:
         self._ir.chat_command(1)                # ChatCommandMode.begin_chat
 
+    def _run_macro(self, n: int) -> None:
+        self._ir.chat_command_macro(n)
+
+    # -- a caution that does not come (0.1.51) -------------------------------
+
+    def _leader_lap(self) -> int:
+        """Highest CarIdxLap of the cars in the world (1 = first race lap)."""
+        laps = self._g("CarIdxLap", []) or []
+        surf = self._g("CarIdxTrackSurface", []) or []
+        pace = {int(d.get("CarIdx", -1)) for d in
+                (self._driver_info() or {}).get("Drivers", []) or []
+                if d.get("CarIsPaceCar") in (1, "1")}
+        return max((int(lap) for i, lap in enumerate(laps)
+                    if i not in pace and i < len(surf) and int(surf[i]) >= 0),
+                   default=0)
+
+    def _racing_now(self) -> bool:
+        return ("RACE" in self._session_type
+                and int(self._g("SessionState", 0) or 0) == 4)
+
+    def _yellow_goes_on(self) -> bool:
+        """More than the normal tries?  Only for a caution called in the
+        leader's first lap."""
+        y = self._yellow
+        return bool(y and y["lap"] < 2 and self._racing_now()
+                    and time.monotonic() - y["t"] < YELLOW_MAX_S
+                    and y["lap2"] < YELLOW_LAP2_TRIES)
+
+    def _yellow_gave_up(self) -> None:
+        if self._yellow:
+            self._yellow.update(state="failed", t_end=time.monotonic())
+        self._yellow_failed = True
+
+    def _check_yellow(self) -> None:
+        y = self._yellow
+        if not y:
+            return
+        now = time.monotonic()
+        if self._chat_effect("yellow", -1):
+            # a waiting retry still writes its own "came late" line
+            self._yellow = None
+        elif y["state"] == "failed":
+            if now - y["t_end"] > YELLOW_ALERT_S:
+                self._yellow = None
+        elif y["race"] and not self._racing_now():
+            self._note("Caution: the race is not running any more - "
+                       "no further !yellow")
+            self._drop_yellow()
+        elif y["lap"] < 2 and not y["line"] and self._leader_lap() >= 2:
+            y["line"] = True
+            for c in self._chat_later:
+                if c["kind"] == "yellow":
+                    c["due"] = min(c["due"], now + 1.0)
+
+    def _drop_yellow(self) -> None:
+        self._chat_later = [c for c in self._chat_later if c["kind"] != "yellow"]
+        self._chat_checks = [c for c in self._chat_checks if c["kind"] != "yellow"]
+        self._yellow = None
+
+    def stop_yellow(self) -> str:
+        if not self._yellow:
+            return "no caution is being called"
+        self._drop_yellow()
+        self._note("Caution: stopped by hand - no further !yellow")
+        return "no further !yellow"
+
+    def take_yellow_failed(self) -> bool:
+        out, self._yellow_failed = self._yellow_failed, False
+        return out
+
+    def yellow_status(self) -> Optional[dict]:
+        """For the red band: None, or a caution that was called and is not
+        out after the first two tries / after giving up."""
+        y = self._yellow
+        if not y or (y["state"] == "trying" and y["failed"] < 2):
+            return None
+        return {"state": y["state"], "tries": y["failed"]}
+
     def send_chat(self, text: str, method: str = "post",
                   char_delay_ms: float = 6, verify: Optional[tuple] = None,
                   retry: int = 0) -> str:
@@ -1019,6 +1109,11 @@ class IRacingSource(DataSource):
             # a new penalty / clear for the car replaces a waiting retry
             self._chat_later = [c for c in self._chat_later
                                 if c["car"] != verify[1]]
+        if verify and verify[0] == "yellow" and not retry:
+            self._yellow = {"state": "trying", "t": time.monotonic(),
+                            "lap": self._leader_lap(), "failed": 0, "lap2": 0,
+                            "line": False, "race": self._racing_now()}
+            self._yellow_failed = False
         if verify:
             # the state BEFORE the command: only a change counts as done
             # (2026-10-27: #11's EOL bit was already set, iRacing answered
@@ -1029,7 +1124,11 @@ class IRacingSource(DataSource):
                 before = None
             self._chat_verify[text] = (verify[0], verify[1], before,
                                        method, char_delay_ms, retry)
-        if retry:
+        if verify and verify[0] == "yellow" and self.yellow_macro \
+                and retry % 2 == 0:
+            # macro and typing take turns: two different ways into iRacing
+            self._chat.send(text, f"macro:{self.yellow_macro}", 0)
+        elif retry:
             self._chat.send(text, method, max(char_delay_ms, CHAT_RETRY_DELAY_MS),
                             open_wait=CHAT_RETRY_OPEN_S)
         else:
@@ -1128,7 +1227,12 @@ class IRacingSource(DataSource):
         """A ! command is typed / not yet seen in the telemetry / waiting
         for a retry: chat messages wait."""
         test = self._admin_test
-        return bool(self._chat_verify or self._chat_checks or self._chat_later
+        # a long wait for a caution (0.1.51) lets the messages through between
+        # the tries - only the seconds before the next one stay quiet
+        now = time.monotonic()
+        later = any(c["kind"] != "yellow" or int(c["retry"]) < CHAT_LATER["yellow"][1]
+                    or c["due"] - now < 5.0 for c in list(self._chat_later))
+        return bool(self._chat_verify or self._chat_checks or later
                     or (test and not test.done and test.stage != "watch"))
 
     def _chat_done(self, text: str, ok: bool, info: str) -> None:
@@ -1139,6 +1243,12 @@ class IRacingSource(DataSource):
         verify = self._chat_verify.pop(text, None)
         if not ok:
             self._note(f"NOT sent to iRacing: {text} - {info}")
+            if verify and verify[0] == "yellow":
+                # not even typed: counts as a failed try, goes on trying
+                self._chat_checks.append({"text": text, "kind": "yellow",
+                                          "car": -1, "until": 0.0,
+                                          "method": verify[3], "delay": verify[4],
+                                          "retry": verify[5]})
             return
         if verify:
             kind, car, before, method, delay, retry = verify
@@ -1228,6 +1338,11 @@ class IRacingSource(DataSource):
         retry = []
         for c in self._chat_checks:
             done = self._chat_effect(c["kind"], c["car"])
+            if c["kind"] == "yellow" and not done and now > c["until"] \
+                    and self._yellow:
+                self._yellow["failed"] += 1
+                if self._leader_lap() >= 2:
+                    self._yellow["lap2"] += 1
             if done:
                 if c["kind"] in ("black", "dq"):
                     self.admin.confirm(f"iRacing accepted {c['text']}")
@@ -1244,7 +1359,8 @@ class IRacingSource(DataSource):
                            f"typing it once more, slower {self._flag_info(c['car'])}")
                 retry.append(c)
             elif (now > c["until"] and c["kind"] in CHAT_LATER
-                    and int(c.get("retry") or 0) + 1 < CHAT_LATER[c["kind"]][1]):
+                    and (int(c.get("retry") or 0) + 1 < CHAT_LATER[c["kind"]][1]
+                         or (c["kind"] == "yellow" and self._yellow_goes_on()))):
                 # 2026-10-29 (Robert Nash #96, Tyler #30): both tries failed,
                 # the same command typed by hand a minute later did work
                 # (#128 earlier) -> keep trying every 30 s for ~2 minutes
@@ -1253,8 +1369,15 @@ class IRacingSource(DataSource):
                 gap, tries = CHAT_LATER[c["kind"]]
                 self._note(f"No {_what_missing(c['kind'])} after {n} tries: "
                            f"{c['text']} - trying again in "
-                           f"{gap:.0f} s (try {n + 1} of "
-                           f"{tries}) {self._flag_info(c['car'])}")
+                           f"{gap:.0f} s (try {n + 1} of {tries})"
+                           + (", then on into the leader's lap 2"
+                              if c["kind"] == "yellow" and n < tries
+                              and self._yellow_goes_on() else "")
+                           + f" {self._flag_info(c['car'])}"
+                           if n < tries else
+                           f"No caution after {n} tries: {c['text']} - going on "
+                           f"every {gap:.0f} s until the leader is in lap 2 "
+                           f"(try {n + 1}) {self._flag_info(c['car'])}")
                 self._chat_later.append(dict(c, retry=n, due=now + gap))
             elif now > c["until"]:
                 if c["kind"] == "yellow":
@@ -1262,6 +1385,7 @@ class IRacingSource(DataSource):
                                f"tries: {c['text']} - check the iRacing chat "
                                f"(are full course cautions on in this session?) "
                                f"{self._flag_info(c['car'])}")
+                    self._yellow_gave_up()
                     continue
                 if c["kind"] in ("black", "dq"):
                     # 2026-10-29 Le Mans: iRacing answered "David LoVecchio (#2)

@@ -251,6 +251,20 @@ function updateChatToggle() {
     + 'commands are only written to the log';
   const m = $('#chat-method');
   if (document.activeElement !== m) m.value = c.method || 'post';
+  const mac = $('#chat-macro');
+  if (document.activeElement !== mac) mac.value = c.yellow_macro || 0;
+  // 0.1.51: a caution was called, iRacing does not show it
+  const y = c.yellow;
+  $('#yellow-warn').classList.toggle('hidden', !y);
+  if (y) {
+    const failed = y.state === 'failed';
+    $('#yellow-text').textContent = (failed
+      ? `NO CAUTION - iRacing ignored ${y.tries} x !yellow. `
+      : `CAUTION CALLED, BUT iRACING SHOWS NONE (${y.tries} tries, still trying). `)
+      + 'Type !yellow in the iRacing chat yourself!';
+    $('#yellow-again').classList.toggle('hidden', !failed);
+    $('#yellow-stop').classList.toggle('hidden', failed);
+  }
 }
 
 let modeDetailsOpen = false;
@@ -1142,6 +1156,13 @@ function wire() {
     send({ action: 'set_chat', enabled: !!(State.chat && State.chat.enabled),
            method: $('#chat-method').value });
   });
+  $('#chat-macro').addEventListener('change', () => {
+    send({ action: 'set_chat', enabled: !!(State.chat && State.chat.enabled),
+           yellow_macro: parseInt($('#chat-macro').value, 10) || 0 });
+  });
+  $('#yellow-again').addEventListener('click', () =>
+    send({ action: 'command', command: 'pace_deploy', auto: true }));
+  $('#yellow-stop').addEventListener('click', () => send({ action: 'caution_stop' }));
   $('#chat-test').addEventListener('click', () =>
     send({ action: 'chat_test' }));
 

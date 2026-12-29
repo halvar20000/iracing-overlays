@@ -327,6 +327,18 @@ wenn **iRACING CHAT** an ist.
 | **Kurze Caution** | Für **jede** Caution (automatisch, per Knopf oder von iRacing): Die Runde, in der sie kommt, ist Runde 0. Nach 5 s gehen die Boxen auf (`!pitopen`). Beginnt der Führende Runde 1: `!pacelaps 1` (das Pace Car kommt am Ende dieser Runde rein) und `!waveby` für jedes Auto, das eine volle Runde hinter seinem Klassenführenden liegt (wahlweise: hinter dem Gesamtführenden). Ist sie an, gilt die „Caution-Länge“ oben nicht. | aus, 5 s, 1 Runde, Klasse |
 | **Blue-Flag-Regel (Mehrklassen + Überrunden, IEC)** | Ist ein Auto einer **schnelleren Klasse** oder ein Auto, das **überrundet**, höchstens 1 s hinter einem Auto, bekommt dieses eine private Nachricht „BLUE FLAG - LET #1 … PASS“, alle 30 s wieder, bis es vorbeigelassen hat. Nach **einer seiner Runden** (höchstens 3 min, z. B. Le Mans) ohne Vorbeilassen: Drive Through + Nachricht an alle. Welche Klasse schneller ist, sagt iRacings geschätzte Klassen-Rundenzeit. **Ausnahme Zurückrunden:** Wer ein Auto überholt, das in der Wertung eine Runde (oder mehr) vor ihm liegt, hat 2 min Zeit, 1 s Vorsprung herauszufahren, bevor dieses Auto ihm die blaue Flagge bringt. Ab Runde 2, nicht unter Caution. Ist sie an, ersetzt sie „Blaue Flagge“ (iRacings eigene) und den eigenen Hinweis. | aus, 1 s, alle 30 s, DT nach 1 Runde / max. 180 s, 120 s |
 
+**Wenn iRacing die Caution nicht gibt (ab 0.1.51):**
+- iCAS prüft nach jedem `!yellow`, ob iRacing wirklich Gelb zeigt, und versucht es bis zu
+  5-mal. Fiel der Unfall in die **erste Runde des Führenden**, macht es weiter, bis der
+  Führende in Runde 2 ist (dort 3 Versuche, insgesamt höchstens etwa 5 Minuten).
+- Ab dem 2. erfolglosen Versuch blinkt oben ein **rotes Band**: Tippe `!yellow` dann selbst
+  in den iRacing-Chat. **STOP TRYING** beendet die Versuche, **TRY AGAIN** startet sie neu.
+- Die Sperrzeit gilt nur, wenn die Caution wirklich kam.
+- **!yellow macro** (Zahnrad neben ARMED, optional): Lege in iRacing ein Chat-Makro mit
+  `!yellow$` an und trage hier seine Nummer (1–15) ein. iRacing schickt den Befehl dann
+  selbst, iCAS muss nichts tippen; Makro und Tippen wechseln sich ab. 0 = aus. Vorher in
+  einer eigenen Session testen.
+
 In den Texten werden `%cnr%` (Startnummer) und `%dname%` (Fahrername) ersetzt, wie
 in iRaceControl; beim PRO-Hinweis zusätzlich `%pcnr%` / `%pdname%` (das PRO-Auto).
 

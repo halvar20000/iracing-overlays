@@ -24,6 +24,7 @@ command whether iRacing really did it (flag bits, see IRacingSource).
 
 Config: racecontrol/data/chat_config.json (gitignored, updater-protected):
     {"enabled": false, "method": "post", "char_delay_ms": 6,
+     "yellow_macro": 0,        # 1-15: iRacing chat macro holding "!yellow"
      "commands": {"notify": "/all #{num} {msg}", ...}}   # template overrides
 """
 from __future__ import annotations
@@ -85,7 +86,16 @@ MAX_LEN = 200
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 CONFIG_PATH = DATA_DIR / "chat_config.json"
 DEFAULT_CONFIG = {"enabled": False, "method": "post", "char_delay_ms": 6,
-                  "commands": {}}
+                  "yellow_macro": 0, "commands": {}}
+
+
+def macro_no(cfg: dict) -> int:
+    """yellow_macro as 1-15, anything else = 0 (off)."""
+    try:
+        n = int(cfg.get("yellow_macro") or 0)
+    except (TypeError, ValueError):
+        return 0
+    return n if 1 <= n <= 15 else 0
 
 
 def _clean(text) -> str:
@@ -223,10 +233,12 @@ class WinKeys:
         return self.u.FindWindowW(SIM_WINDOW_CLASS, None) or 0
 
     def post_char(self, hwnd: int, ch: str) -> None:
-        self.u.PostMessageW(hwnd, WM_CHAR, ord(ch), 1)
+        if not self.u.PostMessageW(hwnd, WM_CHAR, ord(ch), 1):
+            raise RuntimeError("Windows refused the key for the iRacing window")
 
     def post_enter(self, hwnd: int) -> None:
-        self.u.PostMessageW(hwnd, WM_KEYDOWN, VK_RETURN, 0x001C0001)
+        if not self.u.PostMessageW(hwnd, WM_KEYDOWN, VK_RETURN, 0x001C0001):
+            raise RuntimeError("Windows refused Enter for the iRacing window")
         self.u.PostMessageW(hwnd, WM_KEYUP, VK_RETURN, 0xC01C0001)
 
     def foreground(self) -> int:
@@ -283,8 +295,10 @@ class ChatSender:
     def __init__(self, open_chat: Callable[[], None],
                  done: Callable[[str, bool, str], None],
                  keys_factory: Callable[[], object] = WinKeys,
-                 busy: Optional[Callable[[], bool]] = None) -> None:
+                 busy: Optional[Callable[[], bool]] = None,
+                 run_macro: Optional[Callable[[int], None]] = None) -> None:
         self.open_chat = open_chat
+        self.run_macro = run_macro   # SDK call: iRacing sends its chat macro n
         # busy() = a ! command still waits for iRacing to show it: only
         # commands go out meanwhile, messages wait (and are dropped after
         # HOLD_MAX_S)
@@ -369,6 +383,13 @@ class ChatSender:
 
     def _type(self, text: str, method: str, delay: float,
               wait: float = 0.25) -> tuple[bool, str]:
+        if method.startswith("macro:"):
+            # no typing at all: iRacing itself sends the stored line
+            try:
+                self.run_macro(int(method[6:]))
+                return True, f"iRacing chat {method.replace(':', ' ')}"
+            except Exception as exc:
+                return False, f"chat macro failed: {exc}"
         try:
             if self._keys is None:
                 self._keys = self.keys_factory()

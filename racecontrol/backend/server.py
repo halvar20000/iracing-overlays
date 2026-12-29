@@ -174,6 +174,7 @@ class Engine:
             for act in self.auto.check(self.state, self.steward_cfg):
                 self._steward_action(act)
             self._maybe_caution_laps()
+            self._check_caution_failed()
             self._maybe_autosave()
         # Surface any messages the source generated (auto cautions, etc.).
         drain = getattr(self.source, "drain_command_log", None)
@@ -536,10 +537,22 @@ class Engine:
         if laps > 0 and self.chat_cfg.get("enabled") and self._chat_capable():
             self._pending_laps = (laps, time.monotonic() + CAUTION_LAPS_WAIT_S)
 
+    def _check_caution_failed(self) -> None:
+        f = getattr(self.source, "take_yellow_failed", None)
+        if callable(f) and f():
+            self.auto.caution_failed(self.state.session_time)
+
+    def yellow_status(self) -> Optional[dict]:
+        f = getattr(self.source, "yellow_status", None)
+        return f() if callable(f) else None
+
     def _maybe_caution_laps(self) -> None:
         if self._pending_laps is None:
             return
         laps, deadline = self._pending_laps
+        if self.yellow_status():             # still being called: wait on
+            deadline = max(deadline, time.monotonic() + 5.0)
+            self._pending_laps = (laps, deadline)
         st = self.state
         if steward._caution_out(st) and not st.in_replay:
             self._pending_laps = None
@@ -639,6 +652,8 @@ class Engine:
                 "rights": self.rights_problem(),
                 "mode": self.mode(),
                 "admin": self.admin_status(),
+                "yellow": self.yellow_status(),      # called, but not out
+                "yellow_macro": chat.macro_no(self.chat_cfg),
                 # 0.1.42: rules running, but nothing reaches the drivers
                 "steward_no_chat": bool(self.steward_cfg.get("enabled"))
                 and not self.chat_cfg.get("enabled")}
@@ -735,6 +750,8 @@ class Engine:
         if isinstance(verify, str):
             verify = (verify, car.car_idx if car else -1)
         self.to_drivers(kind, car=car, msg=msg, sec=sec)
+        if hasattr(self.source, "yellow_macro"):
+            self.source.yellow_macro = chat.macro_no(self.chat_cfg)
         return self.source.send_chat(
             text, self.chat_cfg.get("method", "post"),
             float(self.chat_cfg.get("char_delay_ms", 6) or 6), verify)
@@ -1037,6 +1054,8 @@ class Engine:
             self.chat_cfg["enabled"] = bool(msg.get("enabled", False))
             if msg.get("method") in ("post", "focus"):
                 self.chat_cfg["method"] = msg["method"]
+            if "yellow_macro" in msg:
+                self.chat_cfg["yellow_macro"] = chat.macro_no(msg)
             chat.save_config(self.chat_cfg)
             st.note_system(
                 f"Chat to iRacing {'ON' if self.chat_cfg['enabled'] else 'OFF'}"
@@ -1170,6 +1189,10 @@ class Engine:
         if action == "stream_test":
             return {"type": "ack", "text": self.to_stream(
                 "message", "", text="TEST · iCASControl", force=True)}
+
+        if action == "caution_stop":
+            f = getattr(self.source, "stop_yellow", None)
+            return {"type": "ack", "text": f() if callable(f) else "needs iRacing"}
 
         if action == "chat_test":
             # /rc (admins) + /all (drivers): ask a driver whether the /all

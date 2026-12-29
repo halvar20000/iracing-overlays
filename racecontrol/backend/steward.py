@@ -765,6 +765,12 @@ class AutoSteward:
 
     # full course caution ----------------------------------------------------
 
+    def caution_failed(self, now: float) -> None:
+        """0.1.51: iRacing never showed the caution we called - the cooldown
+        is for a caution that really came.  The next pile-up may call again
+        (Road America 29.12.: the bigger one 60 s later could not)."""
+        self._fcy_block_until = min(self._fcy_block_until, now)
+
     def _fcy(self, state, rules: dict) -> list[dict]:
         now = state.session_time
         window = float(rules.get("fcy_window_s") or 20)

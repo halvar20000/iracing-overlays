@@ -610,3 +610,11 @@ fieldset.cb-replaced[disabled] .cb-off-note { display: block; }
 .rights-warn { background: #5a0b10; color: #fff; font-weight: 700; padding: 6px 14px;
   font-size: 13px; border-bottom: 2px solid #ff3b3b; }
 .rights-warn.hidden { display: none; }
+
+/* 0.1.51: a caution was called and iRacing does not show it */
+.yellow-warn { background: #d40014; color: #fff; font-weight: 800; font-size: 22px;
+  padding: 12px 16px; text-align: center; animation: yellow-warn 1s steps(2) infinite; }
+.yellow-warn.hidden, .yellow-warn .hidden { display: none; }
+.yellow-warn button { margin-left: 12px; font-size: 15px; font-weight: 700; padding: 5px 12px;
+  background: #fff; color: #a00010; border: 0; border-radius: 4px; cursor: pointer; }
+@keyframes yellow-warn { 50% { background: #8c000d; } }

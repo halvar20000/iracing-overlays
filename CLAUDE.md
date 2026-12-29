@@ -191,6 +191,19 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 29, 2026, night (iCASControl 0.1.51 - caution called, iRacing gave none; WCT Road America):**
+SAVE file: green 203 s, 42x in 15 s, `!yellow` 5x from 223 to ~297 s, never a caution; leader began lap 2 at
+332 s. Admin was proven, caution_type 2 as in Indianapolis (caution there), chat quiet. CAUSE OPEN: first lap or
+`!nchat` (since mid-November, no caution proven with it). Now: called in the leader's lap 1 = on until 3 tries in
+lap 2 (max ~5 min); not typed at all = also tried again; red band (`chat_status.yellow`) from the 2nd failed try;
+cooldown dropped when none came (the bigger pile-up at 280-295 s was blocked by it); PostMessage refusals are
+reported; optional chat_config `yellow_macro` 1-15 = SDK chat macro instead of typing ("$" = Enter is from
+memory, UNCHECKED). test_caution_call.py 19. NOT tried in iRacing.
+Same evening: replay PC .73 had iRacing "Max Cars" 20 (server sends only those cars, replay lacks the rest) -> 63.
+Dashboard `_playback_status` at_end is wrong (ReplayFrameNumEnd = frames BEHIND live): 1x replay reads as live - NOT
+fixed yet. tracks/roadamerica_2026_full.json = copy (iRacing's new TrackName). Start zones simulation: 194
+speeding records, 23 of 52 cars S&G in zone 1 - stretched field catching up at 140-199 km/h; do NOT arm as is.
+
 **December 29, 2026 (plugin 0.11.1 - pedal arrow shows whose lap it follows, Thomas):** fixed line under the
 arrow: OWN <time> white, TEAM <name> <time> orange (CLS template), TRACK MAP grey; from CAS.Pedal.Source / Template
 (gen_pedal_arrow.py, no new property); hint and tip lie over it while they show. NOT seen in SimHub yet.

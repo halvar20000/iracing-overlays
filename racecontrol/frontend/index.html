@@ -51,6 +51,8 @@
             <option value="post">post</option>
             <option value="focus">focus</option>
           </select>
+          <label title="Number of the iRacing chat macro (1-15) that holds !yellow$ - iRacing then sends it itself, nothing is typed. 0 = off, typing only.">!yellow macro
+            <input id="chat-macro" type="number" min="0" max="15" value="0" style="width:3.2em"></label>
           <button id="chat-test" title="Sends '/rc iCASControl chat test' - only the admins see it">Test</button>
         </div>
       </div>
@@ -87,6 +89,11 @@
       </div>
     </div>
   </header>
+  <div id="yellow-warn" class="yellow-warn hidden">
+    <span id="yellow-text"></span>
+    <button id="yellow-again">TRY AGAIN</button>
+    <button id="yellow-stop">STOP TRYING</button>
+  </div>
   <div id="rights-warn" class="rights-warn hidden"></div>
 
   <!-- ================= MAIN ================= -->
