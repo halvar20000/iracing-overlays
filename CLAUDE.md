@@ -191,6 +191,10 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 29, 2026 (plugin 0.11.1 - pedal arrow shows whose lap it follows, Thomas):** fixed line under the
+arrow: OWN <time> white, TEAM <name> <time> orange (CLS template), TRACK MAP grey; from CAS.Pedal.Source / Template
+(gen_pedal_arrow.py, no new property); hint and tip lie over it while they show. NOT seen in SimHub yet.
+
 **December 28, 2026, evening (iCASControl 0.1.49 + CLS 2.95.0 - start zone penalty points into the CLS pool):**
 Thomas: 1 point per offence, max 4 per driver and race (`fl_points` / `fl_points_max`), registered at the green,
 only with fl_mode "auto" (sim = log line "penalty points due"). Offence = a record with a rulebook penalty

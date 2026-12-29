@@ -4,6 +4,7 @@
     colour     light .. dark green = a little .. full throttle, white = no throttle,
                light .. deep red = a little .. full brake
     direction  up = straight on, turned = the next bend goes there
+    bottom     whose lap the arrow follows: OWN (white), TEAM + name (orange), TRACK MAP (grey)
   Nothing on screen in the pits, on the pace lap, under a caution or in a replay.
 
 python3 gen_pedal_arrow.py  -> ../release/CAS Pedal Arrow.simhubdash   (needs pillow)
@@ -18,6 +19,13 @@ SHOW = f"return $prop('CASPlugin.CAS.Active') && $prop('{P}Show')"
 UPD = "$prop('CASPlugin.CAS.Update.Show')"
 TIP = "($prop('CASPlugin.CAS.Engineer.Tip')||'')!=''"      # tip for the corner coming up: bigger, instead of the hint
 HINT = f"return $prop('CASPlugin.CAS.Active') && ({UPD} || ($prop('{P}Hint')!='' && !{TIP}))"
+# whose lap the arrow follows; Template = the team mate's name, "" = mine
+SOURCE = (f"var n=$prop('{P}Template')||'', s=$prop('{P}Source')||''; "
+          "if(n!=''){var t=s.substring(n.length), w=n.split(' '); "
+          "if(w.length>1) n=w[0].charAt(0)+'. '+w.slice(1).join(' '); "
+          "if(n.length>15) n=n.substring(0,14)+'.'; return 'TEAM '+n+t;} "
+          "return s.indexOf('own lap')==0 ? 'OWN'+s.substring(7) : s.toUpperCase()")
+SOURCE_COL = (f"return ($prop('{P}Template')||'')!='' ? '#FFFF9A3C' : ($prop('{P}Source')||'').indexOf('own lap')==0 ? '#FFFFFFFF' : '#FFB8C0CC'")
 SIZE = 240                       # picture and overlay
 
 # arrow pointing up, inside the circle of the picture so that it can turn
@@ -78,7 +86,13 @@ tip = item("TextItem", "tip", 192, 0, SIZE, 44, IsTextItem=True, Font="Roboto", 
            Text="", TextColor="#FFFFFFFF", HorizontalAlignment=1, VerticalAlignment=1)
 tip["BackgroundColor"] = "#CC101218"
 tip["Bindings"] = {"Visible": bnd(f"return $prop('CASPlugin.CAS.Active') && !{UPD} && {TIP}", "Visible"), "Text": bnd("return $prop('CASPlugin.CAS.Engineer.Tip')", "Text")}
-ITEMS = [rim, arrow, hint, tip]
+# under the tail of the arrow; hint and tip lie over it while they show
+source = item("TextItem", "source", 219, 0, SIZE, 21, IsTextItem=True, Font="Roboto", FontWeight="Bold", FontSize=14.0,
+              Text="", TextColor="#FFFFFFFF", HorizontalAlignment=1, VerticalAlignment=1)
+source["BackgroundColor"] = "#99101218"
+source["Bindings"] = {"Visible": bnd(f"{SHOW} && !{TIP} && !({HINT[7:]})", "Visible"), "Text": bnd(SOURCE, "Text"),
+                      "TextColor": bnd(SOURCE_COL, "TextColor")}
+ITEMS = [rim, arrow, source, hint, tip]
 
 
 def main():

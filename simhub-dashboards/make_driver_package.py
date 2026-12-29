@@ -19,8 +19,8 @@ NAME = "CAS-SimHub-Plugin"
 DASHBOARDS = ["CAS Race Control.simhubdash", "CAS Race Control Screen.simhubdash", "CAS Pedal Arrow.simhubdash", "CAS Start Zones.simhubdash"]
 
 # what the plugin's update window says (plain text, one or two sentences) - change it with every version
-NEWS_DE = "Neues Overlay CAS Start Zones: In der Einführungsrunde siehst du deine Startzone, wann die nächste beginnt, was dort gilt und ob Platz und Tempo passen. Bitte einmal in dein Overlay-Layout aufnehmen (Dash Studio, Overlays)."
-NEWS_EN = "New overlay CAS Start Zones: on the formation lap it shows your start zone, when the next one begins, its rules and whether your place and speed are right. Add it once to your overlay layout (Dash Studio, Overlays)."
+NEWS_DE = "Der Pedal-Pfeil zeigt jetzt unten, wessen Runde er folgt: OWN (deine), TEAM mit Name (Teamkollege) oder TRACK MAP (Streckenkarte). Seit 0.11.0 neu, Overlay CAS Start Zones: In der Einführungsrunde siehst du deine Startzone, wann die nächste beginnt, was dort gilt und ob Platz und Tempo passen. Bitte einmal in dein Overlay-Layout aufnehmen (Dash Studio, Overlays)."
+NEWS_EN = "The pedal arrow now shows whose lap it follows: OWN (yours), TEAM with the name (team mate) or TRACK MAP. New since 0.11.0, overlay CAS Start Zones: on the formation lap it shows your start zone, when the next one begins, its rules and whether your place and speed are right. Add it once to your overlay layout (Dash Studio, Overlays)."
 
 README = """CAS Community SimHub plugin {ver}
 ===================================
@@ -45,7 +45,8 @@ Installation:
      gruen = Gas (dunkler = mehr), weiss = kein Gas, rot = bremsen (tiefer = mehr).
      Er richtet sich zuerst nach der Streckenkarte, dann nach deiner schnellsten sauberen
      Runde (eine pro Strecke + Auto, trocken und nass getrennt). Mit vollem Tank oder
-     staerkerem Regen frueher bremsen, als er anzeigt.
+     staerkerem Regen frueher bremsen, als er anzeigt. Unten steht, wessen Runde er folgt:
+     OWN = deine, TEAM + Name = Teamkollege (Vorlage aus CLS), TRACK MAP = Streckenkarte.
   5. Overlay automatisch starten (einmalig): Dash Studio -> Reiter "Overlays" ->
      Overlay-Layout anlegen, "CAS Race Control" hinzufuegen und platzieren, speichern,
      beim Layout den Auto-Start (fuer iRacing) einschalten. Ohne Layout startet
@@ -87,7 +88,8 @@ Dash Studio: "CAS Race Control" (overlay, also VR) or
 NEW: "CAS Pedal Arrow" (overlay) - one arrow for your feet: green = throttle (darker = more),
 white = no throttle, red = brake (deeper = more). First from the track map, then from your own
 fastest clean lap (one per track + car, dry and wet separately). With a full tank or in heavier
-rain brake earlier than it shows.
+rain brake earlier than it shows. Below the arrow: whose lap it follows - OWN = yours,
+TEAM + name = a team mate's (template from CLS), TRACK MAP = calculated from the map.
 Auto start (once): Dash Studio -> "Overlays" tab -> create an overlay layout with
 "CAS Race Control", place it, save, switch the layout's auto start on (for iRacing).
 SimHub never starts an overlay by itself without a layout.
