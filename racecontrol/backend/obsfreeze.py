@@ -95,8 +95,13 @@ class ObsFreeze:
         with self._lock:
             if self._on:
                 return True
-            if not self.enabled or not self.ready:
-                return False                      # never wait for a missing OBS
+            if not self.enabled:
+                return False
+            if not self.ready:                    # never wait for a missing OBS
+                if not self._said:                # never found (else: said why)
+                    self._say("No OBS found on this PC - a stream from here would "
+                              "see iRacing's interface while iCAS types")
+                return False
             try:
                 return self._freeze()
             except Exception as exc:
@@ -116,8 +121,17 @@ class ObsFreeze:
             return False                          # iRacing is not on air
         self._n += 1                              # two files: OBS reloads a new name
         path = os.path.join(tempfile.gettempdir(), f"cas_icas_still_{self._n % 2}.jpg")
+        t = cap["sceneItemTransform"]
+        size = {}
+        if t["sourceWidth"] > 1920 and t.get("sourceHeight") \
+                and t.get("boundsType", "OBS_BOUNDS_NONE") != "OBS_BOUNDS_NONE" \
+                and not any(t.get(k) for k in COPY if k.startswith("crop")):
+            # 4K capture fitted into a box: a smaller picture is there sooner
+            size = {"imageWidth": 1920,
+                    "imageHeight": round(1920 * t["sourceHeight"] / t["sourceWidth"])}
         self._call("SaveSourceScreenshot", sourceName=cap["sourceName"],
-                   imageFormat="jpg", imageFilePath=path, imageCompressionQuality=90)
+                   imageFormat="jpg", imageFilePath=path, imageCompressionQuality=90,
+                   **size)
         still = next((i for i in items if i["sourceName"] == STILL), None)
         if still is None:
             known = [i["inputName"] for i in self._call("GetInputList").get("inputs", [])]
@@ -137,7 +151,6 @@ class ObsFreeze:
         if index != want:
             self._call("SetSceneItemIndex", sceneName=scene, sceneItemId=iid,
                        sceneItemIndex=want)
-        t = cap["sceneItemTransform"]
         tr = {k: t[k] for k in COPY if k in t}
         if tr.get("boundsType") == "OBS_BOUNDS_NONE" or not tr.get("boundsWidth") \
                 or not tr.get("boundsHeight"):

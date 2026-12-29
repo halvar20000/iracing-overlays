@@ -198,7 +198,9 @@ image source "iCAS Standbild", created by iCAS directly above the capture, under
 Order: still on, interface on, type, interface off, still off. Watchdog 8 s, leftovers of a crash go off at the
 start, no OBS = types all the same. The interface is not shown during the 3 s pause around ! commands; a row of
 messages rests 2 s after 3 s. Switch "OBS still" (chat_config `obs_freeze`). Captures inside OBS GROUPS are not
-found. test_obs_freeze.py 22 (fake OBS). NOT tried in the real OBS yet.
+found. test_obs_freeze.py 26 (fake OBS). 0.1.54: 0.1.53 looked
+for OBS only when iRacing came AFTER iCAS (never in Thomas's first try) - now also when it was already running; a 4K
+capture in a box is saved at 1920; "No OBS found" once in the log. NOT seen working in the real OBS yet.
 
 **December 29, 2026, later (iCASControl 0.1.52 - THE CAUSE: iRacing's interface was hidden; Paul Ricard map):**
 Thomas's own hosted AI session, replies read from his iRacing chat: `!yellow` works in lap 1 and after `!nchat`

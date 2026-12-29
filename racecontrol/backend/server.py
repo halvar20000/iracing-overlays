@@ -92,6 +92,14 @@ class Engine:
         # multi-steward: follow a main iCAS (SUPP) / internet access (tunnel)
         self.follower = follow.Follower()
         self.tunnel = tunnel.Tunnel()
+        self._start_obs_still()               # iRacing was running before iCAS
+
+    def _start_obs_still(self) -> None:
+        """Look for OBS (still of the picture while iCAS types, obsfreeze)."""
+        fz = getattr(self.source, "obs_freeze", None)
+        if fz is not None:
+            fz.enabled = bool(self.chat_cfg.get("obs_freeze", True))
+            fz.start()
 
     # -- source management --------------------------------------------------
 
@@ -131,9 +139,7 @@ class Engine:
             with contextlib.suppress(Exception):
                 self.source.disconnect()
             self.source = ir
-            if hasattr(ir, "obs_freeze"):
-                ir.obs_freeze.enabled = bool(self.chat_cfg.get("obs_freeze", True))
-                ir.obs_freeze.start()
+            self._start_obs_still()
             self._fresh_state("Switched to live iRacing data")
 
     def _fresh_state(self, note: str) -> None:

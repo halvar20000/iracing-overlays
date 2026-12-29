@@ -186,5 +186,56 @@ check("OF21 many messages: the picture runs again in between",
       and [x[:2] for x in trace].count(("ui", False)) >= 2, trace)
 check("OF22 every step behind the still", all(x[2] for x in trace), trace)
 
+# 0.1.53 looked for OBS only when iRacing came AFTER iCAS (Thomas, first real try)
+import tempfile
+from pathlib import Path
+from backend import steward
+
+
+class App:
+    def __init__(self, *a, **k): pass
+    def __getattr__(self, k): return lambda *a, **k: (lambda f: f)
+
+
+for name, attrs in (("fastapi", dict(FastAPI=App, WebSocket=object, WebSocketDisconnect=Exception)),
+                    ("fastapi.responses", dict(JSONResponse=dict, Response=dict)),
+                    ("fastapi.staticfiles", dict(StaticFiles=type("SF", (), {"__init__": lambda self, **k: None})))):
+    m = types.ModuleType(name); m.__dict__.update(attrs); sys.modules[name] = m
+steward.PROFILES_PATH = Path(tempfile.mkdtemp()) / "steward_profiles.json"
+sys.argv = ["x", "--sim"]
+from backend import server
+o = Obs()
+shot = lambda: [d for r, d in o.log if r == "SaveSourceScreenshot"][-1]
+
+
+class Src:
+    name, connected = "iracing", True
+
+    def __init__(self):
+        self.obs_freeze = obsfreeze.ObsFreeze(lambda: o)
+
+    def connect(self):
+        return True
+
+    @staticmethod
+    def available():
+        return True
+
+
+server.IRacingSource = Src
+e = server.Engine(); end = time.time() + 3
+while time.time() < end and not e.source.obs_freeze.ready:
+    time.sleep(0.01)
+check("OF23 iRacing already running when iCAS starts: still works",
+      e.source.obs_freeze.ready and e.source.obs_freeze.freeze() and o.shown())
+check("OF24 1440p capture in a 1080p box: smaller picture",
+      (shot().get("imageWidth"), shot().get("imageHeight")) == (1920, 1080), shot())
+e.source.obs_freeze.thaw()
+o.sc["iRacing"][0]["sceneItemTransform"]["boundsType"] = "OBS_BOUNDS_NONE"
+e.source.obs_freeze.freeze(); e.source.obs_freeze.thaw()
+check("OF25 without a box: original size", "imageWidth" not in shot(), shot())
+said = []; g = obsfreeze.ObsFreeze(lambda: o, said.append); g.freeze(); g.freeze()
+check("OF26 no OBS: one line in the log", len(said) == 1 and "No OBS" in said[0], said)
+
 print(f"{OK} passed, {BAD} failed")
 sys.exit(1 if BAD else 0)
