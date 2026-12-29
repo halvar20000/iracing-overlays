@@ -59,7 +59,7 @@ class _App:
     def _deco(self, *a, **k): return lambda f: f
     get = websocket = post = middleware = _deco
     def mount(self, *a, **k): pass
-_stub("fastapi", FastAPI=_App, WebSocket=object, WebSocketDisconnect=Exception)
+_stub("fastapi", FastAPI=_App, Request=object, WebSocket=object, WebSocketDisconnect=Exception)
 _stub("fastapi.responses", JSONResponse=dict, Response=dict)
 _stub("fastapi.staticfiles", StaticFiles=type("StaticFiles", (), {"__init__": lambda self, **k: None}))
 steward.PROFILES_PATH = Path(tempfile.mkdtemp()) / "steward_profiles.json"

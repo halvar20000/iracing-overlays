@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>iCAS bar over iRacing's interface</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:rgba(0,0,0,0);
+  font-family:"Segoe UI",Arial,sans-serif;color:#fff}
+body.dbg{background:#445}
+#bar{position:absolute;box-sizing:border-box;display:flex;align-items:center;gap:1vw;
+  padding:0 1vw;container-type:size;background:linear-gradient(100deg,#1b1036,#3b1d78 45%,#1b1036);
+  transform:translateY(-130%);transition:transform .28s cubic-bezier(.2,.8,.3,1)}
+#bar::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:#a06bff}
+#bar.in{transform:none}
+#bar img{height:46%;max-width:26%;object-fit:contain;flex:none}
+#tx{flex:1;min-width:0}
+#head{font-size:17cqh;letter-spacing:.24em;font-weight:800;color:#c9b2ff}
+#msg{font-weight:800;line-height:1.12;font-size:36cqh;overflow:hidden}
+</style></head><body>
+<div id="bar"><img src="/img/cas_community.png" alt=""><div id="tx"><div id="head">RACE CONTROL</div><div id="msg"></div></div></div>
+<script>
+const Q = new URLSearchParams(location.search), $ = i => document.getElementById(i);
+if (Q.get('debug') === '1') document.body.classList.add('dbg');
+let seq = -1, on = false, last = Date.now(), busy = false;
+function paint(s) {
+  const b = $('bar'), [x, y, w, h] = s.box;
+  b.style.left = x + '%'; b.style.top = y + '%'; b.style.width = w + '%'; b.style.height = h + '%';
+  const t = s.text || s.sub || '';
+  if ($('msg').textContent !== t) {
+    $('msg').textContent = t;
+    let f = 36;                       // percent of the bar's height, until it fits
+    do { $('msg').style.fontSize = f + 'cqh'; f -= 1; }
+    while (f > 14 && $('tx').offsetHeight > b.clientHeight - 10);
+  }
+}
+function covered(n) {                 // two frames later it is really on the picture
+  requestAnimationFrame(() => requestAnimationFrame(() =>
+    fetch('/cover/covered?seq=' + n, { method: 'POST' }).catch(() => {})));
+}
+async function poll() {
+  if (busy) return;
+  busy = true;
+  try {
+    const s = await (await fetch('/cover/state', { cache: 'no-store' })).json();
+    last = Date.now();
+    if (s.on) {
+      paint(s);
+      if (s.seq !== seq) {
+        const was = on; seq = s.seq; on = true;
+        $('bar').classList.add('in');
+        was ? covered(seq) : setTimeout(covered, 300, s.seq);
+      }
+    } else { on = false; $('bar').classList.remove('in'); }
+  } catch (e) {
+    if (Date.now() - last > 2500) { on = false; $('bar').classList.remove('in'); }
+  }
+  busy = false;
+}
+setInterval(poll, 100);
+</script></body></html>

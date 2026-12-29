@@ -24,7 +24,9 @@ command whether iRacing really did it (flag bits, see IRacingSource).
 
 Config: racecontrol/data/chat_config.json (gitignored, updater-protected):
     {"enabled": false, "method": "post", "char_delay_ms": 6,
-     "obs_freeze": true,       # OBS holds a still while iCAS types (obsfreeze)
+     "stream_cover": "bar",    # what the stream sees while iCAS types:
+                               # bar (obsbar) | still (obsfreeze) | off
+     "cover_box": [34.5, 0, 31, 9],   # the bar: x, y, w, h in percent
      "yellow_macro": 0,        # 1-15: iRacing chat macro holding "!yellow"
      "commands": {"notify": "/all #{num} {msg}", ...}}   # template overrides
 """
@@ -87,7 +89,7 @@ MAX_LEN = 200
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 CONFIG_PATH = DATA_DIR / "chat_config.json"
 DEFAULT_CONFIG = {"enabled": False, "method": "post", "char_delay_ms": 6,
-                  "yellow_macro": 0, "obs_freeze": True, "commands": {}}
+                  "yellow_macro": 0, "commands": {}}
 
 
 def macro_no(cfg: dict) -> int:
@@ -385,6 +387,7 @@ class ChatSender:
             cmd = text.startswith("!")
             gap = CMD_GAP_S if (cmd or self._last_cmd) else 0.0
             if self._ui_shown and not cmd \
+                    and getattr(self.ui, "still_up", True) \
                     and time.monotonic() - self._ui_t > UI_MAX_S:
                 self._ui_back()
                 time.sleep(UI_REST_S)
@@ -412,10 +415,12 @@ class ChatSender:
         try:
             if self.ui.hidden():
                 self._ui_shown, self._ui_t = True, time.monotonic()
-                if not self.ui.show():
+                if not self.ui.show(text):
                     return False, ("iRacing's interface is hidden and could not "
                                    "be shown - NOTHING typed (space bar in iRacing)")
                 time.sleep(UI_SETTLE_S)
+            elif self._ui_shown and hasattr(self.ui, "line"):
+                self.ui.line(text)          # next line, still shown by us
         except Exception as exc:
             print(f"[chat] interface check: {exc}")
         ok, info = self._type(text, method, delay, wait)

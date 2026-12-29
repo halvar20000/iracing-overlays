@@ -23,12 +23,12 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from backend import APP_NAME, __version__
-from backend import access, chat, clspoints, driverfeed, follow, formation, league, proam, startban, steward, stream, tunnel
+from backend import access, chat, clspoints, driverfeed, follow, formation, league, obsbar, proam, startban, steward, stream, tunnel
 from backend.race_state import RaceState, save_json
 from backend.sources.base import DataSource
 from backend.sources.simulator import SimulatorSource
@@ -95,11 +95,23 @@ class Engine:
         self._start_obs_still()               # iRacing was running before iCAS
 
     def _start_obs_still(self) -> None:
-        """Look for OBS (still of the picture while iCAS types, obsfreeze)."""
-        fz = getattr(self.source, "obs_freeze", None)
+        """Look for OBS (bar / still while iCAS types: obsbar, obsfreeze)."""
+        fz = self._cover_settings()
         if fz is not None:
-            fz.enabled = bool(self.chat_cfg.get("obs_freeze", True))
             fz.start()
+
+    def _cover_settings(self):
+        fz = getattr(self.source, "obs_freeze", None)
+        if fz is None:
+            return None
+        fz.mode = obsbar.clean_mode(self.chat_cfg)
+        fz.enabled = fz.mode != "off"
+        fz.box = obsbar.clean_box(self.chat_cfg.get("cover_box"))
+        fz.url = f"http://localhost:{self.tunnel.port}/cover"
+        # the RC banner (5019) already shows the text: the bar stays neutral
+        fz.show_text = not self.stream_cfg.get("enabled")
+        fz.sub = str(self.state.session_track or "")
+        return fz
 
     # -- source management --------------------------------------------------
 
@@ -663,7 +675,8 @@ class Engine:
                 "admin": self.admin_status(),
                 "yellow": self.yellow_status(),      # called, but not out
                 "yellow_macro": chat.macro_no(self.chat_cfg),
-                "obs_freeze": bool(self.chat_cfg.get("obs_freeze", True)),
+                "stream_cover": obsbar.clean_mode(self.chat_cfg),
+                "cover_box": obsbar.clean_box(self.chat_cfg.get("cover_box")),
                 # 0.1.42: rules running, but nothing reaches the drivers
                 "steward_no_chat": bool(self.steward_cfg.get("enabled"))
                 and not self.chat_cfg.get("enabled")}
@@ -762,8 +775,7 @@ class Engine:
         self.to_drivers(kind, car=car, msg=msg, sec=sec)
         if hasattr(self.source, "yellow_macro"):
             self.source.yellow_macro = chat.macro_no(self.chat_cfg)
-        if hasattr(self.source, "obs_freeze"):
-            self.source.obs_freeze.enabled = bool(self.chat_cfg.get("obs_freeze", True))
+        self._cover_settings()
         return self.source.send_chat(
             text, self.chat_cfg.get("method", "post"),
             float(self.chat_cfg.get("char_delay_ms", 6) or 6), verify)
@@ -1068,14 +1080,22 @@ class Engine:
                 self.chat_cfg["method"] = msg["method"]
             if "yellow_macro" in msg:
                 self.chat_cfg["yellow_macro"] = chat.macro_no(msg)
-            if "obs_freeze" in msg:
-                self.chat_cfg["obs_freeze"] = bool(msg["obs_freeze"])
+            if msg.get("stream_cover") in obsbar.MODES:
+                self.chat_cfg["stream_cover"] = msg["stream_cover"]
+            if "cover_box" in msg:
+                self.chat_cfg["cover_box"] = obsbar.clean_box(msg["cover_box"])
+            self._cover_settings()
             chat.save_config(self.chat_cfg)
             st.note_system(
                 f"Chat to iRacing {'ON' if self.chat_cfg['enabled'] else 'OFF'}"
                 f" (method {self.chat_cfg.get('method', 'post')})")
             return {"type": "ack", "text": "chat to iRacing "
                     + ("ON" if self.chat_cfg["enabled"] else "OFF")}
+
+        if action == "cover_test":
+            fz = self._cover_settings()
+            return {"type": "ack", "text": fz.test() if fz is not None
+                    else "bar: only with iRacing running"}
 
         if action == "set_stream":
             if "enabled" in msg:
@@ -1489,6 +1509,32 @@ async def download_save() -> Response:
                              f'attachment; filename="{name}"'})
 
 
+# the bar over iRacing's interface (obsbar) - a browser source on THIS PC
+
+@app.get("/cover")
+async def cover_page() -> Response:
+    return Response((FRONTEND_DIR / "cover.html").read_text("utf-8"),
+                    media_type="text/html; charset=utf-8",
+                    headers={"Cache-Control": "no-store"})
+
+
+@app.get("/cover/state")
+async def cover_state(request: Request) -> JSONResponse:
+    fz = getattr(engine.source, "obs_freeze", None)
+    if fz is None or _place(request) != "local":
+        return JSONResponse({"on": False})
+    return JSONResponse(fz.state())
+
+
+@app.post("/cover/covered")
+async def cover_covered(request: Request) -> JSONResponse:
+    fz = getattr(engine.source, "obs_freeze", None)
+    if fz is not None and _place(request) == "local":
+        with contextlib.suppress(ValueError):
+            fz.covered(int(request.query_params.get("seq", "")))
+    return JSONResponse({"ok": True})
+
+
 @app.get("/api/formation.csv")
 async def download_formation() -> Response:
     """Speeding on the formation lap / before the green (Excel, German)."""
@@ -1665,6 +1711,7 @@ def main() -> None:
                         help="replay speed multiplier (e.g. 4 = 4x faster)")
     args, _ = parser.parse_known_args()
     engine.tunnel.port = args.port
+    engine._cover_settings()
 
     import uvicorn
     mode = ("REPLAY" if args.replay else

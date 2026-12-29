@@ -111,12 +111,33 @@ class ObsFreeze:
                 self.thaw()
                 return False
 
+    def _capture(self, items: list[dict]) -> Optional[dict]:
+        """The visible iRacing capture of a scene."""
+        return next((i for i in sorted(items, key=lambda i: -i.get("sceneItemIndex", 0))
+                     if i.get("sceneItemEnabled") and self._is_iracing(i)
+                     and (i.get("sceneItemTransform") or {}).get("sourceWidth")), None)
+
+    @staticmethod
+    def _place(t: dict, width: Optional[float] = None) -> dict:
+        """Transform that puts another source exactly over a capture; width =
+        width of that source when it differs from the capture's."""
+        tr = {k: t[k] for k in COPY if k in t}
+        if tr.get("boundsType") == "OBS_BOUNDS_NONE" or not tr.get("boundsWidth") \
+                or not tr.get("boundsHeight"):
+            for k in ("boundsWidth", "boundsHeight"):
+                tr.pop(k, None)                   # OBS refuses a bounds size of 0
+            if width:
+                f = t["sourceWidth"] / width
+                tr["scaleX"], tr["scaleY"] = t["scaleX"] * f, t["scaleY"] * f
+        if width:
+            for k in ("cropBottom", "cropLeft", "cropRight", "cropTop"):
+                tr.pop(k, None)
+        return tr
+
     def _freeze(self) -> bool:
         scene = self._call("GetCurrentProgramScene")["currentProgramSceneName"]
         items = self._items(scene)
-        cap = next((i for i in sorted(items, key=lambda i: -i.get("sceneItemIndex", 0))
-                    if i.get("sceneItemEnabled") and self._is_iracing(i)
-                    and (i.get("sceneItemTransform") or {}).get("sourceWidth")), None)
+        cap = self._capture(items)
         if cap is None:
             return False                          # iRacing is not on air
         self._n += 1                              # two files: OBS reloads a new name
@@ -151,13 +172,8 @@ class ObsFreeze:
         if index != want:
             self._call("SetSceneItemIndex", sceneName=scene, sceneItemId=iid,
                        sceneItemIndex=want)
-        tr = {k: t[k] for k in COPY if k in t}
-        if tr.get("boundsType") == "OBS_BOUNDS_NONE" or not tr.get("boundsWidth") \
-                or not tr.get("boundsHeight"):
-            for k in ("boundsWidth", "boundsHeight"):
-                tr.pop(k, None)                   # OBS refuses a bounds size of 0
         self._call("SetSceneItemTransform", sceneName=scene, sceneItemId=iid,
-                   sceneItemTransform=tr)
+                   sceneItemTransform=self._place(t))
         self._call("SetInputSettings", inputName=STILL,
                    inputSettings={"file": path}, overlay=True)
         self._on = [(scene, iid)]
@@ -200,10 +216,15 @@ class ObsFreeze:
             while True:
                 if self.enabled and not self.ready:
                     self.clean()
+                if self.enabled:
+                    self._tick()
                 time.sleep(RETRY_S)
         if self._thread is None:
             self._thread = threading.Thread(target=loop, daemon=True)
             self._thread.start()
+
+    def _tick(self) -> None:
+        pass
 
     def clean(self) -> None:
         """OBS found: a still left over from a crash goes off."""

@@ -42,7 +42,8 @@ from backend.sources.base import DataSource
 from backend.admincheck import AdminTest, AdminWatch
 from backend.incidents import BehaviourDetector, OfficialIncidents
 from backend.chat import ChatSender
-from backend.obsfreeze import CLEAR_S, ObsFreeze
+from backend.obsbar import StreamCover
+from backend.obsfreeze import CLEAR_S
 from backend.tracks import load_track
 
 # Sector timing is shared with the Quali Delta overlay (repo root).
@@ -250,13 +251,20 @@ class IRacingUI:
                 return True
         return False
 
-    def show(self) -> bool:
+    @property
+    def still_up(self) -> bool:
+        return self.freeze.still_up
+
+    def line(self, text: str) -> None:
+        self.freeze.line(text)
+
+    def show(self, text: str = "") -> bool:
         try:
             with open(UI_LOCK, "w") as f:
                 f.write("iCASControl types into the iRacing chat")
         except OSError:
             pass
-        self.freeze.freeze()
+        self.freeze.freeze(text)
         return self._set(False)
 
     def hide(self) -> bool:
@@ -266,7 +274,7 @@ class IRacingUI:
             pass
         try:
             ok = self._set(True)
-            if self.freeze._on:
+            if self.freeze.covering:
                 time.sleep(CLEAR_S)
             return ok
         finally:
@@ -289,7 +297,7 @@ class IRacingSource(DataSource):
         self._prev_pct: dict[int, float] = {}
         self._command_log: list[str] = []
         self._log_lock = threading.Lock()
-        self.obs_freeze = ObsFreeze(note=self._note)
+        self.obs_freeze = StreamCover(note=self._note)
         self._chat = ChatSender(self._open_chat, self._chat_done,
                                 busy=self._chat_busy,
                                 run_macro=self._run_macro,

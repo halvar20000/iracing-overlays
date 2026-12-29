@@ -692,7 +692,7 @@ def snap_of(eng):
     return next(m for m in eng.initial_messages() if m.get("type") == "snapshot")
 
 
-_stub("fastapi", FastAPI=_App, WebSocket=object, WebSocketDisconnect=Exception)
+_stub("fastapi", FastAPI=_App, Request=object, WebSocket=object, WebSocketDisconnect=Exception)
 _stub("fastapi.responses", JSONResponse=dict, Response=dict)
 _stub("fastapi.staticfiles", StaticFiles=type("StaticFiles", (), {"__init__": lambda self, **k: None}))
 argv = sys.argv

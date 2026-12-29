@@ -155,6 +155,7 @@ class IR:
 def system():
     s = irs.IRacingSource(); s._ir = IR(); done = []
     s.obs_freeze.obs_factory = lambda: o
+    s.obs_freeze.mode = "still"                  # the bar: test_obs_bar.py
     s.obs_freeze.clean()
     s._chat.keys_factory = lambda: types.SimpleNamespace(
         find_window=lambda: 1, post_char=lambda h, c: time.sleep(0.002), post_enter=lambda h: None)
@@ -197,7 +198,7 @@ class App:
     def __getattr__(self, k): return lambda *a, **k: (lambda f: f)
 
 
-for name, attrs in (("fastapi", dict(FastAPI=App, WebSocket=object, WebSocketDisconnect=Exception)),
+for name, attrs in (("fastapi", dict(FastAPI=App, Request=object, WebSocket=object, WebSocketDisconnect=Exception)),
                     ("fastapi.responses", dict(JSONResponse=dict, Response=dict)),
                     ("fastapi.staticfiles", dict(StaticFiles=type("SF", (), {"__init__": lambda self, **k: None})))):
     m = types.ModuleType(name); m.__dict__.update(attrs); sys.modules[name] = m

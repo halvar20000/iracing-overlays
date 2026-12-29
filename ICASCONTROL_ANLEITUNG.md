@@ -274,11 +274,20 @@ Damit Strafen und Rennleitungs-Befehle wirklich in iRacing ankommen:
 
 **Ausgeblendete iRacing-Oberfläche (Leertaste):** Dann nimmt iRacing keine Chat-Zeile
 an, auch keine Befehle. Ab 0.1.52 blendet iCASControl die Oberfläche zum Tippen selbst
-ein (gut eine Sekunde je Zeile) und danach wieder aus. Ab 0.1.53 legt OBS auf demselben
-PC in dieser Zeit ein Standbild über das iRacing-Bild (Quelle „iCAS Standbild“, legt
-iCASControl selbst an, unter den Overlays) - die Zuschauer sehen die Oberfläche nicht.
-Schalter **OBS still** neben der Chat-Methode. Bleibt das Bild einmal stehen: die Quelle
-„iCAS Standbild“ in OBS ausblenden. Ältere Versionen schrieben „Sent“, obwohl nichts ankam.
+ein (gut eine Sekunde je Zeile) und danach wieder aus. Damit die Zuschauer sie
+nicht sehen, gibt es (OBS auf demselben PC, Zahnrad ⚙ → **Stream**):
+
+- **bar** (Standard, ab 0.1.55): ein Balken „RACE CONTROL“ deckt sie ab, das Rennen läuft
+  weiter. Er passt, wenn in iRacing nur noch das Feld oben übrig ist, klein eingestellt,
+  und der Chat direkt daneben liegt. **Bar test** zeigt ihn 6 Sekunden, **Bar place** ändert
+  Lage und Größe (links, oben, Breite, Höhe in Prozent). Nachrichten an alle stehen im
+  Balken, wenn STREAM BANNER aus ist; private Nachrichten nie.
+- **still**: das iRacing-Bild bleibt für gut eine Sekunde stehen. Springt auch ein, wenn der
+  Balken nicht erscheint.
+- **off**: nichts, die Oberfläche ist kurz zu sehen.
+
+Die Quellen „iCAS Balken“ und „iCAS Standbild“ legt iCASControl in OBS selbst an, über dem
+iRacing-Bild und unter den Overlays. Bleibt eine davon einmal stehen: in OBS ausblenden. Ältere Versionen schrieben „Sent“, obwohl nichts ankam.
 
 Was wohin geht:
 

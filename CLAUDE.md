@@ -191,6 +191,15 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 30, 2026, night (iCASControl 0.1.55 - a BAR instead of the still, Thomas's idea):** he turned off all of
+iRacing's interface but the part at the top, made it small, chat beside it = x 762-1250, y 0-90 of 1920 x 1080. NEW
+backend/obsbar.py (`StreamCover`, extends ObsFreeze) + frontend/cover.html (GET /cover, /cover/state, POST
+/cover/covered; this PC only): browser source "iCAS Balken" made by iCAS above the capture, below the overlays, always
+on and empty. Bar in, page reports "covered", THEN the interface is shown; no answer in 1.2 s = the still. /all text is
+readable on it (4 s) only when STREAM BANNER is off (5019 shows it), private lines / ! commands never. chat_config
+`stream_cover` bar | still | off, `cover_box` percent. test_obs_bar.py 25; real server + Chromium: field fully
+covered. NOT tried in the real OBS yet.
+
 **December 29, 2026, late (iCASControl 0.1.53 - OBS still while iCAS types):** 0.1.52 CONFIRMED by Thomas in
 iRacing (message + `!yellow` arrive with the interface hidden, it shows for ~1 s). NEW backend/obsfreeze.py: for
 that second OBS on the SAME PC holds a still (SaveSourceScreenshot of the visible game capture in the scene on air ->
@@ -200,7 +209,7 @@ start, no OBS = types all the same. The interface is not shown during the 3 s pa
 messages rests 2 s after 3 s. Switch "OBS still" (chat_config `obs_freeze`). Captures inside OBS GROUPS are not
 found. test_obs_freeze.py 26 (fake OBS). 0.1.54: 0.1.53 looked
 for OBS only when iRacing came AFTER iCAS (never in Thomas's first try) - now also when it was already running; a 4K
-capture in a box is saved at 1920; "No OBS found" once in the log. NOT seen working in the real OBS yet.
+capture in a box is saved at 1920; "No OBS found" once in the log. CONFIRMED by Thomas in his real OBS.
 
 **December 29, 2026, later (iCASControl 0.1.52 - THE CAUSE: iRacing's interface was hidden; Paul Ricard map):**
 Thomas's own hosted AI session, replies read from his iRacing chat: `!yellow` works in lap 1 and after `!nchat`

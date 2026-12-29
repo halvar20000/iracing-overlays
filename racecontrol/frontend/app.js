@@ -253,7 +253,8 @@ function updateChatToggle() {
   if (document.activeElement !== m) m.value = c.method || 'post';
   const mac = $('#chat-macro');
   if (document.activeElement !== mac) mac.value = c.yellow_macro || 0;
-  $('#chat-freeze').checked = c.obs_freeze !== false;
+  const cov = $('#cover-mode');
+  if (document.activeElement !== cov) cov.value = c.stream_cover || 'bar';
   // 0.1.51: a caution was called, iRacing does not show it
   const y = c.yellow;
   $('#yellow-warn').classList.toggle('hidden', !y);
@@ -1161,10 +1162,20 @@ function wire() {
     send({ action: 'set_chat', enabled: !!(State.chat && State.chat.enabled),
            yellow_macro: parseInt($('#chat-macro').value, 10) || 0 });
   });
-  $('#chat-freeze').addEventListener('change', () => {
+  $('#cover-mode').addEventListener('change', () => {
     send({ action: 'set_chat', enabled: !!(State.chat && State.chat.enabled),
-           obs_freeze: $('#chat-freeze').checked });
+           stream_cover: $('#cover-mode').value });
   });
+  $('#cover-place').addEventListener('click', () => {
+    const now = ((State.chat && State.chat.cover_box) || []).join(', ');
+    const v = prompt('Bar in percent of the iRacing picture:\nleft, top, width, height', now);
+    if (v === null) return;
+    const box = v.split(/[,;\s]+/).filter(Boolean).map(Number);
+    if (box.length !== 4 || box.some(isNaN)) { alert('4 numbers, e.g. 34.5, 0, 31, 9'); return; }
+    send({ action: 'set_chat', enabled: !!(State.chat && State.chat.enabled), cover_box: box });
+    send({ action: 'cover_test' });
+  });
+  $('#cover-test').addEventListener('click', () => send({ action: 'cover_test' }));
   $('#yellow-again').addEventListener('click', () =>
     send({ action: 'command', command: 'pace_deploy', auto: true }));
   $('#yellow-stop').addEventListener('click', () => send({ action: 'caution_stop' }));
