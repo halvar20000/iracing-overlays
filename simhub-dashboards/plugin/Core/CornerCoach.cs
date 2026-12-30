@@ -34,6 +34,7 @@ namespace CASCommunity.Core
         public LapMeta Meta;                 // own lap: setup, fuel, temperature (shown only)
         public double[] V;                   // m/s
         public double[] Pedal;               // -1 full brake .. 0 coast .. +1 full throttle
+        public double[] T;                   // own lap: seconds since the line at every cell; null = unknown (map, older laps, CLS copies)
         public double[] Curv;                // 1/m, + = right
         public List<Bend> Bends = new List<Bend>();
 
@@ -179,7 +180,7 @@ namespace CASCommunity.Core
         public string ToJson()
         {
             double[] R(double[] a, int d) => a.Select(x => Math.Round(x, d)).ToArray();
-            return JsonConvert.SerializeObject(new { v = 1, length = Length, lapTime = LapTime, speed = R(V, 2), pedal = R(Pedal, 3), curv = R(Curv, 6), brakeTop = Math.Round(BrakeTop, 3), meta = Meta?.ToJson() });
+            return JsonConvert.SerializeObject(new { v = 1, time = T == null ? null : R(T, 3), length = Length, lapTime = LapTime, speed = R(V, 2), pedal = R(Pedal, 3), curv = R(Curv, 6), brakeTop = Math.Round(BrakeTop, 3), meta = Meta?.ToJson() });
         }
 
         /// <summary>null when the text is not a usable lap of a track of this length.</summary>
@@ -196,6 +197,8 @@ namespace CASCommunity.Core
                     V = o["speed"].ToObject<double[]>(), Pedal = o["pedal"].ToObject<double[]>(), Curv = o["curv"].ToObject<double[]>(),
                 };
                 if (p.N < 50 || p.Pedal.Length != p.N || p.Curv.Length != p.N || p.LapTime < 10) return null;
+                p.T = (o["time"] as JArray)?.ToObject<double[]>();
+                if (p.T != null && (p.T.Length != p.N || p.T.Zip(p.T.Skip(1), (a, b) => b - a).Any(x => !(x >= 0)) || p.T[p.N - 1] > p.LapTime)) p.T = null;
                 if (p.V.Any(x => !(x > 0)) || (length > 0 && Math.Abs(p.Length / length - 1) > 0.02)) return null;
                 p.Bends = FindBends(p.Curv, p.Length);
                 return p;
@@ -349,7 +352,7 @@ namespace CASCommunity.Core
         {
             Note = "";
             int n = Math.Max(50, (int)(length / TrackMaps.Step)), j = 0;
-            var p = new SpeedPlan { OwnLap = true, Length = length, V = new double[n], Pedal = new double[n], Curv = new double[n] };
+            var p = new SpeedPlan { OwnLap = true, Length = length, V = new double[n], Pedal = new double[n], Curv = new double[n], T = new double[n] };
             double At(double x, Func<S, double> f)
             {
                 var a = _s[j]; var b = _s[j + 1];
@@ -364,6 +367,7 @@ namespace CASCommunity.Core
                 p.V[i] = Math.Max(1, At(x, s => s.V));
                 p.Pedal[i] = At(x, s => s.Pedal);
                 p.Curv[i] = At(x, s => s.Curv);
+                p.T[i] = At(x, s => s.T) - t0;
             }
             j = _s.Count - 2;
             p.LapTime = At(1, s => s.T) - t0;

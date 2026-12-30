@@ -191,6 +191,13 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 30, 2026, night (plugin 0.14.0 - overlay "CAS Live Delta"):** NEW Core/LapDelta.cs + generators/gen_live_delta.py
+(360 x 112, CAS.Delta.*): time against the pedal arrow's reference (template, else own best), bar full at DeltaRange 1 s, trend
+over 1 s, 6 s "LAST LAP". Laps now store their TIMES (SpeedPlan.T, "time" in the lap file): speed / track length alone is wrong
+in the middle of the lap (driven line is not the centre line; 8 % assumed = up to 1 s off). CLS drops the field: such laps are
+corrected with my latest clean lap (LapDelta.Drive), before that "(rough)". Bar = 30 rectangles with colour bindings (Width
+bindings never tried). Tests PQ1-11, 513. NOT tried in SimHub.
+
 **December 30, 2026, late (plugin 0.13.0 - circle in the pedal arrow + beeps; idea of Johann + Thomas):** NEW
 Core/PedalFoot.cs (pure) + BeepPlayer.cs (System.Media, default sound device). Circle = CAS.Pedal.Foot / FootColor in the
 arrow's colours; within 0.10 of the arrow = exactly its colour, so it disappears. Red is measured against the driver's

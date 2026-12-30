@@ -16,11 +16,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = "halvar20000/iracing-overlays"
 TAG = "simhub-plugin"
 NAME = "CAS-SimHub-Plugin"
-DASHBOARDS = ["CAS Race Control.simhubdash", "CAS Race Control Screen.simhubdash", "CAS Pedal Arrow.simhubdash", "CAS Start Zones.simhubdash"]
+DASHBOARDS = ["CAS Race Control.simhubdash", "CAS Race Control Screen.simhubdash", "CAS Pedal Arrow.simhubdash", "CAS Live Delta.simhubdash", "CAS Start Zones.simhubdash"]
 
 # what the plugin's update window says (plain text, one or two sentences) - change it with every version
-NEWS_DE = "CAS Pedal Arrow: Im Pfeil zeigt jetzt ein Kreis, was deine Füße wirklich machen, in denselben Farben. Ist er nicht zu sehen, passt es genau. Neu sind auch Töne vor dem Bremspunkt (hoch) und vor dem Gasgeben (tief): kurz, kurz, lang, und beim langen Ton geht es los. Die Töne schaltest du auf der Plugin-Seite unter Pedal arrow ein."
-NEWS_EN = "CAS Pedal Arrow: a circle inside the arrow now shows what your feet really do, in the same colours. If you cannot see it, you are spot on. Also new: beeps before the braking point (high) and before the throttle point (low): short, short, long, and the long one means now. Switch the beeps on under Pedal arrow on the plugin page."
+NEWS_DE = "Neues Overlay CAS Live Delta: Du siehst beim Fahren laufend, wie viel Zeit du gegenüber deiner besten Runde oder der Runde eines Teamkollegen gewinnst (grün) oder verlierst (rot). Bitte einmal in dein Overlay-Layout aufnehmen (Dash Studio, Overlays). Bei Runden aus älteren Versionen ist die Anzeige erst nach einer sauberen Runde ganz genau."
+NEWS_EN = "New overlay CAS Live Delta: while driving you see how much time you gain (green) or lose (red) against your best lap or a team mate's lap. Please add it once to your overlay layout (Dash Studio, Overlays). With laps stored by older versions it is fully accurate after one clean lap."
 
 README = """CAS Community SimHub plugin {ver}
 ===================================
@@ -75,6 +75,8 @@ direkt danach das Ergebnis. Als Text steht der Tipp auch am Pedal-Pfeil. Im Renn
 NEU: "CAS Start Zones" (Overlay) - zeigt dir in der Einfuehrungsrunde eines Ligarennens, in welcher
 Startzone du bist, wann die naechste beginnt, was dort gilt, und ob dein Platz und dein Tempo passen.
 Nur bei Rennen mit einer Fahrzeugklasse. Bitte ins Overlay-Layout aufnehmen (Punkt 5).
+NEU: "CAS Live Delta" (Overlay) - zeigt laufend, wie viel Zeit du gegen deine beste Runde (OWN) oder die
+Runde eines Teamkollegen (TEAM) gewinnst (gruen) oder verlierst (rot). Bitte ins Overlay-Layout aufnehmen.
 
 ENGLISH
 -------
@@ -112,6 +114,8 @@ is also shown at the pedal arrow. Silent in races (switch "Tips in races too").
 NEW: "CAS Start Zones" (overlay) - on the formation lap of a league race it shows your start zone, when
 the next one begins, its rules, and whether your place and speed are right. Races with one car class
 only. Add it to your overlay layout.
+NEW: "CAS Live Delta" (overlay) - time gained (green) or lost (red) in this lap against your best lap (OWN)
+or a team mate's (TEAM). Add it to your overlay layout.
 
 Already had "SimHub Pro Dash"? The installer takes it out (User.SimHubProDash.dll.old).
 Source: https://github.com/halvar20000/iracing-overlays/tree/main/simhub-dashboards

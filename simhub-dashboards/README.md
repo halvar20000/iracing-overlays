@@ -68,6 +68,7 @@ simhub-dashboards/
 │   ├── CAS Race Control.simhubdash          # overlay (transparent, VR)
 │   ├── CAS Race Control Screen.simhubdash   # extra display
 │   ├── CAS Pedal Arrow.simhubdash           # overlay: one arrow, green = throttle, white = lift, red = brake
+│   ├── CAS Live Delta.simhubdash            # overlay: live delta to my own best / a team mate's lap
 │   ├── CAS Start Zones.simhubdash           # overlay: formation lap, zone 4 .. 1, rules, my place + speed
 │   ├── CAS DDU / Round / Pit Wall / Relative / Leaderboard / Standings
 ├── generators/                 # Python generators that produce the .simhubdash files

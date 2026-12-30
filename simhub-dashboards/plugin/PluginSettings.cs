@@ -47,6 +47,8 @@ namespace CASCommunity
         public bool PedalBeepBrake { get; set; } = false;
         public bool PedalBeepGas { get; set; } = false;
         public double PedalBeepVolume { get; set; } = 60;
+        /// <summary>"CAS Live Delta": seconds at which the bar is full.</summary>
+        public double DeltaRange { get; set; } = 1.0;
         /// <summary>Keep my laps in CLS too (needs the CLS connection): same lap on every PC.</summary>
         public bool PedalCloud { get; set; } = true;
 

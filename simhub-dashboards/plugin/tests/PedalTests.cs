@@ -270,6 +270,68 @@ static class PedalTests
         }
     }
 
+    /// <summary>Live delta: laps with a known difference to the reference.</summary>
+    static void Delta(Action<bool, string> ok, SpeedPlan plan, string name)
+    {
+        var p = SpeedPlan.FromJson(plan.ToJson(), plan.Length); var cum = LapDelta.Times(p); double T = p.LapTime;
+        ok(Math.Abs(cum[p.N] - T) < 1e-9, "PQ1 " + name + " the reference adds up to its lap time");
+        // where a car is after s seconds of a lap that is the reference, stretched by k(x) = extra time per second
+        foreach (var hz in new[] { 60.0, 10.0 })
+        {
+            string w = name + " " + hz + " Hz ";
+            LapDelta D(Func<double, double> extra, out List<double[]> log, int laps = 2, double start = 0.6)
+            {
+                var d = new LapDelta(); log = new List<double[]>(); double r = start * T, t = 1000; int lap = 0;
+                while (lap < laps)
+                {
+                    int i = Array.BinarySearch(cum, r); if (i < 0) i = Math.Max(0, ~i - 1); i = Math.Min(i, p.N - 1);
+                    double pct = (i + (r - cum[i]) / (cum[i + 1] - cum[i])) / p.N;
+                    d.Add(p, pct, t, true); log.Add(new[] { lap, r / T, d.Valid ? 1 : 0, d.Value, d.Trend, d.Last });
+                    t += 1 / hz; r += 1 / hz / (1 + extra(r / T)); if (r >= T) { r -= T; lap++; }
+                }
+                return d;
+            }
+            D(x => 0, out var same); ok(same.Where(q => q[0] == 0).All(q => q[2] == 0), "PQ2 " + w + "nothing before the line");
+            ok(same.Where(q => q[0] == 1).All(q => q[2] == 1 && Math.Abs(q[3]) < 0.02 && q[4] == 0), "PQ3 " + w + "the same lap = 0.00: " + same.Where(q => q[0] == 1).Max(q => Math.Abs(q[3])).ToString("0.000"));
+            // half a second lost in the second quarter, two tenths won back in the last
+            D(x => x > 0.25 && x < 0.5 ? 0.5 / (0.25 * T) : x > 0.75 ? -0.2 / (0.25 * T) : 0, out var log2, 3);
+            double At(double x) => log2.Where(q => q[0] == 1).OrderBy(q => Math.Abs(q[1] - x)).First()[3];
+            ok(Math.Abs(At(0.2)) < 0.02 && Math.Abs(At(0.6) - 0.5) < 0.03 && Math.Abs(At(0.99) - 0.3) < 0.04, $"PQ4 {w}{At(0.2):0.00} {At(0.6):0.00} {At(0.99):0.00}");
+            // 0.5 s in a quarter of a long lap is less than the threshold per second
+            if (0.5 / (0.25 * T) > 0.017) ok(log2.Where(q => q[0] == 1 && q[1] > 0.30 && q[1] < 0.48).All(q => q[4] == -1), "PQ5 " + w + "losing");
+            ok(Math.Abs(log2.Last()[5] - 0.3) < 0.04, $"PQ6 {w}finished lap {log2.Last()[5]:0.000}");
+        }
+        // the real line is longer than the middle of the track in some places, shorter in others (+-8 %)
+        {
+            SpeedPlan Lap(double slower)
+            {
+                var r = new LapRecorder(); SpeedPlan got = null; double s = 0.9 * p.Length, t = 0;
+                while (got == null && t < 3 * T)
+                {
+                    int i = (int)(s / p.Ds) % p.N; double v = p.V[i] * (1 - slower), line = 1 + 0.08 * Math.Sin(2 * Math.PI * 7 * s / p.Length);
+                    got = r.Add(s / p.Length, t, v, 1, 0, 0, true, false, p.Length); t += 1 / 60.0; s += v / line / 60; if (s >= p.Length) s -= p.Length;
+                }
+                return got;
+            }
+            double Worst(SpeedPlan re, SpeedPlan drive, SpeedPlan car)
+            {
+                var d = new LapDelta { Drive = drive }; double w = 0; var c = LapDelta.Times(car); d.Add(re, 0.999, -0.05, true);
+                for (int i = 0; i < car.N; i += 3) { d.Add(re, (double)i / car.N, c[i], true); if (d.Valid) w = Math.Max(w, Math.Abs(d.Value - (car.LapTime - re.LapTime) * c[i] / car.LapTime)); }
+                return w;
+            }
+            var a1 = Lap(0); var a2 = Lap(0.01); var stored = SpeedPlan.FromJson(a1.ToJson(), p.Length); var old = SpeedPlan.FromJson(a1.ToJson(), p.Length); old.T = null;
+            double full = Worst(stored, null, a2), blind = Worst(old, null, a2), calib = Worst(old, a2, a2);
+            Console.WriteLine($"  delta {name}: error with times {full:0.000} s, old lap {blind:0.000} s, old lap after one clean lap {calib:0.000} s");
+            ok(stored.T != null && full < 0.05, $"PQ10 {name} reference with its own times: {full:0.000}");
+            ok(calib < 0.06 && calib < blind / 2, $"PQ11 {name} older lap, line taken from my latest lap: {calib:0.000} instead of {blind:0.000}");
+        }
+        var j = new LapDelta(); double tt = 0;
+        void Go(double from, double to, bool good = true) { for (double x = from; x < to; x += 0.0005) j.Add(p, x % 1, tt += 0.05, good); }
+        Go(0.9, 1.3); bool a = j.Valid; j.Add(p, 0.7, tt += 0.05, true); bool b = j.Valid; Go(0.7, 0.9); bool c = j.Valid; Go(0.9, 1.1); bool e = j.Valid;
+        ok(a && !b && !c && e, "PQ7 " + name + " towed: off until the next line"); Go(0.1, 0.2, false); Go(0.2, 0.5); ok(!j.Valid, "PQ8 " + name + " pits: off until the next line");
+        ok(LapDelta.Text(-0.214) == "-0.21" && LapDelta.Text(0.004) == "0.00" && LapDelta.Text(-0.001) == "0.00" && LapDelta.Text(12.34) == "+12.3" && LapDelta.Text(75) == "+60", "PQ9 text");
+    }
+
     /// <summary>The circle in the arrow and the sounds.</summary>
     static void Foot(Action<bool, string> ok)
     {
@@ -336,6 +398,7 @@ static class PedalTests
             var p = SpeedPlan.FromMap(k, L, est);
             Tips(ok, p, f);
             Beeps(ok, p, f);
+            Delta(ok, p, f);
             ok(Math.Abs(p.LapTime - est) < 0.3, $"PB {f} plan {p.LapTime:0.0} = estimate {est}");
             foreach (var hz in new[] { 60.0, 10.0 })
             {

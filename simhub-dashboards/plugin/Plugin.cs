@@ -235,6 +235,7 @@ namespace CASCommunity
             beepT.Margin = new Thickness(0, 4, 0, 4);
             beepT.Click += (s, e) => Pedal?.TestBeeps(Settings);
             root.Children.Add(beepT);
+            root.Children.Add(NumberRow("Overlay \"CAS Live Delta\": bar full at (seconds)", Settings.DeltaRange, v => Settings.DeltaRange = v));
             var forget = FlatButton("Forget my lap (this track + car)", false);
             forget.HorizontalAlignment = HorizontalAlignment.Left;
             forget.Margin = new Thickness(0, 4, 0, 4);

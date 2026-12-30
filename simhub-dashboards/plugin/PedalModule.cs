@@ -26,6 +26,8 @@ namespace CASCommunity
     ///   LapInfo    what my stored lap was driven with (setup, fuel, track temperature, wetness, date)
     ///   Cloud      state of the copy in CLS
     ///   Template   whose lap the arrow follows ("" = mine)
+    /// CAS.Delta.*   live delta to the same reference lap ("CAS Live Delta", Core/LapDelta.cs): Show, Value (s, - = ahead),
+    ///   Text, Color, Bar (-1 .. 1, + = behind), Trend (1 gaining, -1 losing), Ref (line below), Predicted (s, lap time)
     /// CAS.Engineer.Text   the race engineer's report of the last lap
     /// CAS.Engineer.Tip    short tip while a corner is coming up ("10 m later braking"), else ""
     /// </summary>
@@ -43,6 +45,7 @@ namespace CASCommunity
         private readonly PedalFoot _foot = new PedalFoot();
         private readonly PedalBeeps _beeps = new PedalBeeps();
         private readonly BeepPlayer _sound = new BeepPlayer();
+        private readonly LapDelta _delta = new LapDelta();
         private bool _race;
         private string _key = "", _track = "", _mapNote = "";
         private double _length, _est;
@@ -84,11 +87,19 @@ namespace CASCommunity
             p.AddProp("CAS.Pedal.LapInfo", "");
             p.AddProp("CAS.Pedal.Cloud", "");
             p.AddProp("CAS.Pedal.Template", "");
+            p.AddProp("CAS.Delta.Show", false);
+            p.AddProp("CAS.Delta.Value", 0.0);
+            p.AddProp("CAS.Delta.Text", "");
+            p.AddProp("CAS.Delta.Color", "#FFFFFFFF");
+            p.AddProp("CAS.Delta.Bar", 0.0);
+            p.AddProp("CAS.Delta.Trend", 0);
+            p.AddProp("CAS.Delta.Ref", "");
+            p.AddProp("CAS.Delta.Predicted", 0.0);
             p.AddProp("CAS.Engineer.Text", "");
             p.AddProp("CAS.Engineer.Tip", "");
         }
 
-        public void Reset() { _rec.Reset(); _coach.Reset(); _tips.Break(); _beeps.Reset(); }
+        public void Reset() { _rec.Reset(); _coach.Reset(); _tips.Break(); _beeps.Reset(); _delta.Reset(); }
 
         /// <summary>Settings page: drop the stored lap of this track + car.</summary>
         public void Forget() => _forget = true;
@@ -128,9 +139,10 @@ namespace CASCommunity
             bool off = me >= 0 && me < surf.Length && surf[me] == 0;
             // iRacing: yaw rate + = to the left
             double curv = v > 5 ? -raw.TelDouble("YawRate", 0) / v : 0;
+            _delta.Add(_tpl ?? _own, pct, t, driving && _length > 200);     // before a faster lap becomes the reference
             bool was = _rec.Recording;
             var lap = _rec.Add(pct, t, v, raw.TelDouble("Throttle", 0), raw.TelDouble("Brake", 0), curv, driving && _length > 200, off, _length);
-            if (lap != null) { lap.Meta = _start; Engineer(p, lap, t); Take(lap); }
+            if (lap != null) { _delta.Drive = lap; lap.Meta = _start; Engineer(p, lap, t); Take(lap); }
             // only until there is an own lap: afterwards a spoiled lap is no news
             else if (was && !_rec.Recording && driving && _own == null) Say("lap not learned: " + _rec.Note);
             if (_rec.Recording && (lap != null || !was)) _start = Conditions(p, raw);     // a new lap begins
@@ -138,6 +150,8 @@ namespace CASCommunity
             // no advice behind the pace car, on the pace lap or under a full course caution
             int flags = raw.TelInt("SessionFlags", 0), state = raw.TelInt("SessionState", 4);
             bool racing = state >= 4 && (flags & 0xC000) == 0;
+
+            Delta(p, driving && racing && _length > 200, t);
 
             // the tips for the corners
             var s = p.Settings;
@@ -180,6 +194,24 @@ namespace CASCommunity
             p.SetProp("CAS.Pedal.BendKmh", (int)Math.Round(a.TargetKmh));
         }
 
+        private void Delta(CASPlugin p, bool show, double t)
+        {
+            p.SetProp("CAS.Delta.Show", show);
+            if (!show) return;
+            var r = _tpl ?? _own;
+            double d = Math.Round(_delta.Value, 2);
+            bool on = _delta.Valid;
+            p.SetProp("CAS.Delta.Value", on ? Math.Round(_delta.Value, 3) : 0.0);
+            p.SetProp("CAS.Delta.Text", on ? LapDelta.Text(_delta.Value) : "-.--");
+            p.SetProp("CAS.Delta.Color", !on || d == 0 ? "#FFFFFFFF" : d < 0 ? "#FF3ECF74" : "#FFFF4D4D");
+            p.SetProp("CAS.Delta.Bar", on ? Math.Max(-1, Math.Min(1, _delta.Value / Math.Max(0.1, p.Settings.DeltaRange))) : 0.0);
+            p.SetProp("CAS.Delta.Trend", on ? _delta.Trend : 0);
+            p.SetProp("CAS.Delta.Predicted", on ? Math.Round(r.LapTime + _delta.Value, 3) : 0.0);
+            string who = _tpl != null ? "TEAM " + _tplName + " " : "OWN ";
+            p.SetProp("CAS.Delta.Ref", t - _delta.LastAt < 6 ? "LAST LAP " + LapDelta.Text(_delta.Last)
+                : r == null ? "one clean lap first" : who + Fmt(r.LapTime) + (!on ? " - from the line" : r.T == null && _delta.Drive == null ? " (rough)" : ""));
+        }
+
         /// <summary>New track, car or rain: the plan from the map and the stored own lap.</summary>
         private void LoadPlans(CASPlugin p, IRacingRaw raw)
         {
@@ -213,13 +245,14 @@ namespace CASCommunity
             }
             catch (Exception e) { _mapNote = e.Message; Log(e); }
             if (sameLap) return;
-            _rec.Reset(); _coach.Reset(); _own = null; _tpl = null; _tplId = _tplName = ""; _lastLap = ""; _tips.Clear();
+            _rec.Reset(); _coach.Reset(); _delta.Reset(); _delta.Drive = null; _own = null; _tpl = null; _tplId = _tplName = ""; _lastLap = ""; _tips.Clear();
             _slot = new LapSlot { Track = Safe(track), Car = Safe(car), Wet = wet }; _ver++; _cloud = "";
             try
             {
                 _file = Path.GetFullPath(p.PluginManager.GetCommonStoragePath(true, "CASPedalLaps", _slot + ".json"));
                 if (File.Exists(_file)) _own = SpeedPlan.FromJson(File.ReadAllText(_file), len);
                 _own?.UseBendsOf(_map);
+                if (_own?.T != null) _delta.Drive = _own;
             }
             catch (Exception e) { Log(e); }
         }
