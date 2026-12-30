@@ -286,6 +286,14 @@ nicht sehen, gibt es (OBS auf demselben PC, Zahnrad ⚙ → **Stream**):
   Balken nicht erscheint.
 - **off**: nichts, die Oberfläche ist kurz zu sehen.
 
+**Oberfläche klein / normal (ab 0.1.56, Zahnrad ⚙):** **iRacing UI small** stellt die
+Oberfläche vor dem Stream auf die kleinste Größe, **UI normal** danach zurück - mit iRacings
+eigenen Tasten Strg + Bild ab / Strg + Bild auf. Einmal zählen: in iRacing Strg + Bild ab, bis
+es nicht kleiner wird, dann Strg + Bild auf bis zu deiner normalen Größe; die Zahl der Schritte
+bei **UI steps** eintragen (klein, normal). Kommt iRacing nicht von selbst nach vorn, innerhalb
+von 10 Sekunden ins iRacing-Bild klicken. Nur die Größe wird geändert, nicht Lage und Auswahl
+der Elemente.
+
 Die Quellen „iCAS Balken“ und „iCAS Standbild“ legt iCASControl in OBS selbst an, über dem
 iRacing-Bild und unter den Overlays. Bleibt eine davon einmal stehen: in OBS ausblenden. Ältere Versionen schrieben „Sent“, obwohl nichts ankam.
 
@@ -415,26 +423,40 @@ Zonen zählen in Metern **rückwärts bis zur Startlinie** und beginnen für all
 | Zone | Beginn | Was gilt |
 |---|---|---|
 | 4 | Einführungsrunde beginnt | Einzeln hintereinander, Tempo frei. Entfällt, wenn weniger als 800 m dafür bleiben (z. B. Motegi, Monza): dann gleich Zweierreihe |
-| 3 | 1500 m vor der Linie | Formation bilden („Build grid formation“). Mehr als 20 km/h über dem Pace Car = Kategorie 1 |
-| 2 | 750 m vor der Linie | Platz und Tempo halten („Keep grid formation“). Mehr als 5 km/h drüber wird protokolliert, mehr als 20 = Kategorie 1 |
-| 1 | Pace Car ist von der Strecke | Bis Grün: mehr als 1 km/h länger als 1 s = Drive Through, mehr als 20 km/h = Stop & Go 20 s |
+| 3 | 1500 m vor der Linie | Formation bilden („Build grid formation“). Wird nicht geprüft |
+| 2 | 750 m vor der Linie | Platz und Tempo halten („Keep grid formation“) |
+| 1 | Pace Car ist von der Strecke | Platz und Tempo halten bis zur grünen Flagge |
 
-- **what goes out:** Standard ist **SIMULATION**: Nichts geht an die Fahrer, alles steht
-  nur im Log („SIMULATED message …“, „DRIVE THROUGH due (not given …)“). Später
-  umschalten auf **messages** (nur die zwei Meldungen) oder **AUTOMATICALLY**
-  (Meldungen und Strafen aus Zone 1, höchstens eine je Auto). Dafür müssen Auto
-  Steward und **iRACING CHAT** an sein. Die Simulation läuft auch ohne beide.
+**Geprüft wird nur in Zone 2 und 1 (ab 0.1.57), mit der grünen Flagge ist Schluss:**
+
+- **Tempo:** Pace Car ± 10 km/h (einstellbar). Mehr als 1 s darüber oder darunter = Verstoß.
+  Wer hinter einem langsamen Auto festhängt oder sich gedreht hat, ist nicht „zu langsam“.
+- **Platz:** an einem Auto aus einer vorderen Reihe vorbeigefahren oder in einen leeren
+  Platz aufgeschlossen = Verstoß.
+- **Strafe:** ein Drive Through je Auto, egal wie viele Verstöße.
+
+**what goes out** legt fest, was die Fahrer davon merken:
+
+- **SIMULATION** (Standard): nichts, alles steht nur im Log. Läuft auch ohne Auto Steward
+  und Chat; die anderen drei brauchen Auto Steward und **iRACING CHAT**.
+- **messages:** nur die zwei Meldungen zu Zone 3 und 2.
+- **private WARNING:** dazu 1 Minute nach Grün eine private Nachricht an jeden mit einem
+  Verstoß, z. B. „START WARNING: ZONE 2 118 KM/H (MAX 90). FROM THE NEXT RACE ON: DRIVE
+  THROUGH“ (eine je Fahrer, Text änderbar). **Keine Strafen, keine Punkte.**
+- **AUTOMATICALLY:** Drive Through bei Grün und Strafpunkte in CLS.
+
+Alte gespeicherte Toleranzen (5 und 1 km/h) werden einmal automatisch auf 10 gestellt.
+
 - **Strafpunkte in CLS (ab 0.1.49):** Bei **AUTOMATICALLY** trägt iCAS bei Grün die
   Strafpunkte direkt in den **Penalty Pool** des laufenden CLS-Laufs ein: 1 Punkt je
-  Verstoß, höchstens 4 je Fahrer und Rennen (einstellbar, 0 = keine). Es zählen die
-  Verstöße mit Strafe laut Reglement (Kategorie 1, Drive Through, Stop & Go), nicht das
-  nur Protokollierte. Nötig: das CLS-Token eines Stewards (Chat-Box, **DRIVER DASH →
+  Verstoß, höchstens 4 je Fahrer und Rennen (einstellbar, 0 = keine). Es zählen alle
+  Verstöße bei Tempo und Platz. Nötig: das CLS-Token eines Stewards (Chat-Box, **DRIVER DASH →
   Token**). Geht nur in Ligen mit vollem Pool (GT3 WCT) und nur am Renntag. In der
   Simulation steht im Log, wer wie viele Punkte bekäme. Falsche Einträge löschen: CLS →
   Admin → Season → Penalty Pool → „Manual penalty“.
 - **Plätze:** iCAS merkt sich die Aufstellung auf dem Grid (Reihen). In Zone 2 und 1
   schreibt es mit, wer an einem Auto aus einer vorderen Reihe vorbeifährt oder in einen
-  leeren Platz aufschließt. Nur protokolliert, keine Strafe.
+  leeren Platz aufschließt.
 - **Dreher:** Wer steht oder überholt wird, hat seinen Platz verloren, der Platz bleibt
   leer. Er darf ihn bis zum Ende von Zone 2 zurückholen, danach gehört er ans Ende des
   Feldes.

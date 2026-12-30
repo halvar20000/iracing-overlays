@@ -8,7 +8,7 @@ namespace CASCommunity.Core
     /// <summary>
     /// Formation lap + rolling start in four zones (league rulebook, one class). The same rules as iCASControl's
     /// racecontrol/backend/formation.py - change both. The zones count back in metres to the start/finish line and
-    /// begin for the whole field when the LEADER gets there:
+    /// begin for the whole field when the LEADER gets there; speed and place count in zones 2 + 1 only:
     ///   4 free, single file (left out when shorter than FreeM)   3 form double file from Zone3M
     ///   2 hold place and speed from Zone2M                       1 the pace car is off the track, until the green
     /// Places: rows of the standing grid. Who is passed by two others (or stands and is passed) has lost his place:
@@ -17,9 +17,9 @@ namespace CASCommunity.Core
     public class StartZones
     {
         public const double Zone3M = 1500, Zone2M = 750, FreeM = 800;
-        public const double OverKmh = 20, TolKmh = 5, StartTolKmh = 1;
+        public const double TolKmh = 10, StartTolKmh = 10;
         private const double GridAtLineM = 500, GroupM = 100, LevelM = 5, GoneS = 0.5, SlowS = 1, Slow = 0.25;
-        private const double RefS = 8, RefLeaveS = 15, CloseS = 2, OvertakeS = 1;
+        private const double RefS = 8, RefLeaveS = 15, LowS = 20, CloseS = 2, OvertakeS = 1;
         private const int LastRow = 10000;
 
         public int Zone { get; private set; }               // 0 = no formation lap
@@ -31,7 +31,7 @@ namespace CASCommunity.Core
 
         private bool _started, _otgSeen, _paceSeen, _onTrack;
         private double _t;
-        private double? _gone, _ref;
+        private double? _gone, _ref, _low;
         private readonly PathSpeed _pace = new PathSpeed();
         private readonly Dictionary<int, PathSpeed> _speeds = new Dictionary<int, PathSpeed>();
         private readonly List<KeyValuePair<double, double>> _paceLog = new List<KeyValuePair<double, double>>();
@@ -45,7 +45,7 @@ namespace CASCommunity.Core
         public void Reset()
         {
             Zone = 0; ToGo = 0; NoFree = GridOk = _started = _otgSeen = _paceSeen = _onTrack = false;
-            PaceMax = PaceMin = _gone = _ref = null;
+            PaceMax = PaceMin = _gone = _ref = _low = null;
             _pace.Clear(); _speeds.Clear(); _paceLog.Clear(); _rows.Clear(); _m.Clear(); _pct.Clear(); _slow.Clear();
             _lost.Clear(); _exempt.Clear(); _since.Clear(); _cars = new Dictionary<int, double>();
         }
@@ -69,7 +69,7 @@ namespace CASCommunity.Core
             {
                 double? v = _pace.Add(t, pace.Value, length);
                 if (v.HasValue) _paceLog.Add(new KeyValuePair<double, double>(t, v.Value));
-                _paceLog.RemoveAll(x => t - x.Key > RefLeaveS);
+                _paceLog.RemoveAll(x => t - x.Key > LowS);
                 _paceSeen = true; _gone = null;
             }
             else if (_gone == null) _gone = t;
@@ -84,14 +84,21 @@ namespace CASCommunity.Core
             if ((Zone == 3 || Zone == 2) && isIn)
             {
                 Zone = 1;
-                var s = _paceLog.Select(x => x.Value).OrderBy(x => x).ToList();
+                var s = _paceLog.Where(x => t - x.Key <= RefLeaveS).Select(x => x.Value).OrderBy(x => x).ToList();
                 _ref = s.Count > 0 ? s[(int)(0.9 * (s.Count - 1))] : (double?)null;
+                _low = Slowest(t);
             }
             var last = _paceLog.Where(x => t - x.Key <= RefS).Select(x => x.Value).ToList();
             PaceMax = Zone == 1 ? _ref : last.Count > 0 ? last.Max() : (double?)null;
-            PaceMin = Zone == 1 ? _ref : last.Count > 0 ? last.Min() : (double?)null;
+            PaceMin = Zone == 1 ? _low : Slowest(t);      // the end of the field is up to 20 s behind
 
             Lost(cars, t, length);
+        }
+
+        private double? Slowest(double t)
+        {
+            var v = _paceLog.Where(x => t - x.Key <= LowS).Select(x => x.Value).ToList();
+            return v.Count > 0 ? v.Min() : (double?)null;
         }
 
         // ---- the zones ----
@@ -246,16 +253,19 @@ namespace CASCommunity.Core
         // ---- speed ----
 
         /// <summary>km/h allowed now, null = free or the pace car is unknown.</summary>
-        public double? Limit => Zone == 0 || Zone == 4 || PaceMax == null ? (double?)null
-            : PaceMax.Value + (Zone == 3 ? OverKmh : Zone == 2 ? TolKmh : StartTolKmh);
+        public double? Limit => (Zone != 2 && Zone != 1) || PaceMax == null ? (double?)null
+            : PaceMax.Value + (Zone == 2 ? TolKmh : StartTolKmh);
 
-        /// <summary>0 = nothing to check, 1 = fine, 2 = too fast, 3 = slower than the pace car (zone 2 only: never a
-        /// reason to accelerate in zone 1).</summary>
+        /// <summary>The least km/h, null = nothing to check.</summary>
+        public double? Least => Limit == null || PaceMin == null ? (double?)null
+            : PaceMin.Value - (Zone == 2 ? TolKmh : StartTolKmh);
+
+        /// <summary>0 = nothing to check, 1 = fine, 2 = too fast, 3 = too slow.</summary>
         public int SpeedState(double kmh)
         {
             if (Limit == null) return 0;
             if (kmh > Limit.Value) return 2;
-            return Zone == 2 && PaceMin.HasValue && kmh < PaceMin.Value - TolKmh ? 3 : 1;
+            return Least.HasValue && kmh < Least.Value ? 3 : 1;
         }
 
         public static string Color(int zone) => zone == 4 ? "#FF2F80ED" : zone == 3 ? "#FFF2C037" : zone == 2 ? "#FFFF7A2F" : "#FFE5383B";
@@ -325,7 +335,7 @@ namespace CASCommunity.Core
             bool lost = p.State == 3;
             x.Rule = z.Zone == 4 ? T("Einzeln hintereinander, Tempo frei.\nNicht überholen, nicht nebeneinander.", "Single file, speed is free.\nNo overtaking, not side by side.")
                 : lost && z.Zone != 1 ? T("Platz verloren: Du darfst zurück, bis das Pace Car abbiegt.\nDanach ans Ende des Feldes.", "Place lost: you may take it back until the pace car goes in.\nAfter that: end of the field.")
-                : z.Zone == 3 ? T("Zweierreihe: nimm deinen Startplatz ein.\nHöchstens 20 km/h schneller als das Pace Car.", "Double file: take your grid place.\nAt most 20 km/h faster than the pace car.")
+                : z.Zone == 3 ? T("Zweierreihe: nimm deinen Startplatz ein.\nAb Zone 2 werden Platz und Tempo geprüft.", "Double file: take your grid place.\nFrom zone 2 on place and speed are checked.")
                 : z.Zone == 2 ? T("Platz und Tempo halten, nicht überholen.\nEin leerer Platz vor dir bleibt leer.", "Hold place and speed, no overtaking.\nAn empty place ahead stays empty.")
                 : T("Pace Car ist weg: Tempo halten bis Grün.\nNicht beschleunigen, nicht überholen.", "Pace car is in: hold the speed until green.\nDo not accelerate, no overtaking.");
             if (z.Zone < 4 && p.State > 0)
@@ -345,7 +355,7 @@ namespace CASCommunity.Core
                 int s = z.SpeedState(kmh);
                 if (s == 3 && p.State >= 2) s = 1;
                 x.SpeedState = s;
-                x.Speed = N(kmh) + " km/h" + (s == 2 ? T(" – zu schnell, max ", " – too fast, max ") : s == 3 ? T(" – zu langsam, max ", " – too slow, max ") : T(" – max ", " – max ")) + N(Math.Floor(z.Limit.Value));
+                x.Speed = N(kmh) + " km/h" + (s == 2 ? T(" – zu schnell, max ", " – too fast, max ") : s == 3 ? T(" – zu langsam, min ", " – too slow, min ") : T(" – max ", " – max ")) + N(s == 3 ? Math.Ceiling(z.Least.Value) : Math.Floor(z.Limit.Value));
             }
             return x;
         }

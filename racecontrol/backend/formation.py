@@ -7,12 +7,16 @@ Motegi, Monza: the grid is far round the lap) works like a full one:
 
   4  the rest           single file, speed free, warm the tyres.  Left out when
                         it would be shorter than ``fl_free_m`` (800 m)
-  3  ``fl_zone3_m``     "Build grid formation"; > ``fl_over_kmh`` (20) above the
-     (1500 m)           pace car = category 1
-  2  ``fl_zone2_m``     "Keep grid formation": place and speed; > +5 km/h logged,
-     (750 m)            > +20 category 1
-  1  pace car is in     until the green: > +1 km/h for > 1 s = drive through,
-                        > +20 km/h = stop & go 20 s
+  3  ``fl_zone3_m``     "Build grid formation"; nothing is checked
+     (1500 m)
+  2  ``fl_zone2_m``     "Keep grid formation": place and speed
+     (750 m)
+  1  pace car is in     until the green FLAG: place and speed
+
+Checked in zones 2 + 1 only (Thomas, 2026-12-30): speed = pace car +- 10 km/h
+(``fl_tol_kmh`` / ``fl_start_tol_kmh``) for more than 1 s, and the place.  Every
+case = drive through, one per car.  Too slow is nobody who is held up by a slow
+car ahead or has lost his place.
 
 Places: the grid is read from the standing field at the start of the formation
 lap (pairs every 8 - 10 m, checked on 13 race logs) -> a ROW per car.  Watched
@@ -24,7 +28,9 @@ stays empty.  The driver may take it back until zone 1 begins, afterwards he
 belongs to the end of the field.  Left / right lane and distances are not judged.
 
 ``fl_mode`` "sim" (default) = everything only in the log, nothing goes to the
-drivers; "messages" = the two RC messages are sent; "auto" = and the zone 1
+drivers; "messages" = the two RC messages are sent; "warn" = and every driver
+with a case in zone 2 or 1 gets ONE private warning WARN_AFTER_S after the green
+(no penalty, no points: Paul Ricard, 2027-01-05); "auto" = and the
 penalties are given at the green.
 
 iRacing sends no speed for other cars: it is the way along the track
@@ -49,9 +55,12 @@ from typing import Optional
 SPEED_WINDOW_S = 0.6
 JUMP_MS = 12.0            # one step this much off the window speed = a network
 BLIND_S = 1.5             # ... jump: that car is not judged for BLIND_S
-REF_S = 8.0               # zones 3 + 2: the pace car's best of the last ... s
+REF_S = 8.0               # zone 2: the pace car's best of the last ... s
 REF_LEAVE_S = 15.0        # zone 1: its speed in the last ... s on the track
-SG_HOLD_S = 0.3           # > 20 km/h must be seen this long (not one sample)
+LOW_S = 20.0              # too slow: below its slowest of the last ... s (the
+                          # end of the field is that far behind, in the bend)
+HELD_UP_M = 40.0          # a slow car this close ahead = not his fault
+GREEN = 0x4               # SessionFlags; comes ~0.5 s before SessionState racing
 GONE_S = 0.5              # pace car off the track this long = it is in
 ONE_TO_GREEN = 0x200      # SessionFlags: this is the last pace lap
 GRID_AT_LINE_M = 500.0    # leader this close before the line = a full lap to go
@@ -60,6 +69,8 @@ CLOSE_S = 2.0             # level with the row ahead this long
 SLOW = 0.25               # below a quarter of the pace car's speed (in a tight
 SLOW_S = 1.0              # bend the whole field drops to half) = place lost
 GROUP_M = 100.0           # a car this far from the others is not on the grid
+WARN_AFTER_S = 60.0       # not in the first corners; before that a row of
+                          # messages would also hold up everything else
 LAST_ROW = 10000          # end of the field
 
 ZONE_NAME = {4: "Zone 4 (frei fahren)", 3: "Zone 3 (Formation bilden)",
@@ -246,6 +257,8 @@ class Grid:
 
 class FormationWatch:
     def __init__(self) -> None:
+        self._due: Optional[dict] = None        # warnings to come after the green
+        self._over = False                      # green flag seen, still PARADE LAPS
         self.reset()
 
     def reset(self) -> None:
@@ -261,7 +274,9 @@ class FormationWatch:
         self.ref: Optional[float] = None        # zone 1 reference
         self._open: dict[int, dict] = {}        # speeding
         self._pos: dict[tuple, dict] = {}       # places
-        self._start: list[dict] = []            # zone 1 speeding records
+        self._cases: list[dict] = []            # every record of this start
+        self._no_green = False                  # the green flag was off before
+        self.low: Optional[float] = None        # zone 1: its slowest at the end
         self._told_noref = False
         self._told_lost: set = set()
         self._slots: dict[int, tuple] = {}      # iRacing's own row / line
@@ -271,16 +286,24 @@ class FormationWatch:
     def update(self, state, rules: dict, cars: list) -> list[dict]:
         """``cars`` = the cars on the track (not in the pits)."""
         t = state.session_time
-        if state.session_state != "PARADE LAPS":
+        parade = state.session_state == "PARADE LAPS"
+        green = bool(int(getattr(state, "flags_raw", 0) or 0) & GREEN)
+        flag = parade and green and self._no_green
+        if not parade or flag or self._over:
             out = []
             if self.zone:
                 out = self._close_all(state, rules) + self._places_end(state, rules)
-                if state.session_state == "RACING":
+                if flag or state.session_state == "RACING":
                     out += self._judge(state, rules)
                     out.append({"type": "formation_points",
                                 "auto": rules["fl_mode"] == "auto"})
+                    if rules["fl_mode"] == "warn" and self._cases:
+                        self._due = {"t": t + WARN_AFTER_S, "num": state.session_num,
+                                     "recs": self._by_car(self._cases)}
                 self.reset()
-            return out
+            self._over = parade
+            return out + self._warnings(state, rules)
+        self._due = None
         out: list[dict] = []
         length = float(state.session_length_km or 0) * 1000.0
         by_idx = {c.car_idx: c for c in cars if c.lap_dist_pct >= 0}
@@ -292,6 +315,7 @@ class FormationWatch:
             self.reset()
             self.zone = 4
             self.grid.capture(pcts, length)
+        self._no_green = self._no_green or not green
         self.grid.move(pcts)
 
         # the pace car
@@ -331,29 +355,40 @@ class FormationWatch:
             out += self._close_all(state, rules)
             self.zone = 1
             self.ref = self._leaving_speed(rules, t)
+            self.low = self._slowest(rules, t)
             out.append({"type": "formation_start", "ref": self.ref,
                         "to_go": self.to_go})
 
         # speeds
         ref = self._reference(rules, t)
+        low = self.low if self.zone == 1 else self._slowest(rules, t)
         if self.zone in (3, 2) and ref is None and not self._told_noref \
                 and not on_track:
             self._told_noref = True
             out.append({"type": "formation_noref"})
-        speeds = {}
+        speeds = {i: self._speed.add(i, t, c.lap_dist_pct, length)
+                  for i, c in by_idx.items()}
         for i, c in by_idx.items():
-            v = speeds[i] = self._speed.add(i, t, c.lap_dist_pct, length)
-            if self.zone == 4 or ref is None:
+            v = speeds[i]
+            if self.zone not in (2, 1) or ref is None:
                 continue
             if v is None:
                 out += self._close(i, state, rules)
                 continue
-            out += self._check(c, v, ref, t, state, rules)
+            tol = self._tolerance(rules)
+            bad = "speed" if v > ref + tol else ""
+            if low is not None and v < low - tol and i not in self.grid.lost \
+                    and not self._held_up(i, speeds, low - tol):
+                bad = "slow"
+            out += self._check(c, v, bad, ref if bad != "slow" else low, tol, t,
+                               state, rules)
         for idx in [i for i in self._open if i not in by_idx]:
             out += self._close(idx, state, rules)
 
         # places
         for i, why in self.grid.update(t, pcts, speeds, ref, self.zone):
+            if self._open.get(i, {}).get("kind") == "slow":
+                del self._open[i]       # lost his place, that is not "too slow"
             if why[:3] != "von":        # he spun: those going past did no wrong
                 for k in [k for k, o in self._pos.items()
                           if o["other"] == i and t - o["t"] < 5.0]:
@@ -432,58 +467,58 @@ class FormationWatch:
         vals = sorted(v for (ts, v) in self._pace if t - ts <= REF_LEAVE_S)
         return vals[int(0.9 * (len(vals) - 1))] if vals else None
 
+    def _slowest(self, rules: dict, t: float) -> Optional[float]:
+        if rules["fl_pace_kmh"] > 0:
+            return float(rules["fl_pace_kmh"])
+        return min((v for (ts, v) in self._pace if t - ts <= LOW_S), default=None)
+
+    def _held_up(self, i: int, speeds: dict, least: float) -> bool:
+        return any(v is not None and v < least and x != i
+                   and LEVEL_M < self.grid.ahead(x, i) <= HELD_UP_M
+                   for x, v in speeds.items())
+
     # -- violations ------------------------------------------------------------
 
     def _tolerance(self, rules: dict) -> float:
-        return float({3: rules["fl_over_kmh"], 2: rules["fl_tol_kmh"],
-                      1: rules["fl_start_tol_kmh"]}[self.zone])
+        return float(rules["fl_start_tol_kmh" if self.zone == 1 else "fl_tol_kmh"])
 
-    def _check(self, car, v: float, ref: float, t: float, state,
-               rules: dict) -> list[dict]:
-        o = self._open.get(car.car_idx)
-        if v <= ref + self._tolerance(rules):
-            return self._close(car.car_idx, state, rules) if o else []
+    def _check(self, car, v: float, bad: str, ref: float, tol: float, t: float,
+               state, rules: dict) -> list[dict]:
+        """``bad`` = "speed" (too fast) | "slow" | "" (fine)."""
+        out, o = [], self._open.get(car.car_idx)
+        if o is not None and o["kind"] != bad:
+            out, o = self._close(car.car_idx, state, rules), None
+        if not bad:
+            return out
+        sign = 1 if bad == "speed" else -1
+        over = sign * (v - ref)
         if o is None:
             o = self._open[car.car_idx] = {
-                "car": car, "zone": self.zone, "t": t, "end": t,
+                "car": car, "kind": bad, "zone": self.zone, "t": t, "end": t,
                 "wall": time.time(), "pct": car.lap_dist_pct * 100,
-                "max": v, "over": v - ref, "ref": ref,
-                "tol": self._tolerance(rules), "high_since": None,
-                "high": False}
+                "max": v, "over": over, "ref": ref, "tol": tol, "sign": sign}
         o["end"] = t
-        o["max"] = max(o["max"], v)
-        if v - ref > o["over"]:
-            o["over"], o["ref"] = v - ref, ref
-        if v > ref + rules["fl_over_kmh"]:
-            if o["high_since"] is None:
-                o["high_since"] = t
-            o["high"] = o["high"] or t - o["high_since"] >= SG_HOLD_S
-        else:
-            o["high_since"] = None
-        return []
+        if over > o["over"]:
+            o["over"], o["ref"], o["max"] = over, ref, v
+        return out
 
     def _close(self, idx: int, state, rules: dict) -> list[dict]:
         o = self._open.pop(idx, None)
         if o is None:
             return []
         secs = o["end"] - o["t"]
-        if not (o["high"] or secs > rules["fl_min_s"]):
+        if secs <= rules["fl_min_s"]:
             return []
-        car, zone = o["car"], o["zone"]
-        if zone == 1:
-            rule = "stop_go" if o["high"] else "drive_through"
-        else:
-            rule = "cat1" if o["high"] else ""
-        rec = {"kind": "speed", "session_num": state.session_num,
+        car = o["car"]
+        rec = {"kind": o["kind"], "session_num": state.session_num,
                "track": state.session_track,
                "car_idx": idx, "number": car.number, "driver": car.driver,
-               "zone": zone, "t": round(o["t"], 2), "wall": o["wall"],
+               "zone": o["zone"], "t": round(o["t"], 2), "wall": o["wall"],
                "pct": round(o["pct"], 1), "secs": round(secs, 1),
                "max": round(o["max"], 1), "ref": round(o["ref"], 1),
-               "limit": round(o["ref"] + o["tol"], 1),
-               "over": round(o["over"], 1), "rule": rule, "given": ""}
-        if zone == 1:
-            self._start.append(rec)
+               "limit": round(o["ref"] + o["sign"] * o["tol"], 1),
+               "over": round(o["over"], 1), "rule": "drive_through", "given": ""}
+        self._cases.append(rec)
         return [{"type": "formation_rec", "rec": rec, "car": car}]
 
     def _close_all(self, state, rules: dict) -> list[dict]:
@@ -519,7 +554,8 @@ class FormationWatch:
                "t": round(o["t"], 2), "wall": o["wall"],
                "pct": round(o["pct"], 1), "secs": round(secs, 1),
                "other": f"#{other.number} {other.driver}" if other else "",
-               "rule": "", "given": ""}
+               "rule": "drive_through", "given": ""}
+        self._cases.append(rec)
         return [{"type": "formation_rec", "rec": rec, "car": car}]
 
     def _places_end(self, state, rules: dict) -> list[dict]:
@@ -528,35 +564,66 @@ class FormationWatch:
             out += self._place_end(key, state, rules)
         return out
 
+    @staticmethod
+    def _by_car(cases: list) -> dict[int, list]:
+        """Per car its worst speed case and its first case of a wrong place."""
+        out: dict[int, dict] = {}
+        for rec in cases:
+            c = out.setdefault(rec["car_idx"], {})
+            what = "speed" if rec["kind"] in ("speed", "slow") else "place"
+            if what not in c or (what == "speed" and rec["over"] > c[what]["over"]):
+                c[what] = rec
+        return {i: [c[k] for k in ("speed", "place") if k in c]
+                for i, c in out.items()}
+
+    def _warnings(self, state, rules: dict) -> list[dict]:
+        d = self._due
+        if d is None:
+            return []
+        if state.session_state not in ("RACING", "PARADE LAPS") \
+                or state.session_num != d["num"] \
+                or rules["fl_mode"] != "warn":
+            self._due = None
+            return []
+        if state.session_time < d["t"]:
+            return []
+        self._due = None
+        cars = [(state.cars[i], recs) for i, recs in d["recs"].items()
+                if i in state.cars]
+        return [{"type": "formation_warn", "cars": cars}] if cars else []
+
     def _judge(self, state, rules: dict) -> list[dict]:
-        """At the green: ONE penalty per car, the hardest it has earned."""
-        worst: dict[int, dict] = {}
-        for rec in self._start:
-            w = worst.get(rec["car_idx"])
-            if w is None or (rec["rule"] == "stop_go", rec["over"]) > (
-                    w["rule"] == "stop_go", w["over"]):
-                worst[rec["car_idx"]] = rec
-        return [{"type": "formation_penalty", "rec": rec,
-                 "car": state.cars.get(idx), "auto": rules["fl_mode"] == "auto",
-                 "sec": rules["fl_sg_s"]}
-                for idx, rec in worst.items() if state.cars.get(idx)]
+        """At the green: ONE drive through per car."""
+        return [{"type": "formation_penalty", "recs": recs, "car": state.cars[idx],
+                 "auto": rules["fl_mode"] == "auto"}
+                for idx, recs in self._by_car(self._cases).items()
+                if idx in state.cars]
 
 
 # -- report --------------------------------------------------------------------
 
-KIND_NAME = {"speed": "Zu schnell", "overtake": "Ueberholt",
+KIND_NAME = {"speed": "Zu schnell", "slow": "Zu langsam", "overtake": "Ueberholt",
              "close": "Aufgeschlossen (leerer Platz)"}
 
 
-def rule_text(rec: dict, sg_s: int = 20) -> str:
-    if rec.get("kind") in ("overtake", "close"):
-        return "nur protokolliert"
-    return {"cat1": "Kategorie 1", "drive_through": "Drive Through",
-            "stop_go": f"Stop & Go {sg_s} s"}.get(
-                rec.get("rule", ""), "ausserhalb der Toleranz")
+def what(rec: dict) -> str:
+    """The case in one piece, English (chat of an international field)."""
+    if rec["kind"] in ("speed", "slow"):
+        return (f"ZONE {rec['zone']} {rec['max']:.0f} KM/H "
+                f"({'MAX' if rec['kind'] == 'speed' else 'MIN'} {rec['limit']:.0f})")
+    other = (str(rec.get("other") or "").split() or ["ANOTHER CAR"])[0]
+    return f"ZONE {rec['zone']} " + (
+        f"OVERTOOK {other}" if rec["kind"] == "overtake"
+        else f"LEVEL WITH {other}, OUT OF POSITION")
 
 
-OFFENCES = ("cat1", "drive_through", "stop_go")   # what the rulebook punishes
+def rule_text(rec: dict) -> str:
+    # cat1 / stop_go only in races saved before 0.1.57
+    return {"drive_through": "Drive Through", "cat1": "Kategorie 1",
+            "stop_go": "Stop & Go"}.get(rec.get("rule", ""), "nur protokolliert")
+
+
+OFFENCES = ("cat1", "drive_through", "stop_go")   # what is punished
 
 
 def points(records: list, session_num: int, each: int, most: int) -> list[dict]:
@@ -571,7 +638,10 @@ def points(records: list, session_num: int, each: int, most: int) -> list[dict]:
             "cust_id": int(r.get("cust_id") or 0), "points": 0, "what": []})
         r["points"] = max(0, min(each, most - c["points"]))
         c["points"] += r["points"]
-        c["what"].append(f"Zone {r['zone']}: {r['max']:.0f} km/h statt {r['limit']:.0f}")
+        c["what"].append(f"Zone {r['zone']}: " + (
+            f"{r['max']:.0f} km/h statt {'max.' if r['kind'] == 'speed' else 'min.'} "
+            f"{r['limit']:.0f}" if r["kind"] in ("speed", "slow")
+            else f"{KIND_NAME[r['kind']]} {r.get('other', '')}".strip()))
     out = [c for c in cars.values() if c["points"] > 0]
     for c in out:
         n = len(c["what"])
@@ -597,14 +667,14 @@ def _cell(v) -> str:
     return "'" + v if v[:1] in "=+-@" else v    # a name is never a formula
 
 
-def report_csv(records: list, sg_s: int = 20) -> str:
+def report_csv(records: list) -> str:
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";", lineterminator="\r\n")
     w.writerow(["Strecke", "Session-Nr", "Startnummer", "Fahrer", "Zone",
                 "Verstoss", "Betroffenes Auto",
                 "Beginn (Uhrzeit)", "Beginn (Sessionzeit)", "Streckenposition %",
-                "Pace-Car km/h", "Limit km/h", "Max km/h", "Zu schnell km/h",
-                "Dauer s", "Strafe laut Reglement", "Ausgesprochen",
+                "Pace-Car km/h", "Limit km/h", "Tempo km/h", "Abweichung km/h",
+                "Dauer s", "Strafe laut Regel", "Ausgesprochen",
                 "Strafpunkte"])
     for r in sorted(records, key=lambda r: (r.get("session_num", 0), r.get("t", 0))):
         w.writerow([_cell(r.get("track")), r.get("session_num", ""),
@@ -615,5 +685,5 @@ def report_csv(records: list, sg_s: int = 20) -> str:
                                   time.localtime(r.get("wall", 0))),
                     clock(r.get("t")), _num(r.get("pct")), _num(r.get("ref")),
                     _num(r.get("limit")), _num(r.get("max")), _num(r.get("over")), _num(r.get("secs")),
-                    rule_text(r, sg_s), r.get("given", ""), r.get("points", "")])
+                    rule_text(r), r.get("given", ""), r.get("points", "")])
     return "\ufeff" + buf.getvalue()

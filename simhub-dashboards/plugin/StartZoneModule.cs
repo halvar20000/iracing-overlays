@@ -22,7 +22,7 @@ namespace CASCommunity
         public string Name => "StartZones";
 
         private readonly StartZones _z = new StartZones();
-        private bool _race;
+        private bool _race, _noGreen;
         private string _why = "no race yet";
 
         public void Init(CASPlugin p)
@@ -54,6 +54,10 @@ namespace CASCommunity
             if (frame % 20 == 0) _race = Counts(p, raw);
             double t = raw.TelDouble("SessionTime", -1);
             bool parade = _race && t >= 0 && raw.TelInt("SessionState", 0) == 3 && !raw.TelBool("IsReplayPlaying");
+            // the green FLAG ends it, ~0.5 s before SessionState says racing
+            bool green = (raw.TelInt("SessionFlags", 0) & 0x4) != 0;
+            _noGreen = parade && (_noGreen || !green);
+            if (green && _noGreen) parade = false;
             if (!parade)
             {
                 if (_z.Zone > 0) _z.Reset();

@@ -42,6 +42,7 @@ from backend.sources.base import DataSource
 from backend.admincheck import AdminTest, AdminWatch
 from backend.incidents import BehaviourDetector, OfficialIncidents
 from backend.chat import ChatSender
+from backend import uisize
 from backend.obsbar import StreamCover
 from backend.obsfreeze import CLEAR_S
 from backend.tracks import load_track
@@ -286,6 +287,27 @@ class IRacingSource(DataSource):
 
     name = "iracing"
 
+    def ui_size(self, size: str, steps: dict) -> str:
+        """iRacing's interface small / normal, by its own keys (uisize)."""
+        if self._ir is None or not self._connected:
+            return "interface size: iRacing is not running"
+        if self._ui_sizing:
+            return "interface size: still working on the last one"
+        if self._chat._q or self._chat._ui_shown:
+            return "interface size: iCAS is typing a chat line - try again"
+        self._ui_sizing = True
+
+        def run():
+            try:
+                uisize.change(size, steps, self._chat.keys_factory(),
+                              self._chat.ui, self._note)
+            except Exception as exc:
+                self._note(f"Interface size: {exc}")
+            finally:
+                self._ui_sizing = False
+        threading.Thread(target=run, daemon=True, name="ui-size").start()
+        return f"iRacing's interface -> {size}: click into iRacing if nothing happens"
+
     def __init__(self) -> None:
         self._ir = None
         self._connected = False
@@ -302,6 +324,7 @@ class IRacingSource(DataSource):
                                 busy=self._chat_busy,
                                 run_macro=self._run_macro,
                                 ui=IRacingUI(self))
+        self._ui_sizing = False                 # uisize runs
         self.yellow_macro = 0                   # chat_config yellow_macro
         self._yellow: Optional[dict] = None     # the caution being called
         self._yellow_failed = False             # gave up (read once by the engine)

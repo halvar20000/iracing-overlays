@@ -285,6 +285,37 @@ class WinKeys:
         send(VK_RETURN, 0, KEYUP)
 
 
+    def ctrl_page(self, up: bool) -> None:
+        """Ctrl + PageUp / PageDown as SCAN codes (games read those)."""
+        ct, wt = self.ct, self.wt
+
+        class KEYBDINPUT(ct.Structure):
+            _fields_ = [("wVk", wt.WORD), ("wScan", wt.WORD),
+                        ("dwFlags", wt.DWORD), ("time", wt.DWORD),
+                        ("dwExtraInfo", ct.c_size_t)]
+
+        class INPUT(ct.Structure):
+            class _U(ct.Union):
+                _fields_ = [("ki", KEYBDINPUT), ("pad", ct.c_byte * 32)]
+            _anonymous_ = ("u",)
+            _fields_ = [("type", wt.DWORD), ("u", _U)]
+
+        def send(scan, flags):
+            inp = INPUT(type=1)
+            inp.ki = KEYBDINPUT(0, scan, 0x0008 | flags, 0, 0)
+            self.u.SendInput(1, ct.byref(inp), ct.sizeof(INPUT))
+
+        page = 0x49 if up else 0x51
+        send(0x1D, 0)
+        try:
+            time.sleep(0.02)
+            send(page, 0x0001)                  # extended key
+            time.sleep(0.03)
+            send(page, 0x0001 | 0x0002)
+        finally:
+            send(0x1D, 0x0002)                  # Ctrl never stays down
+
+
 CMD_GAP_S = 3.0     # no other chat line this long before / after a ! command
 UI_SETTLE_S = 0.3   # iRacing's interface was just shown: wait before typing
 UI_LINGER_S = 0.5   # ... and stays this long after the last Enter

@@ -191,6 +191,22 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 30, 2026, later still (iCASControl 0.1.57 + plugin 0.11.2 - start zones as Thomas wants them, for GT3 WCT
+race 3, 5.1.):** checked ONLY in zones 2 + 1: speed = pace car +- 10 km/h (> 1 s; new kind "slow", not when held up or
+spun) and place (overtake / close). It ends with the green FLAG (SessionFlags 0x4, ~0.6 s before SessionState racing,
+seen in the Paul Ricard log). Every case = drive through, one per car; category 1 / stop & go / `fl_over_kmh` /
+`fl_sg_s` are gone. NEW fl_mode "warn" (race 3): the two messages + 60 s after the green ONE private warning per
+driver (`fl_warn_text`, %what%), no penalty, no points; race 4 = "auto". Saved tolerances 5 / 1 become 10 / 10 once
+(`fl_ver`). Race 2's data: 33 of 52 cars have a zone 2 speed case also with +10 (40 - 100 km/h over, closing up).
+test_formation.py 64 with fastapi, plugin tests 356. NOT tried in iRacing / SimHub.
+
+**December 30, 2026, later (iCASControl 0.1.56 - iRacing's interface small / normal by button, Thomas):** the SDK has
+no size call; backend/uisize.py presses iRacing's own Ctrl + PageDown / PageUp (SendInput SCAN codes, WinKeys.ctrl_page):
+always down to the smallest first (40 presses), then up `ui_steps` {small 0, normal n counted once by hand}
+(chat_config). Needs iRacing in FRONT: refused by Windows = waits 10 s for a click into iRacing; another window in
+front = stops. WS action `ui_size` (local while following, not from the internet). Buttons under the gear.
+test_ui_size.py 15. NOT tried in iRacing: keys taken, 40 presses enough, positions kept when zoomed.
+
 **December 30, 2026, night (iCASControl 0.1.55 - a BAR instead of the still, Thomas's idea):** he turned off all of
 iRacing's interface but the part at the top, made it small, chat beside it = x 762-1250, y 0-90 of 1920 x 1080. NEW
 backend/obsbar.py (`StreamCover`, extends ObsFreeze) + frontend/cover.html (GET /cover, /cover/state, POST
@@ -198,7 +214,7 @@ backend/obsbar.py (`StreamCover`, extends ObsFreeze) + frontend/cover.html (GET 
 on and empty. Bar in, page reports "covered", THEN the interface is shown; no answer in 1.2 s = the still. /all text is
 readable on it (4 s) only when STREAM BANNER is off (5019 shows it), private lines / ! commands never. chat_config
 `stream_cover` bar | still | off, `cover_box` percent. test_obs_bar.py 25; real server + Chromium: field fully
-covered. NOT tried in the real OBS yet.
+covered. CONFIRMED by Thomas in his real OBS ("perfect").
 
 **December 29, 2026, late (iCASControl 0.1.53 - OBS still while iCAS types):** 0.1.52 CONFIRMED by Thomas in
 iRacing (message + `!yellow` arrive with the interface hidden, it shows for ~1 s). NEW backend/obsfreeze.py: for

@@ -28,7 +28,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from backend import APP_NAME, __version__
-from backend import access, chat, clspoints, driverfeed, follow, formation, league, obsbar, proam, startban, steward, stream, tunnel
+from backend import access, chat, clspoints, driverfeed, follow, formation, league, obsbar, proam, uisize, startban, steward, stream, tunnel
 from backend.race_state import RaceState, save_json
 from backend.sources.base import DataSource
 from backend.sources.simulator import SimulatorSource
@@ -477,44 +477,53 @@ class Engine:
             rec, car = act["rec"], act["car"]
             rec["cust_id"] = car.user_id
             st.formation.append(rec)
-            what = (f"{rec['max']:.0f} km/h for {rec['secs']:.1f}s (limit "
-                    f"{rec['limit']:.0f})" if rec["kind"] == "speed" else
+            what = (f"{rec['max']:.0f} km/h for {rec['secs']:.1f}s "
+                    f"({'max' if rec['kind'] == 'speed' else 'min'} "
+                    f"{rec['limit']:.0f})" if rec["kind"] in ("speed", "slow") else
                     f"{'in front of' if rec['kind'] == 'overtake' else 'closed up, level with'} "
                     f"{rec['other']} for {rec['secs']:.1f}s")
             ev = st._log("flag", f"Start zone {rec['zone']}: #{car.number} "
                          f"{car.driver} {what} - "
-                         f"{formation.rule_text(rec, self.steward_cfg['fl_sg_s'])}",
+                         f"{formation.rule_text(rec)}",
                          car=car, lap=car.lap)
             ev.kind, ev.source = "auto_formation_speed", "auto"
             ev.sim_time = rec["t"]            # Replay jumps to its beginning
+        elif kind == "formation_warn":
+            on = self.chat_cfg.get("enabled") and self._chat_capable()
+            for car, recs in act["cars"]:
+                text = steward.fill_zone(self.steward_cfg["fl_warn_text"], car, recs)
+                for rec in recs:
+                    rec["given"] = "Verwarnung" if on else "nicht gesendet (Chat aus)"
+                ev = st._log("message", f"AUTO STEWARD: start zone warning "
+                             f"{'to' if on else 'NOT sent (chat off) to'} "
+                             f"#{car.number} {car.driver}: {text}",
+                             car=car, lap=car.lap)
+                ev.kind, ev.source = "auto_formation_warn", "auto"
+                if on and text:
+                    self.to_iracing("notify", car=car, msg=text)
         elif kind == "formation_points":
             self._formation_points(act["auto"])
         elif kind == "formation_penalty":
-            rec, car, sec = act["rec"], act["car"], act["sec"]
-            sg = rec["rule"] == "stop_go"
-            what = f"STOP AND GO {sec}s" if sg else "DRIVE THROUGH"
-            why = (f"{rec['over']:.0f} km/h faster than the pace car before "
-                   f"the green")
+            recs, car, pen = act["recs"], act["car"], "DRIVE THROUGH"
+            why = " + ".join(formation.what(r) for r in recs)
             ev = st._log("penalty" if act["auto"] else "flag",
-                         f"AUTO STEWARD: {what} "
+                         f"AUTO STEWARD: {pen} "
                          f"{'' if act['auto'] else 'due (not given, only logged) '}"
                          f"#{car.number} {car.driver} - {why}",
                          car=car, lap=car.lap)
             ev.kind, ev.source = "auto_formation_penalty", "auto"
             if not act["auto"]:
                 return
-            cmd = "stop_go" if sg else "drive_through"
-            result = self.to_iracing(cmd, car=car, sec=sec if sg else 0,
-                                     verify=CHAT_VERIFY_KIND[cmd])
+            result = self.to_iracing("drive_through", car=car, sec=0,
+                                     verify=CHAT_VERIFY_KIND["drive_through"])
             sent = self._chat_capable() and self.chat_cfg.get("enabled")
-            rec["given"] = what if sent else "nicht gesendet (Chat aus)"
-            st.note_system(f"Start speeding #{car.number}: {result}",
+            for rec in recs:
+                rec["given"] = pen if sent else "nicht gesendet (Chat aus)"
+            st.note_system(f"Start zones #{car.number}: {result}",
                            category="flag")
             self.to_iracing("message_all",
-                            msg=f"#{car.number} ({car.driver}) - {what} FOR "
-                                f"SPEEDING BEFORE THE GREEN")
-            self.to_stream("penalty", what, car=car,
-                           text="Speeding before the green")
+                            msg=f"#{car.number} ({car.driver}) - {pen}: START {why}")
+            self.to_stream("penalty", pen, car=car, text=f"Start: {why}")
 
     def _formation_points(self, auto: bool) -> None:
         """At the green: the penalty points of this start for the CLS pool."""
@@ -677,6 +686,7 @@ class Engine:
                 "yellow_macro": chat.macro_no(self.chat_cfg),
                 "stream_cover": obsbar.clean_mode(self.chat_cfg),
                 "cover_box": obsbar.clean_box(self.chat_cfg.get("cover_box")),
+                "ui_steps": uisize.clean_steps(self.chat_cfg.get("ui_steps")),
                 # 0.1.42: rules running, but nothing reaches the drivers
                 "steward_no_chat": bool(self.steward_cfg.get("enabled"))
                 and not self.chat_cfg.get("enabled")}
@@ -1091,6 +1101,18 @@ class Engine:
                 f" (method {self.chat_cfg.get('method', 'post')})")
             return {"type": "ack", "text": "chat to iRacing "
                     + ("ON" if self.chat_cfg["enabled"] else "OFF")}
+
+        if action == "ui_size":
+            if place == "remote":
+                return {"type": "ack", "text": "only at the PC itself / in the LAN"}
+            if "steps" in msg:
+                self.chat_cfg["ui_steps"] = uisize.clean_steps(msg["steps"])
+                chat.save_config(self.chat_cfg)
+                return {"type": "ack", "text": "steps saved"}
+            if msg.get("size") not in uisize.SIZES or not hasattr(self.source, "ui_size"):
+                return {"type": "ack", "text": "interface size: only with iRacing running"}
+            return {"type": "ack", "text": self.source.ui_size(
+                msg["size"], uisize.clean_steps(self.chat_cfg.get("ui_steps")))}
 
         if action == "cover_test":
             fz = self._cover_settings()
@@ -1541,8 +1563,7 @@ async def download_formation() -> Response:
     st = engine.state
     slug = re.sub(r"[^A-Za-z0-9]+", "_", st.session_track).strip("_") or "race"
     name = f"formation_{slug}_{time.strftime('%Y-%m-%d')}.csv"
-    return Response(formation.report_csv(st.formation,
-                                         engine.steward_cfg["fl_sg_s"]),
+    return Response(formation.report_csv(st.formation),
                     media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition":
                              f'attachment; filename="{name}"'})

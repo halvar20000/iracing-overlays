@@ -156,39 +156,46 @@ check("FL14 Auto Steward off: still watched, as a simulation",
       len(x.of("")) == 2 and all(a["sim"] for a in x.acts))
 
 print("Speed")
-x = Lap().drive(lambda i, m, ti: 15.0 if i == 9 and 1100 < m < 1200 else 0)
-check("FL15 zone 3: +15 km/h is no case (20 allowed)", not x.recs(), x.recs())
-x = Lap().drive(lambda i, m, ti: 30.0 if i == 0 and 1100 < m < 1400 else 0)
+x = Lap().drive(lambda i, m, ti: 60.0 if i == 0 and 1100 < m < 1400 else 0)
+check("FL15 zone 3: speed is not checked", not x.recs() and not x.recs("slow"), x.recs())
+x = Lap().drive(lambda i, m, ti: 25.0 if i == 0 and 450 < m < 700 else 0)
 r = x.recs()
-check("FL16 zone 3: +30 = category 1; top speed and duration right",
-      len(r) == 1 and r[0]["rule"] == "cat1" and r[0]["zone"] == 3
-      and abs(r[0]["max"] - 110) < 2 and abs(r[0]["secs"] - 9.8) < 1.2
+check("FL16 zone 2: +25 = drive through; top speed and duration right",
+      len(r) == 1 and r[0]["rule"] == "drive_through" and r[0]["zone"] == 2
+      and abs(r[0]["max"] - 105) < 2 and abs(r[0]["limit"] - 90) < 1 and 7 < r[0]["secs"] < 10
       and r[0]["driver"] == "D1" and r[0]["number"] == "1", r)
-x = Lap().drive(lambda i, m, ti: 10.0 if i == 0 and 500 < m < 650 else 0)
-check("FL17 zone 2: +10 is logged, no penalty in the rulebook",
-      len(x.recs()) == 1 and x.recs()[0]["zone"] == 2 and x.recs()[0]["rule"] == "", x.recs())
-x = Lap().drive(lambda i, m, ti: 3.0 if i == 0 and 500 < m < 650 else 0)
-check("FL18 zone 2: +3 is inside the window", not x.recs(), x.recs())
+x = Lap().drive(lambda i, m, ti: -20.0 if i in (8, 9) and 400 < m < 600 else 0)
+r = x.recs("slow")
+check("FL17 zone 2: 20 slower than the pace car = too slow",
+      sorted(a["number"] for a in r) == ["10", "9"] and abs(r[0]["max"] - 60) < 2
+      and abs(r[0]["limit"] - 70) < 1 and not x.recs(), x.of("_rec"))
+x = Lap().drive(lambda i, m, ti: -20.0 if i > 1 and 400 < m < 600 else 0)
+check("FL17b held up by a slow car: only the first ones, not those behind",
+      sorted(a["number"] for a in x.recs("slow")) == ["3", "4"], x.recs("slow"))
+x = Lap().drive(lambda i, m, ti: -8.0 if i > 7 and m < 700 else 0)
+check("FL17c 8 slower is fine", not x.recs("slow"), x.recs("slow"))
+x = Lap().drive(lambda i, m, ti: 8.0 if i == 0 and 500 < m < 650 else 0)
+check("FL18 zone 2: +8 is inside the window", not x.recs(), x.recs())
 x = Lap().drive(lambda i, m, ti: (50.0 if int(m / 90) % 2 else -50) if m > 1700 else 0)
 check("FL19 zone 4: speed is free", not x.of("_rec"), x.of("_rec"))
 A = {"fl_mode": "auto"}
 x = Lap(A).drive(lambda i, m, ti: 0 if ti is None else {
-    0: 6.0 if 1 < ti < 4 else 0, 1: 6.0 if 1 < ti < 1.4 else 0,
-    2: 35.0 if 5 < ti < 6 else 0}.get(i, 0))
+    0: 15.0 if 1 < ti < 4 else 0, 1: 15.0 if 1 < ti < 1.2 else 0,
+    2: 35.0 if 5 < ti < 6 else 0, 3: 8.0 if 1 < ti < 3 else 0}.get(i, 0))
 before = len(x.of("_penalty"))
 x.green()
-p = {a["rec"]["number"]: a["rec"]["rule"] for a in x.of("_penalty")}
-check("FL20 zone 1: +6 for 3 s = DT, for 0.4 s nothing, +35 = stop & go",
-      p == {"1": "drive_through", "3": "stop_go"}, (p, x.recs()))
+p = {a["car"].number: a["recs"][0]["rule"] for a in x.of("_penalty")}
+check("FL20 zone 1: +15 and +35 = DT, briefly nothing, +8 fine",
+      p == {"1": "drive_through", "3": "drive_through"}, (p, x.recs()))
 check("FL21 penalties only at the green, not a second time",
       before == 0 and len(x.green().of("_penalty")) == 2)
 x = Lap().drive(lambda i, m, ti: 0 if ti is None or i != 0 else
-                (6.0 if 1 < ti < 2.5 else 40.0 if 4.5 < ti < 6 else 0)).green()
-check("FL22 two cases of one car: one penalty, the harder one",
-      len(x.recs()) == 2 and [a["rec"]["rule"] for a in x.of("_penalty")] == ["stop_go"]
+                (15.0 if 0.5 < ti < 3 else 40.0 if 5.5 < ti < 7 else 0)).green()
+check("FL22 two cases of one car: one penalty, the worse one named",
+      len(x.recs()) == 2 and [round(a["recs"][0]["over"], -1) for a in x.of("_penalty")] == [40]
       and not x.of("_penalty")[0]["auto"], x.recs())
-x = Lap({"fl_pace_kmh": 70}).drive().green()
-check("FL23 fixed pace car speed 70, field at 80: everybody", len(x.of("_penalty")) == 10)
+x = Lap({"fl_pace_kmh": 65}).drive().green()
+check("FL23 fixed pace car speed 65, field at 80: everybody", len(x.of("_penalty")) == 10)
 x = Lap()
 x.drive(until=200)
 x.pos[0] += 21 / LEN                               # network jump
@@ -202,10 +209,10 @@ check("FL25 a place empty from the grid on: rows still right, no case",
 # car 5 (row 3) passes car 3 (row 2) in zone 2
 x = Lap().drive(lambda i, m, ti: 30.0 if i == 4 and 560 < m < 640 else 0).green()
 r = x.recs("overtake")
-check("FL26 overtaking in zone 2: logged with the other car, no penalty",
+check("FL26 overtaking in zone 2: a case with the other car",
       len(r) == 1 and r[0]["number"] == "5" and r[0]["other"] in ("#3 D3", "#4 D4")
-      and r[0]["zone"] == 2 and r[0]["rule"] == "" and "4" not in
-      [a["rec"]["number"] for a in x.of("_penalty")], x.of("_rec"))
+      and r[0]["zone"] == 2 and r[0]["rule"] == "drive_through"
+      and [a["car"].number for a in x.of("_penalty")] == ["5"], x.of("_rec"))
 # car 3 spins in zone 2: everybody behind goes past
 spin = lambda i, m, ti: -80.0 if i == 2 and m < 650 else 0
 x = Lap().drive(spin).green()
@@ -278,6 +285,16 @@ x.drive().green()
 y = Lap(n=1).drive().green()
 check("FL41 two cars, one car: works", len(x.of("")) == 2 and len(y.of("")) == 2)
 
+x = Lap().drive(lambda i, m, ti: 60.0 if ti and ti > 2 else 0, until=190)
+n = len(x.of("_rec"))
+x.flags |= 0x4                                     # green flag, state still PARADE LAPS
+x.drive(lambda i, m, ti: 60.0, until=-60).green()
+check("FL60 the green FLAG ends the check at once, judged once",
+      n == 0 and x.of("_rec") and len(x.of("_points")) == 1 and len(x.of("_begin")) == 1
+      and max(a["rec"]["t"] + a["rec"]["secs"] for a in x.of("_rec")) < x.t - 1.5, x.of("_rec")[:2])
+x = Lap(flags=0x204).drive(lambda i, m, ti: 30.0 if ti and i == 0 else 0).green()
+check("FL61 green bit on all the time: not taken for the start", len(x.recs()) == 1, x.acts)
+
 print("Report")
 x = Lap().drive(lambda i, m, ti: 30.0 if i == 4 and 560 < m < 640 else 0).green()
 x.st.formation[0]["driver"] = "=Müller; Jörg"
@@ -287,8 +304,8 @@ sp = [q for q in d if q["Verstoss"] == "Zu schnell"]
 ov = [q for q in d if q["Verstoss"] == "Ueberholt"]
 check("FL34 CSV: speed and place cases",
       all(len(r) == len(rows[0]) for r in rows) and any(q["Fahrer"] == "'=Müller; Jörg" for q in d)
-      and sp and "," in sp[0]["Max km/h"] and sp[0]["Strafe laut Reglement"] == "Kategorie 1"
-      and ov and ov[0]["Betroffenes Auto"] and ov[0]["Max km/h"] == ""
+      and sp and "," in sp[0]["Tempo km/h"] and sp[0]["Strafe laut Regel"] == "Drive Through"
+      and ov and ov[0]["Betroffenes Auto"] and ov[0]["Tempo km/h"] == ""
       and ov[0]["Zone"].startswith("Zone 2"), rows)
 st2 = RaceState()
 st2.load_saved(x.st.to_saved())
@@ -311,7 +328,7 @@ else:
     def run(mode):
         x = Lap({"fl_mode": mode})
         x.drive(lambda i, m, ti: 35.0 if ti and i == 0 and 4 < ti < 5 else
-                6.0 if ti and i == 1 and 1 < ti < 4 else
+                15.0 if ti and i == 1 and 1 < ti < 4 else
                 -80.0 if i == 6 and m < 500 else 0).green()
         e.state, e.steward_cfg = x.st, x.rules
         x.st.formation = []
@@ -330,10 +347,67 @@ else:
     check("FL37 messages mode: the two messages, no penalty",
           sent == ["/all Build grid formation", "/all Keep grid formation"], sent)
     x, log = run("auto")
-    check("FL38 auto: !black D and !black 20, the report says so",
-          "!black #2 D" in sent and "!black #1 20" in sent and
+    check("FL38 auto: !black D for both, the report says so",
+          "!black #2 D" in sent and "!black #1 D" in sent and
           sorted(r["given"] for r in x.st.formation if r["given"])
-          == ["DRIVE THROUGH", "STOP AND GO 20s"], (sent, x.st.formation))
+          == ["DRIVE THROUGH"] * 2, (sent, x.st.formation))
+
+    # mode "warn" (Paul Ricard, 2027-01-05): private warnings, no penalty
+    def warn(mode="warn", wait=61, chat=True, other=None):
+        x = Lap({"fl_mode": mode})
+        x.drive(lambda i, m, ti: 35.0 if ti and i == 0 and 4 < ti < 5 else
+                16.0 if i == 0 and 500 < m < 600 else       # two cases: one warning
+                16.0 if i == 1 and 500 < m < 600 else
+                30.0 if i == 1 and 1100 < m < 1200 else      # zone 3: not checked
+                8.0 if ti and i == 3 else 0).green()
+        early = len(x.of("_warn"))
+        x.t += wait
+        x.frame(other or "RACING")
+        x.t += 1
+        x.frame("RACING")
+        e.state, e.steward_cfg = x.st, x.rules
+        e.chat_cfg["enabled"] = chat
+        x.st.formation = []
+        sent.clear()
+        dash.clear()
+        for a in x.acts:
+            e._steward_action(a)
+        e.chat_cfg["enabled"] = True
+        return x, early, " | ".join(ev.text for ev in x.st.events)
+
+    x, early, log = warn()
+    w = [s for s in sent if "WARNING" in s]
+    check("FL52 warn: one private warning per car, zones 2 + 1 only, after a minute",
+          early == 0 and len(x.of("_warn")) == 1 and len(w) == 2
+          and w[0].startswith("/1 START WARNING: ZONE 1 10") and w[0].endswith(
+              "KM/H (MAX 90). FROM THE NEXT RACE ON: DRIVE THROUGH")
+          and w[1].startswith("/2 START WARNING: ZONE 2 9"), (early, sent))
+    check("FL53 warn: the two messages too, no penalty, nothing for CLS",
+          sent[:2] == ["/all Build grid formation", "/all Keep grid formation"]
+          and len(sent) == 4 and not any("!" in s for s in sent)
+          and "NOT registered in CLS" in log, sent)
+    check("FL54 the CSV says so", sorted(r["given"] for r in x.st.formation if r["given"])
+          == ["Verwarnung"] * 2, x.st.formation)
+    b = Lap({"fl_mode": "warn"})
+    b.drive(lambda i, m, ti: 30.0 if i == 4 and 560 < m < 640 else 0).green()
+    b.t += 61
+    b.frame("RACING")
+    car, recs = b.of("_warn")[0]["cars"][0]
+    text = steward.fill_zone(b.rules["fl_warn_text"], car, recs)
+    check("FL62 speed and place in one message", "KM/H (MAX 90) + ZONE 2 OVERTOOK #" in text
+          and len(text) < 115, text)
+    check("FL55 not before the minute is over", not warn(wait=30)[0].of("_warn"))
+    x, early, log = warn(chat=False)
+    check("FL56 chat off: said in the log", sent == [] and "NOT sent (chat off) to #1 D1" in log)
+    check("FL57 other modes: no warnings", not any(warn(m)[0].of("_warn")
+                                                   for m in ("sim", "messages", "auto")))
+    check("FL58 race left before: none", not warn(other="COOLDOWN")[0].of("_warn"))
+    c = steward.clean({"fl_tol_kmh": 5.0, "fl_start_tol_kmh": 1.0, "fl_mode": "warn"})
+    d = steward.clean(dict(c, fl_tol_kmh=5.0, fl_start_tol_kmh=1.0))
+    check("FL59 saved rules: old 5 / 1 become 10 / 10 once, set by hand again they stay",
+          (c["fl_tol_kmh"], c["fl_start_tol_kmh"], c["fl_mode"]) == (10, 10, "warn")
+          and (d["fl_tol_kmh"], d["fl_start_tol_kmh"]) == (5, 1)
+          and steward.clean({"fl_tol_kmh": 7})["fl_tol_kmh"] == 7, (c["fl_tol_kmh"], d["fl_tol_kmh"]))
 
     # penalty points for the CLS pool
     from backend import clspoints
@@ -353,8 +427,8 @@ else:
     def points_run(mode, extra=None, token="tok", **rules):
         x = Lap(dict({"fl_mode": mode}, **rules))
         x.drive(extra or (lambda i, m, ti: 35.0 if ti and i == 0 and 4 < ti < 5 else
-                          30.0 if i == 1 and 1100 < m < 1200 else
-                          10.0 if i == 2 and 500 < m < 600 else 0)).green()
+                          16.0 if i == 1 and 500 < m < 600 else
+                          30.0 if i == 1 and 1100 < m < 1200 else 0)).green()
         e.state, e.steward_cfg = x.st, x.rules
         e.driverfeed.cfg["token"] = token
         for c in x.st.cars.values():
@@ -374,17 +448,17 @@ else:
     check("FL43 messages mode: nothing to CLS either", posts == [])
     x, log = points_run("auto")
     b = posts[0][2] if posts else {}
-    check("FL44 auto: one point per offence, tolerance cases (+10 in zone 2) none",
+    check("FL44 auto: one point per offence, zone 3 none",
           len(posts) == 1 and posts[0][0] == "https://cls.test/api/race-control/penalties"
           and posts[0][1] == "tok" and b["league"] == "cas-gt3-wct"
           and b["subsession_id"] == 2 and b["session_num"] == 3
           and sorted((p["cust_id"], p["points"]) for p in b["penalties"]) == [(1000, 1), (1001, 1)],
           posts)
     check("FL45 the reason names zone and speed; the answer is in the log",
-          b["penalties"][0]["reason"] == "Startzonen, 1 Verstoß (Zone 3: 110 km/h statt 100)"
+          b["penalties"][0]["reason"] == "Startzonen, 1 Verstoß (Zone 2: 96 km/h statt max. 90)"
           and "round 3: registered D1 1 - NOT in this season: D9" in log, (b, log))
     x, log = points_run("auto", lambda i, m, ti: 35.0 if i == 0 and m > 100 and
-                        m < 1450 and int(m / 110) % 2 else 0)
+                        m < 740 and int(m / 60) % 2 else 0)
     p = posts[0][2]["penalties"][0]
     n = sum(1 for r in x.st.formation if r["rule"] in formation.OFFENCES)
     check(f"FL46 {n} offences of one driver: at most 4 points, the CSV adds up",

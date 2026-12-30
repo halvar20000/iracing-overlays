@@ -67,14 +67,14 @@ static class ZoneTests
         Ok(t.Next == "Zone 3 in 490 m" && t.Title == "Reifen anwärmen" && t.Place == "" && t.Speed == "", "ZN5 zone 4 text: " + t.Next + "|" + t.Place + "|" + t.Speed);
         a.Drive(1200);
         t = ZoneText.Make(a.Z, a.Z.PlaceOf(4), 95, Num, true);
-        Ok(t.Place == "Reihe 3 hinter #3 + #4" && t.Speed.EndsWith("max 100") && a.Z.SpeedState(95) == 1 && a.Z.SpeedState(102) == 2, "ZN6 zone 3: place to take, +20 allowed: " + t.Place + "|" + t.Speed);
+        Ok(t.Place == "Reihe 3 hinter #3 + #4" && t.Speed == "" && a.Z.SpeedState(130) == 0 && a.Z.SpeedState(20) == 0, "ZN6 zone 3: place to take, speed is not checked: " + t.Place + "|" + t.Speed);
         a.Drive(500);
         Ok(a.Z.Zone == 2 && a.Pos.Keys.All(i => a.Z.PlaceOf(i).State == 1), "ZN7 zone 2: everybody in his place");
-        Ok(a.Z.SpeedState(83) == 1 && a.Z.SpeedState(87) == 2 && a.Z.SpeedState(70) == 3, "ZN8 zone 2: 83 fine, 87 too fast, 70 close up");
-        t = ZoneText.Make(a.Z, a.Z.PlaceOf(0), 87, Num, false);
-        Ok(t.Place == "Row 1 at the front" && t.Speed == "87 km/h – too fast, max 85" && t.Next == "Start line in 490 m", "ZN9 English: " + t.Place + "|" + t.Speed + "|" + t.Next);
+        Ok(a.Z.SpeedState(88) == 1 && a.Z.SpeedState(92) == 2 && a.Z.SpeedState(65) == 3, "ZN8 zone 2: 88 fine, 92 too fast, 65 close up");
+        t = ZoneText.Make(a.Z, a.Z.PlaceOf(0), 92, Num, false);
+        Ok(t.Place == "Row 1 at the front" && t.Speed == "92 km/h – too fast, max 90" && t.Next == "Start line in 490 m", "ZN9 English: " + t.Place + "|" + t.Speed + "|" + t.Next);
         a.Drive(100);
-        Ok(a.Z.Zone == 1 && a.Z.SpeedState(80.5) == 1 && a.Z.SpeedState(82) == 2 && a.Z.SpeedState(60) == 1, "ZN10 zone 1: +1 km/h, never told to go faster");
+        Ok(a.Z.Zone == 1 && a.Z.SpeedState(88) == 1 && a.Z.SpeedState(92) == 2 && a.Z.SpeedState(72) == 1 && a.Z.SpeedState(65) == 3 && ZoneText.Make(a.Z, a.Z.PlaceOf(0), 65, Num, true).Speed == "65 km/h – zu langsam, min 70", "ZN10 zone 1: +- 10 km/h: " + ZoneText.Make(a.Z, a.Z.PlaceOf(0), 65, Num, true).Speed);
 
         a = new Lap().Drive(520, (i, m) => i == 4 && m > 560 && m < 640 ? 30 : 0);
         a.Z.PlaceOf(4);

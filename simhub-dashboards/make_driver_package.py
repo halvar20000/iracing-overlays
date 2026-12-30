@@ -19,8 +19,8 @@ NAME = "CAS-SimHub-Plugin"
 DASHBOARDS = ["CAS Race Control.simhubdash", "CAS Race Control Screen.simhubdash", "CAS Pedal Arrow.simhubdash", "CAS Start Zones.simhubdash"]
 
 # what the plugin's update window says (plain text, one or two sentences) - change it with every version
-NEWS_DE = "Der Pedal-Pfeil zeigt jetzt unten, wessen Runde er folgt: OWN (deine), TEAM mit Name (Teamkollege) oder TRACK MAP (Streckenkarte). Seit 0.11.0 neu, Overlay CAS Start Zones: In der Einführungsrunde siehst du deine Startzone, wann die nächste beginnt, was dort gilt und ob Platz und Tempo passen. Bitte einmal in dein Overlay-Layout aufnehmen (Dash Studio, Overlays)."
-NEWS_EN = "The pedal arrow now shows whose lap it follows: OWN (yours), TEAM with the name (team mate) or TRACK MAP. New since 0.11.0, overlay CAS Start Zones: on the formation lap it shows your start zone, when the next one begins, its rules and whether your place and speed are right. Add it once to your overlay layout (Dash Studio, Overlays)."
+NEWS_DE = "CAS Start Zones: Tempo und Platz zählen nur noch in Zone 2 und 1, bis zur grünen Flagge. Erlaubt sind 10 km/h mehr oder weniger als das Pace Car. Der Pedal-Pfeil zeigt jetzt unten, wessen Runde er folgt: OWN (deine), TEAM mit Name (Teamkollege) oder TRACK MAP (Streckenkarte). Seit 0.11.0 neu, Overlay CAS Start Zones: In der Einführungsrunde siehst du deine Startzone, wann die nächste beginnt, was dort gilt und ob Platz und Tempo passen. Bitte einmal in dein Overlay-Layout aufnehmen (Dash Studio, Overlays)."
+NEWS_EN = "CAS Start Zones: speed and place now count in zones 2 and 1 only, until the green flag. Allowed: 10 km/h more or less than the pace car. The pedal arrow now shows whose lap it follows: OWN (yours), TEAM with the name (team mate) or TRACK MAP. New since 0.11.0, overlay CAS Start Zones: on the formation lap it shows your start zone, when the next one begins, its rules and whether your place and speed are right. Add it once to your overlay layout (Dash Studio, Overlays)."
 
 README = """CAS Community SimHub plugin {ver}
 ===================================

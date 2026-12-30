@@ -35,7 +35,7 @@ from urllib.parse import quote, urlsplit
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 CONFIG_PATH = DATA_DIR / "follow_config.json"
 # Actions this PC does itself while following; everything else goes to MAIN.
-LOCAL_ACTIONS = ("follow", "tunnel", "camera", "replay")
+LOCAL_ACTIONS = ("follow", "tunnel", "camera", "replay", "ui_size")
 LOCAL_COMMANDS = ("replay_live",)        # LIVE button = OUR iRacing
 
 

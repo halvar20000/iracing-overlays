@@ -133,8 +133,11 @@ DEFAULT_CONFIG = {
     # "sim" = only in the log, nothing to the drivers (Thomas 2026-12-28)
     "fl_mode": "sim", "fl_zone3_m": 1500, "fl_zone2_m": 750, "fl_free_m": 800,
     "fl_build_text": "Build grid formation", "fl_keep_text": "Keep grid formation",
-    "fl_tol_kmh": 5.0, "fl_over_kmh": 20.0, "fl_start_tol_kmh": 1.0,
-    "fl_min_s": 1.0, "fl_pace_kmh": 0.0, "fl_sg_s": 20,
+    "fl_tol_kmh": 10.0, "fl_start_tol_kmh": 10.0,
+    "fl_ver": 2,        # 2 = tolerance 10 / 10 (Thomas 2026-12-30), before 5 / 1
+    # mode "warn": private, once per driver, after the green
+    "fl_warn_text": "START WARNING: %what%. FROM THE NEXT RACE ON: DRIVE THROUGH",
+    "fl_min_s": 1.0, "fl_pace_kmh": 0.0,
     # penalty points per offence into the CLS pool (only with "auto"), 0 = none
     "fl_points": 1, "fl_points_max": 4,
     # driver chat off for the start (2026-11-15 Thomas)
@@ -175,14 +178,15 @@ _INT = ("dt_first", "dt_every", "fcy_incs", "fcy_window_s",
         "blue_repeat_s", "bf_warn_s", "bf_dt_s", "fr_used", "pro_from_lap",
         "cb_every_s", "cb_from_lap", "cb_dt_max_s", "cb_grace_s",
         "fcy_short_laps", "fcy_pit_open_s", "ban_grace_s",
-        "fl_zone3_m", "fl_zone2_m", "fl_free_m", "fl_sg_s",
+        "fl_zone3_m", "fl_zone2_m", "fl_free_m",
         "fl_points", "fl_points_max")
 _SIGNED: tuple = ()
-_FLOAT = ("blue_gap_s", "pro_gap_s", "cb_gap_s", "fl_tol_kmh", "fl_over_kmh",
+_FLOAT = ("blue_gap_s", "pro_gap_s", "cb_gap_s", "fl_tol_kmh",
           "fl_start_tol_kmh", "fl_min_s", "fl_pace_kmh")
 _TEXT = ("otg_text", "sz_text", "nc_text", "nc_back_text", "bf_warn_text", "bf_dt_text",
          "fr_text", "meatball_text", "pro_text", "cb_text", "cb_dt_text",
-         "ban_text", "fl_build_text", "fl_keep_text")
+         "ban_text", "fl_build_text", "fl_keep_text",
+         "fl_warn_text")
 PACELAPS_RETRY_S = 10.0   # short caution: !pacelaps 1 again if no one-to-green
 PACELAPS_TRIES = 12
 PACELAPS_WINDOW_S = 120.0  # ... this long after the pace car's crossing
@@ -207,6 +211,12 @@ def fill(text: str, car) -> str:
     return (str(text or "").replace("%cnr%", str(car.number))
             .replace("%dname%", str(car.driver))
             .replace("%tname%", str(getattr(car, "team", "") or car.driver)))
+
+
+def fill_zone(text: str, car, recs: list) -> str:
+    """Start zone warning: %what% = the driver's cases."""
+    return fill(str(text or "").replace(
+        "%what%", " + ".join(formation.what(r) for r in recs)), car)
 
 
 def fill_pro(text: str, am, pro) -> str:
@@ -338,6 +348,11 @@ def clean(cfg: dict) -> dict:
     out = dict(DEFAULT_CONFIG)
     out.update({k: v for k, v in _migrate(cfg or {}).items()
                 if k in DEFAULT_CONFIG})
+    if cfg and "fl_ver" not in cfg:       # saved before 0.1.57: old tolerances
+        for k, old in (("fl_tol_kmh", 5.0), ("fl_start_tol_kmh", 1.0)):
+            if out[k] == old:
+                out[k] = DEFAULT_CONFIG[k]
+    out["fl_ver"] = DEFAULT_CONFIG["fl_ver"]
     for k in _BOOL:
         out[k] = bool(out[k])
     for k, conv in [(k, int) for k in _INT] + [(k, float) for k in _FLOAT]:
@@ -362,12 +377,9 @@ def clean(cfg: dict) -> dict:
         out["nc_when"] = "grid"
     out["fl_zone2_m"] = min(5000, max(100, out["fl_zone2_m"]))
     out["fl_zone3_m"] = min(10000, max(out["fl_zone2_m"] + 100, out["fl_zone3_m"]))
-    out["fl_over_kmh"] = max(out["fl_over_kmh"], out["fl_tol_kmh"],
-                             out["fl_start_tol_kmh"])
-    out["fl_sg_s"] = min(600, out["fl_sg_s"])
     out["fl_points"] = min(10, out["fl_points"])
     out["fl_points_max"] = min(10, max(out["fl_points"], out["fl_points_max"]))
-    if out["fl_mode"] not in ("sim", "messages", "auto"):
+    if out["fl_mode"] not in ("sim", "messages", "warn", "auto"):
         out["fl_mode"] = "sim"
     return out
 

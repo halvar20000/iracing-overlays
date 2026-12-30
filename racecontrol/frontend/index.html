@@ -57,6 +57,9 @@
             <select id="cover-mode"><option value="bar">bar</option><option value="still">still</option><option value="off">off</option></select></label>
           <button id="cover-place" title="Place and size of the bar in percent of the iRacing picture: x, y, width, height">Bar place</button>
           <button id="cover-test" title="Shows the bar for 6 seconds, nothing is typed">Bar test</button>
+          <button id="ui-small" title="iRacing's interface to its stream size (iRacing's own keys Ctrl + PageDown). Before the stream - it is visible for a moment.">iRacing UI small</button>
+          <button id="ui-normal" title="iRacing's interface back to your normal size (Ctrl + PageUp, as many steps as you counted)">UI normal</button>
+          <button id="ui-steps" title="How many Ctrl + PageUp steps above the smallest size: small, normal">UI steps</button>
           <button id="chat-test" title="Sends '/rc iCASControl chat test' - only the admins see it">Test</button>
         </div>
       </div>
@@ -449,19 +452,21 @@
       <label>what goes out <select id="s-fl_mode">
         <option value="sim">SIMULATION - only in the log, nothing to the drivers</option>
         <option value="messages">messages to the drivers, penalties only logged</option>
-        <option value="auto">messages, zone 1 penalties and CLS penalty points AUTOMATICALLY</option></select></label>
+        <option value="warn">messages + private WARNING to everybody with a wrong speed or place in zone 2 or 1, no penalties</option>
+        <option value="auto">messages, DRIVE THROUGH and CLS penalty points AUTOMATICALLY</option></select></label>
       <label>zone 3 (build the formation) from <input id="s-fl_zone3_m" type="number" min="200" max="10000" step="50"> m before the start line, message:</label>
       <input id="s-fl_build_text" type="text" maxlength="200" class="wide">
       <label>zone 2 (hold it) from <input id="s-fl_zone2_m" type="number" min="100" max="5000" step="50"> m before the start line, message:</label>
       <input id="s-fl_keep_text" type="text" maxlength="200" class="wide">
+      <label>warning (private, 1 minute after the green, one per driver; %what% = his cases):</label>
+      <input id="s-fl_warn_text" type="text" maxlength="200" class="wide">
       <label>zone 4 (free, warm the tyres) = before that, left out when shorter than <input id="s-fl_free_m" type="number" min="0" max="5000" step="50"> m</label>
-      <label>zone 2: pace car speed + <input id="s-fl_tol_kmh" type="number" min="0" max="50" step="0.5"> km/h</label>
-      <label>zone 1 (pace car in until green): pace car speed + <input id="s-fl_start_tol_kmh" type="number" min="0" max="50" step="0.5"> km/h = drive through</label>
+      <label>zone 2: pace car speed +/- <input id="s-fl_tol_kmh" type="number" min="0" max="50" step="0.5"> km/h</label>
+      <label>zone 1 (pace car in until the green flag): pace car speed +/- <input id="s-fl_start_tol_kmh" type="number" min="0" max="50" step="0.5"> km/h</label>
       <label>longer than <input id="s-fl_min_s" type="number" min="0" max="10" step="0.1"> s</label>
-      <label>more than <input id="s-fl_over_kmh" type="number" min="1" max="100" step="1"> km/h over = category 1, in zone 1: stop &amp; go <input id="s-fl_sg_s" type="number" min="0" max="600" step="5"> s</label>
       <label>penalty points into the CLS pool: <input id="s-fl_points" type="number" min="0" max="10" step="1"> per offence (0 = none), at most <input id="s-fl_points_max" type="number" min="1" max="10" step="1"> per driver and race</label>
       <label>fixed pace car speed <input id="s-fl_pace_kmh" type="number" min="0" max="300" step="1"> km/h (0 = measure the pace car)</label>
-      <span class="note">Places: overtaking and closing up into an empty place are only logged. Every case is in the "Formation CSV" above the race log. The drivers' SimHub overlay "CAS Start Zones" uses the standard values (1500 / 750 / 800 m).</span>
+      <span class="note">Checked only in zones 2 and 1 until the green flag: speed (longer than the time above) and place (overtaking, closing up into an empty place). One drive through per car. Every case is in the "Formation CSV" above the race log. The drivers' SimHub overlay "CAS Start Zones" uses the standard values (1500 / 750 / 800 m).</span>
     </fieldset>
     <fieldset><legend><label><input id="s-nc_enabled" type="checkbox"> Driver chat OFF for the start - RC message to everybody, then !nchat (race, or from the qualifying on)</label></legend>
       <label>when <select id="s-nc_when">

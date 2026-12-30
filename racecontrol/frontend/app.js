@@ -458,7 +458,7 @@ function updateStewardToggle() {
         + `${s.fcy_laps > 0 ? `, ${s.fcy_laps} laps` : ''})` : 'off'}`
     + (s.fcy_short ? ` | short caution: ${s.fcy_pitopen ? `pits +${s.fcy_pit_open_s}s, ` : ''}${s.fcy_short_laps} lap(s) from lap 2, wave ${s.fcy_wave}` : '')
     + (s.sz_enabled ? ' | start zone reminder: on' : '')
-    + (s.fl_enabled ? ` | start zones: ${s.fl_zone3_m} / ${s.fl_zone2_m} m, ${{ sim: 'SIMULATION (log only)', messages: 'messages sent, penalties only logged', auto: 'messages + penalties AUTOMATIC' }[s.fl_mode]}` : '')
+    + (s.fl_enabled ? ` | start zones: ${s.fl_zone3_m} / ${s.fl_zone2_m} m, ${{ sim: 'SIMULATION (log only)', messages: 'messages sent, penalties only logged', warn: 'messages + private warnings, NO penalties', auto: 'messages + penalties AUTOMATIC' }[s.fl_mode]}` : '')
     + (s.nc_enabled ? ` | driver chat off ${s.nc_when === 'parade' ? 'at the pace lap' : s.nc_when === 'quali' ? 'from the qualifying' : 'at the grid'}` : '')
     + ` | start ban: ${s.ban_enabled ? `remove after ${s.ban_grace_s}s${s.ban_manual ? ' + ' + s.ban_manual.split(' ').length + ' id(s)' : ''}` : 'off'}`
     + ` | sequencer: ${s.seq_enabled ? (s.sequence || []).length + ' msg' : 'off'}`
@@ -481,9 +481,9 @@ const STEWARD_FIELDS = ['dt_first', 'dt_every', 'fcy_enabled', 'fcy_incs',
   'otg_enabled', 'otg_text', 'sz_enabled', 'sz_text',
   'nc_enabled', 'nc_when', 'nc_text', 'nc_back', 'nc_back_text',
   'ban_enabled', 'ban_grace_s', 'ban_text', 'ban_manual',
-  'fl_enabled', 'fl_mode', 'fl_zone3_m', 'fl_build_text', 'fl_zone2_m', 'fl_keep_text', 'fl_free_m',
-  'fl_tol_kmh', 'fl_over_kmh', 'fl_start_tol_kmh', 'fl_min_s', 'fl_pace_kmh',
-  'fl_sg_s', 'fl_points', 'fl_points_max'];
+  'fl_enabled', 'fl_mode', 'fl_zone3_m', 'fl_build_text', 'fl_zone2_m', 'fl_keep_text', 'fl_warn_text', 'fl_free_m',
+  'fl_tol_kmh', 'fl_start_tol_kmh', 'fl_min_s', 'fl_pace_kmh',
+  'fl_points', 'fl_points_max'];
 function openStewardRules() {
   const s = State.steward || {};
   STEWARD_FIELDS.forEach((k) => {
@@ -1176,6 +1176,23 @@ function wire() {
     send({ action: 'cover_test' });
   });
   $('#cover-test').addEventListener('click', () => send({ action: 'cover_test' }));
+  const uiSteps = () => {
+    const s = (State.chat && State.chat.ui_steps) || {};
+    const v = prompt("Steps above iRacing's smallest interface size: small, normal\n\n"
+      + 'Count once in iRacing: Ctrl + PageDown until it gets no smaller,\n'
+      + 'then Ctrl + PageUp until it is your normal size.',
+      `${s.small || 0}, ${s.normal == null ? '' : s.normal}`);
+    if (v === null) return;
+    const n = v.split(/[,;\s]+/).filter(Boolean).map(Number);
+    if (n.length !== 2 || n.some(x => !Number.isInteger(x) || x < 0 || x > 40)) { alert('2 numbers, e.g. 0, 8'); return; }
+    send({ action: 'ui_size', steps: { small: n[0], normal: n[1] } });
+  };
+  $('#ui-steps').addEventListener('click', uiSteps);
+  $('#ui-small').addEventListener('click', () => send({ action: 'ui_size', size: 'small' }));
+  $('#ui-normal').addEventListener('click', () => {
+    const s = (State.chat && State.chat.ui_steps) || {};
+    if (s.normal == null) uiSteps(); else send({ action: 'ui_size', size: 'normal' });
+  });
   $('#yellow-again').addEventListener('click', () =>
     send({ action: 'command', command: 'pace_deploy', auto: true }));
   $('#yellow-stop').addEventListener('click', () => send({ action: 'caution_stop' }));
