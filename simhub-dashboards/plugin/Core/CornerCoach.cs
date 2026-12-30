@@ -30,6 +30,7 @@ namespace CASCommunity.Core
         public double Length;                // m
         public double LapTime;               // s
         public bool OwnLap;
+        public double BrakeTop;              // own lap: brake pedal (0..1) that is -1 in Pedal, 0 = unknown
         public LapMeta Meta;                 // own lap: setup, fuel, temperature (shown only)
         public double[] V;                   // m/s
         public double[] Pedal;               // -1 full brake .. 0 coast .. +1 full throttle
@@ -178,7 +179,7 @@ namespace CASCommunity.Core
         public string ToJson()
         {
             double[] R(double[] a, int d) => a.Select(x => Math.Round(x, d)).ToArray();
-            return JsonConvert.SerializeObject(new { v = 1, length = Length, lapTime = LapTime, speed = R(V, 2), pedal = R(Pedal, 3), curv = R(Curv, 6), meta = Meta?.ToJson() });
+            return JsonConvert.SerializeObject(new { v = 1, length = Length, lapTime = LapTime, speed = R(V, 2), pedal = R(Pedal, 3), curv = R(Curv, 6), brakeTop = Math.Round(BrakeTop, 3), meta = Meta?.ToJson() });
         }
 
         /// <summary>null when the text is not a usable lap of a track of this length.</summary>
@@ -190,6 +191,7 @@ namespace CASCommunity.Core
                 var p = new SpeedPlan
                 {
                     OwnLap = true, Length = (double)o["length"], LapTime = (double)o["lapTime"],
+                    BrakeTop = (double?)o["brakeTop"] ?? 0,        // laps before 0.13 and copies from CLS have none
                     Meta = LapMeta.FromJson(o["meta"]),
                     V = o["speed"].ToObject<double[]>(), Pedal = o["pedal"].ToObject<double[]>(), Curv = o["curv"].ToObject<double[]>(),
                 };
@@ -368,6 +370,7 @@ namespace CASCommunity.Core
             // deepest red = the hardest this driver brakes, not 100 % pedal travel
             var br = p.Pedal.Where(q => q < -0.05).Select(q => -q).OrderBy(q => q).ToArray();
             double top = br.Length == 0 ? 1 : Math.Max(0.2, br[(int)(br.Length * 0.95)]);
+            p.BrakeTop = br.Length == 0 ? 0 : top;
             for (int i = 0; i < n; i++) if (p.Pedal[i] < 0) p.Pedal[i] = Math.Max(-1, p.Pedal[i] / top);
             p.Pedal = SpeedPlan.Smooth(p.Pedal, 1);
             p.Curv = SpeedPlan.Smooth(SpeedPlan.Smooth(p.Curv, 5), 5);
@@ -381,6 +384,8 @@ namespace CASCommunity.Core
     {
         public double Pedal;             // -1 .. +1
         public double BrakeInM = -1;     // metres to the braking point (-1 = none near)
+        public double BrakeDist = -1;    // the same measured from the car itself (0 = now), for the beeps
+        public double BrakeDepth;        // how hard the plan brakes there (0..1)
         public double TargetKmh;         // speed of the plan at the slowest point of the next / current bend
         public Bend Bend;                // current or next bend
         public double BendM;             // metres to it (0 = in it)
@@ -409,7 +414,11 @@ namespace CASCommunity.Core
             double plan = p.Pedal[i], vPlan = p.V[i];
 
             // 1) where does braking start at THIS speed? A slower car brakes later than the plan.
-            double dist = BrakeDistance(p, i, v);
+            double dist = BrakeDistance(p, i, v, out _);
+            // the ear needs the point itself: from the car, not from 0.3 s ahead (while accelerating the plan is
+            // faster there, which makes the point look later); half a percent slower is still "as fast as the plan"
+            double here = BrakeDistance(p, i0, v * 1.005, out a.BrakeDepth);
+            a.BrakeDist = here < 0 ? -1 : Math.Max(0, here - (Frac(pct) * n - i0) * ds);
             a.BrakeInM = dist < 0 ? -1 : dist + v * LeadSeconds;
             double want = Math.Max(0, plan);
             bool zone = plan < -SpeedPlan.Brk;
@@ -459,8 +468,9 @@ namespace CASCommunity.Core
         }
 
         /// <summary>Metres from cell i to the braking point at speed v (0 = brake now, -1 = none within LookM).</summary>
-        private static double BrakeDistance(SpeedPlan p, int i, double v)
+        private static double BrakeDistance(SpeedPlan p, int i, double v, out double depth)
         {
+            depth = 0;
             int n = p.N, look = Math.Min(n - 1, (int)(LookM / p.Ds));
             double e = v * v;                                  // our v^2 when we arrive there
             for (int o = 0; o < look; o++)
@@ -476,6 +486,7 @@ namespace CASCommunity.Core
                         double dec = Math.Max(4, (p.V[j] * p.V[j] - p.V[z] * p.V[z]) / (2 * w * p.Ds));
                         early = (e - p.V[j] * p.V[j]) / (2 * dec);
                     }
+                    for (int z = j, k = 0; k < n && p.Pedal[z] < -SpeedPlan.Brk; z = (z + 1) % n, k++) depth = Math.Max(depth, -p.Pedal[z]);
                     return Math.Max(0, o * p.Ds - early);
                 }
                 e = Math.Max(25, e + p.V[q] * p.V[q] - p.V[j] * p.V[j]);   // gain / lose what the plan does

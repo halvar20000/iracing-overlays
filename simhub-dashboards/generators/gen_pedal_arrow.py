@@ -3,6 +3,7 @@
   240 x 240 overlay, transparent: ONE arrow for the main screen.
     colour     light .. dark green = a little .. full throttle, white = no throttle,
                light .. deep red = a little .. full brake
+    circle     my real pedals in the same colours: right = it melts into the arrow
     direction  up = straight on, turned = the next bend goes there
     bottom     whose lap the arrow follows: OWN (white), TEAM + name (orange), TRACK MAP (grey)
   Nothing on screen in the pits, on the pace lap, under a caution or in a replay.
@@ -49,11 +50,23 @@ def picture(layers):
     return out.getvalue()
 
 
+
+def circle(x, y, r):
+    k = 4
+    im = Image.new("RGBA", (SIZE * k, SIZE * k), (128, 128, 128, 0))
+    ImageDraw.Draw(im).ellipse(((x - r) * k, (y - r) * k, (x + r) * k, (y + r) * k), fill=(128, 128, 128, 255))
+    out = io.BytesIO()
+    im.resize((SIZE, SIZE), Image.LANCZOS).save(out, "PNG")
+    return out.getvalue()
+
+
 IMAGES = {
     # rim: dark outside, white inside - every colour is readable on asphalt, grass and sky
     "arrow_rim": picture([(12, (10, 12, 16, 215)), (7, (255, 255, 255, 255))]),
     # grey on purpose: SimHub paints it (fill colour); an old SimHub that cannot shows grey, not "white = lift"
     "arrow": picture([(2, (128, 128, 128, 255))]),
+    # my own feet, inside the head of the arrow (turns with it); no edge, so that the same colour disappears
+    "arrow_foot": circle(120, 86, 35),
 }
 
 
@@ -78,6 +91,9 @@ arrow = item("ImageItem", "arrow", 0, 0, SIZE, SIZE, Image="arrow", Stretch=1, A
 for it in (rim, arrow):
     it["Bindings"] = {"Visible": bnd(SHOW, "Visible"), "Rotation": bnd(f"return $prop('{P}Angle')", "Rotation")}
 arrow["Bindings"]["FillColor"] = bnd(f"return $prop('{P}Color')", "FillColor")
+foot = item("ImageItem", "foot", 0, 0, SIZE, SIZE, Image="arrow_foot", Stretch=1, AutoSize=False, UseFillColor=True)
+foot["Bindings"] = {"Visible": bnd(f"{SHOW} && $prop('{P}Circle')", "Visible"), "Rotation": bnd(f"return $prop('{P}Angle')", "Rotation"),
+                    "FillColor": bnd(f"return $prop('{P}FootColor')", "FillColor")}
 hint = item("TextItem", "hint", 190, 0, SIZE, 50, IsTextItem=True, Font="Roboto", FontWeight="Bold", FontSize=17.0,
             Text="", TextColor="#FFFFFFFF", HorizontalAlignment=1, VerticalAlignment=1, TextWrapping=2)
 hint["BackgroundColor"] = "#99101218"
@@ -92,7 +108,7 @@ source = item("TextItem", "source", 219, 0, SIZE, 21, IsTextItem=True, Font="Rob
 source["BackgroundColor"] = "#99101218"
 source["Bindings"] = {"Visible": bnd(f"{SHOW} && !{TIP} && !({HINT[7:]})", "Visible"), "Text": bnd(SOURCE, "Text"),
                       "TextColor": bnd(SOURCE_COL, "TextColor")}
-ITEMS = [rim, arrow, source, hint, tip]
+ITEMS = [rim, arrow, foot, source, hint, tip]
 
 
 def main():

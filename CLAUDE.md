@@ -191,6 +191,14 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 30, 2026, late (plugin 0.13.0 - circle in the pedal arrow + beeps; idea of Johann + Thomas):** NEW
+Core/PedalFoot.cs (pure) + BeepPlayer.cs (System.Media, default sound device). Circle = CAS.Pedal.Foot / FootColor in the
+arrow's colours; within 0.10 of the arrow = exactly its colour, so it disappears. Red is measured against the driver's
+own hardest braking (SpeedPlan.BrakeTop, stored in the lap file; CLS drops that field, then measured: 2nd highest of 12).
+Beeps (OFF by default, brake high / throttle low): 1.0 s, 0.5 s, long ON the point (0.05 s latency = estimate); never against
+the arrow, never two at once. PedalAdvice.BrakeDist is measured from the car: BrakeInM (0.3 s look-ahead) was 0.1-0.4 s
+late. Tests PM / PN / PO, 437. NOT tried in SimHub: circle picture, sound latency, beeps under the engineer's voice.
+
 **December 30, 2026, evening (iCASControl 0.1.58 + plugin 0.12.0 - start zones: every car counts for ITSELF, closing
 up allowed; Andreas + Thomas):** the last car cannot know where the leader is. Checked from the car's OWN 750 m on
 (`_own_zone` / C# `ZoneOf`); messages still by the leader, zone 1 = pace car in, for all. Not "too fast": a gap > 25 m

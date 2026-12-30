@@ -41,6 +41,12 @@ namespace CASCommunity
         public bool PedalOwnLap { get; set; } = true;
         /// <summary>Seconds before the braking point in which green fades to white.</summary>
         public double PedalWarnSeconds { get; set; } = 1.5;
+        /// <summary>Circle inside the arrow: my real pedals.</summary>
+        public bool PedalCircle { get; set; } = true;
+        /// <summary>Beeps before the braking point (high) / the throttle point (low).</summary>
+        public bool PedalBeepBrake { get; set; } = false;
+        public bool PedalBeepGas { get; set; } = false;
+        public double PedalBeepVolume { get; set; } = 60;
         /// <summary>Keep my laps in CLS too (needs the CLS connection): same lap on every PC.</summary>
         public bool PedalCloud { get; set; } = true;
 

@@ -19,8 +19,8 @@ NAME = "CAS-SimHub-Plugin"
 DASHBOARDS = ["CAS Race Control.simhubdash", "CAS Race Control Screen.simhubdash", "CAS Pedal Arrow.simhubdash", "CAS Start Zones.simhubdash"]
 
 # what the plugin's update window says (plain text, one or two sentences) - change it with every version
-NEWS_DE = "CAS Start Zones: Jetzt zählt deine eigene Position. Ab 750 m vor der Startlinie werden dein Platz und dein Tempo geprüft (Pace Car plus / minus 10 km/h), bis zur grünen Flagge. Hast du eine Lücke zum Vordermann, darfst du aufschließen. Das Overlay CAS Start Zones zeigt dir in der Einführungsrunde deine Zone, was dort gilt und ob Platz und Tempo passen. Falls noch nicht geschehen: einmal in dein Overlay-Layout aufnehmen (Dash Studio, Overlays)."
-NEWS_EN = "CAS Start Zones: your own position counts now. From 750 m before the start line your place and speed are checked (pace car plus / minus 10 km/h), until the green flag. If there is a gap to the car ahead, you may close up. On the formation lap the overlay CAS Start Zones shows your zone, its rules and whether your place and speed are right. If you have not done it yet: add it once to your overlay layout (Dash Studio, Overlays)."
+NEWS_DE = "CAS Pedal Arrow: Im Pfeil zeigt jetzt ein Kreis, was deine Füße wirklich machen, in denselben Farben. Ist er nicht zu sehen, passt es genau. Neu sind auch Töne vor dem Bremspunkt (hoch) und vor dem Gasgeben (tief): kurz, kurz, lang, und beim langen Ton geht es los. Die Töne schaltest du auf der Plugin-Seite unter Pedal arrow ein."
+NEWS_EN = "CAS Pedal Arrow: a circle inside the arrow now shows what your feet really do, in the same colours. If you cannot see it, you are spot on. Also new: beeps before the braking point (high) and before the throttle point (low): short, short, long, and the long one means now. Switch the beeps on under Pedal arrow on the plugin page."
 
 README = """CAS Community SimHub plugin {ver}
 ===================================
@@ -47,6 +47,9 @@ Installation:
      Runde (eine pro Strecke + Auto, trocken und nass getrennt). Mit vollem Tank oder
      staerkerem Regen frueher bremsen, als er anzeigt. Unten steht, wessen Runde er folgt:
      OWN = deine, TEAM + Name = Teamkollege (Vorlage aus CLS), TRACK MAP = Streckenkarte.
+     NEU: Der Kreis im Pfeil zeigt deine echten Pedale in denselben Farben. Siehst du ihn nicht,
+     passt es genau. Toene (auf der Plugin-Seite einschalten): kurz, kurz, LANG = jetzt bremsen (hoch)
+     oder jetzt Gas (tief).
   5. Overlay automatisch starten (einmalig): Dash Studio -> Reiter "Overlays" ->
      Overlay-Layout anlegen, "CAS Race Control" hinzufuegen und platzieren, speichern,
      beim Layout den Auto-Start (fuer iRacing) einschalten. Ohne Layout startet
@@ -90,6 +93,9 @@ white = no throttle, red = brake (deeper = more). First from the track map, then
 fastest clean lap (one per track + car, dry and wet separately). With a full tank or in heavier
 rain brake earlier than it shows. Below the arrow: whose lap it follows - OWN = yours,
 TEAM + name = a team mate's (template from CLS), TRACK MAP = calculated from the map.
+NEW: the circle inside the arrow shows your real pedals in the same colours - if you cannot see it, you
+are spot on. Beeps (switch them on on the plugin page): short, short, LONG = brake now (high) or
+throttle now (low).
 Auto start (once): Dash Studio -> "Overlays" tab -> create an overlay layout with
 "CAS Race Control", place it, save, switch the layout's auto start on (for iRacing).
 SimHub never starts an overlay by itself without a layout.

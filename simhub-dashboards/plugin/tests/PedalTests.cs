@@ -221,6 +221,78 @@ static class PedalTests
         }
     }
 
+    /// <summary>The countdown: every real braking zone and every throttle point once, the long beep ON it.</summary>
+    static void Beeps(Action<bool, string> ok, SpeedPlan p, string name)
+    {
+        int n = p.N; var gas = PedalBeeps.GasPoints(p);
+        var brk = new List<int>();
+        for (int i = 0; i < n; i++)
+            if (p.Pedal[i] < -SpeedPlan.Brk && p.Pedal[(i - 1 + n) % n] >= -SpeedPlan.Brk)
+            { double deep = 0; for (int k = i; p.Pedal[k % n] < -SpeedPlan.Brk; k++) deep = Math.Max(deep, -p.Pedal[k % n]); if (deep >= PedalBeeps.Depth) brk.Add(i); }
+        foreach (var (hz, tol) in new[] { (60.0, 0.09), (10.0, 0.16) })
+        {
+            var c = new CornerCoach(); var b = new PedalBeeps(); var got = new List<(Beep B, double T)>(); var at = new double[2 * n];
+            double s = 0, t = 50; int last = -1;
+            while (s < 2 * p.Length - 1)
+            {
+                int cell = (int)(s / p.Ds); double v = p.V[cell % n]; while (last < cell && last < 2 * n - 1) { last++; at[last] = t - (s - last * p.Ds) / v; }
+                double pct = s % p.Length / p.Length;
+                var x = b.Tick(p, c.Advise(p, pct, v, t), pct, v, t, true, true);
+                if (x != Beep.None) got.Add((x, t));
+                s += v / hz; t += 1 / hz;
+            }
+            while (last < 2 * n - 1) at[++last] = t;
+            double from = at[n], to = at[2 * n - 1]; string w = $"{name} {hz} Hz ";
+            foreach (var (now, ready, pts, what) in new[] { (Beep.BrakeNow, Beep.BrakeReady, brk.ToArray(), "brake"), (Beep.GasNow, Beep.GasReady, gas, "gas") })
+            {
+                var want = pts.Select(i => at[n + i]).Where(q => q > from + 1.5 && q < to - 0.5).ToArray();
+                var have = got.Where(q => q.B == now && q.T > from + 1.2 && q.T < to - 0.3).Select(q => q.T + 0.05).ToArray();
+                var miss = want.Where(q => !have.Any(h => Math.Abs(h - q) <= tol)).ToArray(); var extra = have.Where(h => !want.Any(q => Math.Abs(h - q) <= tol)).ToArray();
+                ok(want.Length >= 3 && miss.Length == 0, $"PN1 {w}{what}: {want.Length} points, long beep missing at " + string.Join(" ", miss.Select(q => $"{q - from:0.00}")));
+                ok(extra.Length == 0, $"PN2 {w}{what}: beep without a point at " + string.Join(" ", extra.Select(q => $"{q - from:0.00}")));
+                int two = want.Count(q => got.Count(g => g.B == ready && g.T > q - 1.2 && g.T < q - 0.3) == 2);
+                Console.WriteLine($"  beeps {w}{what}: {want.Length} points, {two} with the full countdown");
+                if (what == "brake") ok(two >= want.Length * 0.6, $"PN3 {w}full countdown for most: {two} of {want.Length}");
+            }
+            ok(got.Zip(got.Skip(1), (x, y) => y.T - x.T).All(d => d > 0.25), "PN4 " + w + "never two at once");
+        }
+        // 8 % slower than the plan: later or no braking point, but no beep while the arrow is green
+        {
+            var c = new CornerCoach(); var b = new PedalBeeps(); double s = 0, t = 0, v = p.V[0]; int bad = 0, nows = 0; var ahead = new List<double>(); double beep = -9;
+            while (s < p.Length)
+            {
+                double pct = s / p.Length; var a = c.Advise(p, pct, v, t); var x = b.Tick(p, a, pct, v, t, true, false);
+                if (beep >= 0 && t > beep + 0.05) { if (a.Pedal > 0.3) bad++; beep = -9; }
+                if (x == Beep.BrakeNow) { nows++; beep = t; }
+                v = Math.Max(3, v + ((a.Pedal > 0 ? a.Pedal * 6 : a.Pedal * 9) - 0.0007 * v * v) / 60); s += v / 60; t += 1 / 60.0;
+            }
+            ok(nows >= 3 && bad == 0, $"PN5 {name} weaker car: {nows} long beeps, {bad} while the arrow says throttle");
+        }
+    }
+
+    /// <summary>The circle in the arrow and the sounds.</summary>
+    static void Foot(Action<bool, string> ok)
+    {
+        ok(PedalFoot.Color(1, 1) == CornerCoach.Color(1) && PedalFoot.Color(0.93, 1) == CornerCoach.Color(1), "PM1 full throttle as asked: the circle disappears");
+        ok(PedalFoot.Color(0.5, 1) == CornerCoach.Color(0.5) && PedalFoot.Color(0.5, 1) != CornerCoach.Color(1), "PM2 half throttle: lighter than the arrow");
+        ok(PedalFoot.Color(-0.6, -1) == CornerCoach.Color(-0.6) && PedalFoot.Color(1, -1) == CornerCoach.Color(1), "PM3 too little brake: lighter; throttle instead of brake: green");
+        var f = new PedalFoot();
+        ok(f.Pedal(1, 0, 0) == 1 && f.Pedal(0.4, 0.5, 0) == -0.5 && f.Pedal(0, 0, 0) == 0, "PM4 the brake wins over the blip");
+        ok(f.Pedal(0, 0.7, 0.7) == -1 && Math.Abs(f.Pedal(0, 0.35, 0.7) + 0.5) < 1e-9, "PM5 the hardest braking of my lap = deepest red");
+        var g = new PedalFoot(); foreach (var x in new[] { 0.6, 0.62, 0.95, 0.61 }) { g.Pedal(0, x, 0); g.Pedal(1, 0, 0); }
+        ok(Math.Abs(g.Top(0) - 0.62) < 1e-9, "PM6 without an own lap: measured, one stamp on the pedal does not count: " + g.Top(0));
+        var r = new LapRecorder(); SpeedPlan lap = null; double L = 4000, s = 3900, t = 0;
+        while (lap == null && t < 200) { s += 50 / 60.0; t += 1 / 60.0; if (s >= L) s -= L; bool br = s > 1000 && s < 1200; lap = r.Add(s / L, t, 50, br ? 0 : 1, br ? 0.7 : 0, 0, true, false, L); }
+        ok(lap != null && Math.Abs(lap.BrakeTop - 0.7) < 0.01 && lap.Pedal.Min() < -0.99, "PM7 the lap knows its hardest braking: " + lap?.BrakeTop);
+        var o = Newtonsoft.Json.Linq.JObject.Parse(lap.ToJson()); ok(Math.Abs(SpeedPlan.FromJson(lap.ToJson(), L).BrakeTop - 0.7) < 0.01, "PM8 stored + read back");
+        o.Remove("brakeTop"); ok(SpeedPlan.FromJson(o.ToString(), L)?.BrakeTop == 0, "PM9 a lap of 0.12 still loads");
+        var w = PedalBeeps.Wav(Beep.BrakeNow, 60);
+        int Peak(byte[] q) => Enumerable.Range(22, (q.Length - 44) / 2).Max(i => Math.Abs((int)BitConverter.ToInt16(q, 2 * i)));
+        ok(System.Text.Encoding.ASCII.GetString(w, 0, 4) == "RIFF" && BitConverter.ToInt32(w, 4) == w.Length - 8 && BitConverter.ToInt32(w, 40) == w.Length - 44, "PO1 a proper WAV");
+        ok(Peak(w) > 5000 && Peak(PedalBeeps.Wav(Beep.BrakeNow, 100)) < 32767 && Peak(PedalBeeps.Wav(Beep.GasNow, 20)) < Peak(w) / 4, "PO2 volume, no clipping");
+        var dump = Environment.GetEnvironmentVariable("PEDAL_WAV"); if (!string.IsNullOrEmpty(dump)) foreach (Beep b in Enum.GetValues(typeof(Beep))) if (b != Beep.None) File.WriteAllBytes(Path.Combine(dump, b + ".wav"), PedalBeeps.Wav(b, 60));
+    }
+
     static void Update(Action<bool, string> ok)
     {
         string J(string v, string sha) => "{\"version\":\"" + v + "\",\"sha256\":\"" + sha + "\",\"de\":\"neu\"}";
@@ -263,6 +335,7 @@ static class PedalTests
             ok(k != null, "PB " + f + " loads: " + note); if (k == null) continue;
             var p = SpeedPlan.FromMap(k, L, est);
             Tips(ok, p, f);
+            Beeps(ok, p, f);
             ok(Math.Abs(p.LapTime - est) < 0.3, $"PB {f} plan {p.LapTime:0.0} = estimate {est}");
             foreach (var hz in new[] { 60.0, 10.0 })
             {
@@ -282,6 +355,7 @@ r.Lap.UseBendsOf(p);
             }
         }
 
+        Foot(ok);
         // the approach to one braking point: full green -> lighter -> white -> red, monotonic
         {
             var p = SpeedPlan.FromMap(Map("monza_full", 5793, out var L, out _), L, 107.5);

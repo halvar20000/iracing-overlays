@@ -18,6 +18,8 @@ namespace CASCommunity
     /// Properties (CAS.Pedal.*):
     ///   Show       bool    driving on the circuit, green, and a plan for this track
     ///   Color      #AARRGGBB   Angle  degrees (0 up, + right)   Value  -100 .. 100
+    ///   Foot       -100 .. 100, FootColor #AARRGGBB   my real pedals, same scale and colours as the arrow (circle in it)
+    ///   Circle     bool    show the circle (setting)
     ///   BrakeInM   m to the braking point at my speed (-1 = none near)
     ///   Bend / BendDir / BendM / BendKmh   next (or current) bend
     ///   Source     "own lap 1:47.312" | "track map" | ""      Hint  why there is no arrow yet, or what became of the last lap (6 s)
@@ -38,6 +40,9 @@ namespace CASCommunity
         private readonly EngineerVoice _voice = new EngineerVoice();
         private string _engineer = "";
         private readonly CornerTips _tips = new CornerTips();
+        private readonly PedalFoot _foot = new PedalFoot();
+        private readonly PedalBeeps _beeps = new PedalBeeps();
+        private readonly BeepPlayer _sound = new BeepPlayer();
         private bool _race;
         private string _key = "", _track = "", _mapNote = "";
         private double _length, _est;
@@ -66,6 +71,9 @@ namespace CASCommunity
             p.AddProp("CAS.Pedal.Color", "#FFFFFFFF");
             p.AddProp("CAS.Pedal.Angle", 0.0);
             p.AddProp("CAS.Pedal.Value", 0);
+            p.AddProp("CAS.Pedal.Foot", 0);
+            p.AddProp("CAS.Pedal.FootColor", "#FFFFFFFF");
+            p.AddProp("CAS.Pedal.Circle", false);
             p.AddProp("CAS.Pedal.BrakeInM", -1);
             p.AddProp("CAS.Pedal.Bend", 0);
             p.AddProp("CAS.Pedal.BendDir", "");
@@ -80,7 +88,7 @@ namespace CASCommunity
             p.AddProp("CAS.Engineer.Tip", "");
         }
 
-        public void Reset() { _rec.Reset(); _coach.Reset(); _tips.Break(); }
+        public void Reset() { _rec.Reset(); _coach.Reset(); _tips.Break(); _beeps.Reset(); }
 
         /// <summary>Settings page: drop the stored lap of this track + car.</summary>
         public void Forget() => _forget = true;
@@ -93,6 +101,7 @@ namespace CASCommunity
                  + (_own?.Meta != null ? "\n  driven with: " + _own.Meta.Text() + "\n  now:         " + _now.Text() : "")
                  + (_tpl != null ? "\n  TEMPLATE: " + _tplName + " " + Fmt(_tpl.LapTime) + (_tpl.Meta != null ? " (" + _tpl.Meta.Text() + ")" : "") + " - the arrow follows this lap" : "")
                  + (_cloud != "" ? "\n  CLS: " + _cloud : "")
+                 + (_sound.Status != "" ? "\n" + _sound.Status : "")
                  + (_lastLap != "" ? "\nlast lap: " + _lastLap : "")
                  + "\nthis lap: " + (_rec.Recording ? "being recorded"
                      : _rec.Note != "" ? "does not count (" + _rec.Note + "), next one from the start/finish line"
@@ -152,11 +161,16 @@ namespace CASCommunity
             p.SetProp("CAS.Pedal.Cloud", _cloud);
             p.SetProp("CAS.Pedal.Source", plan == null ? "" : plan == _tpl ? _tplName + " " + Fmt(plan.LapTime) : plan.OwnLap ? "own lap " + Fmt(plan.LapTime) : "track map");
             p.SetProp("CAS.Pedal.Template", _tpl != null ? _tplName : "");
-            if (!show) { _coach.Reset(); return; }
+            double foot = _foot.Pedal(raw.TelDouble("Throttle", 0), raw.TelDouble("Brake", 0), _own?.BrakeTop ?? 0);
+            p.SetProp("CAS.Pedal.Circle", s.PedalCircle);
+            if (!show) { _coach.Reset(); _beeps.Reset(); return; }
 
             _coach.WarnSeconds = p.Settings.PedalWarnSeconds;
             var a = _coach.Advise(plan, pct, v, t);
             p.SetProp("CAS.Pedal.Color", CornerCoach.Color(a.Pedal));
+            p.SetProp("CAS.Pedal.Foot", (int)Math.Round(foot * 100));
+            p.SetProp("CAS.Pedal.FootColor", PedalFoot.Color(foot, a.Pedal));
+            if (s.PedalBeepBrake || s.PedalBeepGas) _sound.Play(_beeps.Tick(plan, a, pct, v, t, s.PedalBeepBrake, s.PedalBeepGas), s.PedalBeepVolume);
             p.SetProp("CAS.Pedal.Angle", Math.Round(a.Angle, 1));
             p.SetProp("CAS.Pedal.Value", (int)Math.Round(a.Pedal * 100));
             p.SetProp("CAS.Pedal.BrakeInM", (int)Math.Round(a.BrakeInM));
@@ -248,7 +262,14 @@ namespace CASCommunity
         public string EngineerStatus() => (_tips.Count > 0 ? _tips.Count + " corner(s) with a tip\n" : "") + (_engineer != "" ? _engineer : "nothing said yet - needs a stored lap, then every clean lap")
                                           + (_voice.Status != "" ? "\n" + _voice.Status : "");
 
-        public void Stop() => _voice.Dispose();
+        /// <summary>Settings page: braking countdown, then the one for the throttle.</summary>
+        public void TestBeeps(PluginSettings s) => Task.Run(async () =>
+        {
+            foreach (var b in new[] { Beep.BrakeReady, Beep.BrakeReady, Beep.BrakeNow, Beep.None, Beep.GasReady, Beep.GasReady, Beep.GasNow })
+            { _sound.Play(b, s.PedalBeepVolume); await Task.Delay(500).ConfigureAwait(false); }
+        });
+
+        public void Stop() { _voice.Dispose(); _sound.Dispose(); }
 
         private void Take(SpeedPlan lap)
         {
