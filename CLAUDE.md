@@ -191,6 +191,13 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 30, 2026, night (plugin 0.14.1 - coaching quiet; CLS 2.98.0 braking zones; Thomas):** NEW Core/CoachGate.cs:
+tips, engineer voice and beeps are silent on the lap out of the pits (until the next line crossing after more than half a lap)
+and from the chequered flag bit (SessionFlags 0x1) or cool-down to the end of the session; NOT at SessionState 5 (= clock run
+out, the last lap is still driven). Grid / pace lap ends "out lap". Arrow + delta stay. Tests PR1-16, 529. When the flag bit
+comes for a car still on its last lap is UNCHECKED in iRacing. CLS /simhub/laps/view shows the braking zones of a lap
+(src/lib/brake-zones.ts there; same reasons as LapEngineer.cs - change both) and keeps "time" + "brakeTop" now.
+
 **December 30, 2026, night (plugin 0.14.0 - overlay "CAS Live Delta"):** NEW Core/LapDelta.cs + generators/gen_live_delta.py
 (360 x 112, CAS.Delta.*): time against the pedal arrow's reference (template, else own best), bar full at DeltaRange 1 s, trend
 over 1 s, 6 s "LAST LAP". Laps now store their TIMES (SpeedPlan.T, "time" in the lap file): speed / track length alone is wrong

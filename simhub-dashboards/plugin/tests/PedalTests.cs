@@ -419,6 +419,7 @@ r.Lap.UseBendsOf(p);
         }
 
         Foot(ok);
+        Gate(ok);
         // the approach to one braking point: full green -> lighter -> white -> red, monotonic
         {
             var p = SpeedPlan.FromMap(Map("monza_full", 5793, out var L, out _), L, 107.5);
@@ -460,5 +461,29 @@ r.Lap.UseBendsOf(p);
             Cloud(ok, good);
 
         }
+    }
+
+    // coaching keeps quiet on the out lap and after the chequered flag
+    static void Gate(Action<bool, string> ok)
+    {
+        CoachGate g = null; double t = 0, pct = 0; int state = 4, flags = 0, ses = 0;
+        void Run(double laps, bool pit = false, bool car = true) { for (double d = 0; d < laps; d += 0.002) { pct = (pct + 0.002) % 1; t += 0.2; g.Add(ses, state, flags, car, pit, pct, t); } }
+        void New(double at) { g = new CoachGate(); t = 100; pct = at; state = 4; flags = 0; ses = 0; }
+        New(0.95); Run(0.1, true); ok(g.Quiet && g.Why == "out lap", "PR1 quiet in the pits");
+        Run(0.9); ok(g.Quiet, "PR2 quiet on the whole out lap (exit behind the line)");
+        Run(0.1); ok(!g.Quiet, "PR3 coaching from the first flying lap on");
+        Run(3); ok(!g.Quiet, "PR4 and on every lap after it");
+        New(0.85); Run(0.05, true); Run(0.2); ok(g.Quiet, "PR5 pit exit before the line: the crossing right after it does not end the out lap");
+        Run(0.95); ok(!g.Quiet, "PR6 the next one does");
+        Run(0.02, true); ok(g.Quiet, "PR7 quiet again after a stop"); 
+        Run(0.4, false, false); Run(0.3); ok(g.Quiet, "PR8 back from the garage = out lap");
+        New(0.98); g.Add(0, 1, 0, false, false, -1, t); state = 1; Run(0.004); state = 3; Run(0.99); state = 4; Run(0.03); ok(!g.Quiet, "PR9 the first race lap from the grid is no out lap");
+        New(0.5); Run(1); ok(!g.Quiet, "PR10 plugin started in the middle of a lap");
+        state = 5; Run(0.4); ok(!g.Quiet, "PR11 clock run out, last lap still to drive: coaching goes on");
+        flags = 1; Run(0.01); ok(g.Quiet && g.Why == "chequered flag", "PR12 quiet with the chequered flag");
+        flags = 0; Run(1.5); ok(g.Quiet, "PR13 stays quiet when the flag bit goes off");
+        ses = 1; t = 10; state = 4; Run(0.01, true); Run(1.1); ok(!g.Quiet, "PR14 the next session begins fresh");
+        t = 1; Run(0.1); ok(!g.Quiet, "PR15 clock set back");
+        New(0.2); state = 6; Run(0.01); ok(g.Quiet, "PR16 cool-down without a flag bit");
     }
 }

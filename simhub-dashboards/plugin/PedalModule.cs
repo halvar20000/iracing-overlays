@@ -30,6 +30,8 @@ namespace CASCommunity
     ///   Text, Color, Bar (-1 .. 1, + = behind), Trend (1 gaining, -1 losing), Ref (line below), Predicted (s, lap time)
     /// CAS.Engineer.Text   the race engineer's report of the last lap
     /// CAS.Engineer.Tip    short tip while a corner is coming up ("10 m later braking"), else ""
+    /// Coaching (tips, voice, beeps) is quiet on the lap out of the pits and after the chequered flag (Core/CoachGate.cs);
+    /// the arrow and the delta stay.
     /// </summary>
     public class PedalModule : IProModule
     {
@@ -46,6 +48,7 @@ namespace CASCommunity
         private readonly PedalBeeps _beeps = new PedalBeeps();
         private readonly BeepPlayer _sound = new BeepPlayer();
         private readonly LapDelta _delta = new LapDelta();
+        private readonly CoachGate _gate = new CoachGate();
         private bool _race;
         private string _key = "", _track = "", _mapNote = "";
         private double _length, _est;
@@ -114,6 +117,7 @@ namespace CASCommunity
                  + (_cloud != "" ? "\n  CLS: " + _cloud : "")
                  + (_sound.Status != "" ? "\n" + _sound.Status : "")
                  + (_lastLap != "" ? "\nlast lap: " + _lastLap : "")
+                 + (_gate.Quiet ? "\ncoaching quiet: " + _gate.Why : "")
                  + "\nthis lap: " + (_rec.Recording ? "being recorded"
                      : _rec.Note != "" ? "does not count (" + _rec.Note + "), next one from the start/finish line"
                      : "waiting for the start/finish line");
@@ -134,6 +138,11 @@ namespace CASCommunity
             double t = raw.TelDouble("SessionTime", -1), v = raw.TelDouble("Speed", 0), pct = raw.TelDouble("LapDistPct", -1);
             bool driving = raw.TelBool("IsOnTrack") && !raw.TelBool("OnPitRoad") && !raw.TelBool("IsReplayPlaying") && pct >= 0 && t >= 0;
 
+            int flags = raw.TelInt("SessionFlags", 0), state = raw.TelInt("SessionState", 4);
+            // no coaching on the lap out of the pits and after the chequered flag (a replay changes nothing)
+            if (!raw.TelBool("IsReplayPlaying") && t >= 0)
+                _gate.Add(raw.TelInt("SessionNum", 0), state, flags, raw.TelBool("IsOnTrack"), raw.TelBool("OnPitRoad"), pct, t);
+
             int me = raw.PlayerCarIdx();
             int[] surf = raw.TelIntArray("CarIdxTrackSurface");
             bool off = me >= 0 && me < surf.Length && surf[me] == 0;
@@ -148,7 +157,6 @@ namespace CASCommunity
             if (_rec.Recording && (lap != null || !was)) _start = Conditions(p, raw);     // a new lap begins
 
             // no advice behind the pace car, on the pace lap or under a full course caution
-            int flags = raw.TelInt("SessionFlags", 0), state = raw.TelInt("SessionState", 4);
             bool racing = state >= 4 && (flags & 0xC000) == 0;
 
             Delta(p, driving && racing && _length > 200, t);
@@ -156,7 +164,7 @@ namespace CASCommunity
             // the tips for the corners
             var s = p.Settings;
             string tip = "";
-            if (TipsOn(s) && driving && racing && !off)
+            if (TipsOn(s) && driving && racing && !off && !_gate.Quiet)
             {
                 string words = _tips.Tick(pct, v, raw.TelDouble("Throttle", 0), raw.TelDouble("Brake", 0), t, EngineerVoice.Lang(s.EngineerLang) == "de");
                 if (words != "" && s.EngineerVoice) _voice.Speak(words, EngineerVoice.Lang(s.EngineerLang), (int)s.EngineerVolume);
@@ -184,7 +192,8 @@ namespace CASCommunity
             p.SetProp("CAS.Pedal.Color", CornerCoach.Color(a.Pedal));
             p.SetProp("CAS.Pedal.Foot", (int)Math.Round(foot * 100));
             p.SetProp("CAS.Pedal.FootColor", PedalFoot.Color(foot, a.Pedal));
-            if (s.PedalBeepBrake || s.PedalBeepGas) _sound.Play(_beeps.Tick(plan, a, pct, v, t, s.PedalBeepBrake, s.PedalBeepGas), s.PedalBeepVolume);
+            if (_gate.Quiet) _beeps.Reset();
+            else if (s.PedalBeepBrake || s.PedalBeepGas) _sound.Play(_beeps.Tick(plan, a, pct, v, t, s.PedalBeepBrake, s.PedalBeepGas), s.PedalBeepVolume);
             p.SetProp("CAS.Pedal.Angle", Math.Round(a.Angle, 1));
             p.SetProp("CAS.Pedal.Value", (int)Math.Round(a.Pedal * 100));
             p.SetProp("CAS.Pedal.BrakeInM", (int)Math.Round(a.BrakeInM));
@@ -280,8 +289,8 @@ namespace CASCommunity
             p.SetProp("CAS.Engineer.Text", _engineer);
             // with the tips on: one sentence about the lap, spoken by Tick() when no tip is due
             string line = LapEngineer.SayLap(r, lap, name, _own == null || lap.LapTime < _own.LapTime, lang == "de");
-            if (TipsOn(p.Settings)) _tips.Learn(r, lap, line, t);
-            else if (p.Settings.EngineerVoice) _voice.Speak(_race ? line : text, lang, (int)p.Settings.EngineerVolume);
+            if (TipsOn(p.Settings)) _tips.Learn(r, lap, _gate.Quiet ? "" : line, t);
+            else if (p.Settings.EngineerVoice && !_gate.Quiet) _voice.Speak(_race ? line : text, lang, (int)p.Settings.EngineerVolume);
         }
 
         /// <summary>Settings page.</summary>

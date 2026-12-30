@@ -59,7 +59,7 @@ simhub-dashboards/
 │   ├── tests/                  # dotnet run (offline) / dotnet run -- --live (CLS)
 │   ├── refs/                   # (gitignored) copy of the SimHub folder for off-PC builds
 │   ├── SectorModule.cs         # live S1/S2/S3 sector timing
-│   ├── PedalModule.cs          # pedal arrow (CAS.Pedal.*), logic in Core/CornerCoach.cs; race engineer: Core/LapEngineer.cs + EngineerVoice.cs
+│   ├── PedalModule.cs          # pedal arrow (CAS.Pedal.*), logic in Core/CornerCoach.cs; race engineer: Core/LapEngineer.cs + EngineerVoice.cs, quiet on out laps / after the flag: Core/CoachGate.cs
 │   ├── StartZoneModule.cs      # start zones of the formation lap (CAS.Zone.*), logic in Core/StartZones.cs = iCAS racecontrol/backend/formation.py
 │   ├── tools/                  # TrackSync: track maps vs race logs -> Assets/track_sync.json
 │   ├── AssemblyInfo.cs

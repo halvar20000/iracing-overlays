@@ -19,8 +19,8 @@ NAME = "CAS-SimHub-Plugin"
 DASHBOARDS = ["CAS Race Control.simhubdash", "CAS Race Control Screen.simhubdash", "CAS Pedal Arrow.simhubdash", "CAS Live Delta.simhubdash", "CAS Start Zones.simhubdash"]
 
 # what the plugin's update window says (plain text, one or two sentences) - change it with every version
-NEWS_DE = "Neues Overlay CAS Live Delta: Du siehst beim Fahren laufend, wie viel Zeit du gegenüber deiner besten Runde oder der Runde eines Teamkollegen gewinnst (grün) oder verlierst (rot). Bitte einmal in dein Overlay-Layout aufnehmen (Dash Studio, Overlays). Bei Runden aus älteren Versionen ist die Anzeige erst nach einer sauberen Runde ganz genau."
-NEWS_EN = "New overlay CAS Live Delta: while driving you see how much time you gain (green) or lose (red) against your best lap or a team mate's lap. Please add it once to your overlay layout (Dash Studio, Overlays). With laps stored by older versions it is fully accurate after one clean lap."
+NEWS_DE = "Tipps, Stimme und Töne sind jetzt still in der Runde aus der Box und ab der schwarz-weiß karierten Flagge. Seit 0.14: Neues Overlay CAS Live Delta: Du siehst beim Fahren laufend, wie viel Zeit du gegenüber deiner besten Runde oder der Runde eines Teamkollegen gewinnst (grün) oder verlierst (rot). Bitte einmal in dein Overlay-Layout aufnehmen (Dash Studio, Overlays). Bei Runden aus älteren Versionen ist die Anzeige erst nach einer sauberen Runde ganz genau."
+NEWS_EN = "Tips, voice and beeps now keep quiet on the lap out of the pits and after the chequered flag. Since 0.14: new overlay CAS Live Delta: while driving you see how much time you gain (green) or lose (red) against your best lap or a team mate's lap. Please add it once to your overlay layout (Dash Studio, Overlays). With laps stored by older versions it is fully accurate after one clean lap."
 
 README = """CAS Community SimHub plugin {ver}
 ===================================
