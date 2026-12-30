@@ -417,8 +417,10 @@ noch einmal, wenn das Feld im letzten Viertel der Runde ist.
 ### Startzonen: Einführungsrunde + fliegender Start (eine Klasse)
 
 In den Rules das Häkchen **Start zones** setzen (anfangs aus, gilt je Profil). Die
-Zonen zählen in Metern **rückwärts bis zur Startlinie** und beginnen für alle, wenn der
-**Führende** dort ist. So passen sie auch bei verkürzter Einführungsrunde.
+Zonen zählen in Metern **rückwärts bis zur Startlinie**, so passen sie auch bei
+verkürzter Einführungsrunde. **Jeder zählt für sich (ab 0.1.58):** Geprüft wird ein Auto,
+sobald es selbst 750 m vor der Linie ist. Nur die zwei Meldungen an alle gehen raus, wenn
+der Führende dort ist.
 
 | Zone | Beginn | Was gilt |
 |---|---|---|
@@ -431,6 +433,9 @@ Zonen zählen in Metern **rückwärts bis zur Startlinie** und beginnen für all
 
 - **Tempo:** Pace Car ± 10 km/h (einstellbar). Mehr als 1 s darüber oder darunter = Verstoß.
   Wer hinter einem langsamen Auto festhängt oder sich gedreht hat, ist nicht „zu langsam“.
+- **Aufschließen ist erlaubt (ab 0.1.58):** Wer mehr als 25 m Lücke nach vorn hat, darf
+  schneller fahren und hat danach 2 s zum Bremsen. Wer nur hinter Autos herfährt, die selbst
+  zu schnell sind, bekommt nichts. Es zählt der, der damit angefangen hat.
 - **Platz:** an einem Auto aus einer vorderen Reihe vorbeigefahren oder in einen leeren
   Platz aufgeschlossen = Verstoß.
 - **Strafe:** ein Drive Through je Auto, egal wie viele Verstöße.

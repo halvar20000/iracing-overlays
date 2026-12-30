@@ -1,9 +1,13 @@
 """Formation lap + rolling start in four zones (0.1.48, league rulebook, single
 class; zones agreed 2026-12-28).
 
-The zones count BACKWARDS in metres to the start/finish line and begin for the
-whole field when the LEADER gets there - so a shortened formation lap (Le Mans,
+The zones count BACKWARDS in metres to the start/finish line - so a shortened formation lap (Le Mans,
 Motegi, Monza: the grid is far round the lap) works like a full one:
+
+Every car counts for ITSELF (0.1.58, Andreas + Thomas 2026-12-30: the last one
+cannot know where the leader is): checked from ``fl_zone2_m`` before the line on
+by its own distance.  Only the two messages go out by the leader's position, and
+zone 1 is one moment for all.
 
   4  the rest           single file, speed free, warm the tyres.  Left out when
                         it would be shorter than ``fl_free_m`` (800 m)
@@ -15,7 +19,10 @@ Motegi, Monza: the grid is far round the lap) works like a full one:
 
 Checked in zones 2 + 1 only (Thomas, 2026-12-30): speed = pace car +- 10 km/h
 (``fl_tol_kmh`` / ``fl_start_tol_kmh``) for more than 1 s, and the place.  Every
-case = drive through, one per car.  Too slow is nobody who is held up by a slow
+case = drive through, one per car.  Too fast is nobody who closes a gap of more
+than CLOSE_UP_M (+ CLOSE_UP_S to brake) or only follows cars that are too fast
+themselves: the one who began it counts.  The pace car's speed is looked up as
+long ago as the car is behind the leader.  Too slow is nobody who is held up by a slow
 car ahead or has lost his place.
 
 Places: the grid is read from the standing field at the start of the formation
@@ -59,6 +66,9 @@ REF_S = 8.0               # zone 2: the pace car's best of the last ... s
 REF_LEAVE_S = 15.0        # zone 1: its speed in the last ... s on the track
 LOW_S = 20.0              # too slow: below its slowest of the last ... s (the
                           # end of the field is that far behind, in the bend)
+CLOSE_UP_M = 25.0         # more than this to the next car ahead = may close up
+CLOSE_UP_S = 2.0          # ... and has this long to brake again
+LAG_MAX_S = 60.0          # the end of the field is at most this far behind
 HELD_UP_M = 40.0          # a slow car this close ahead = not his fault
 GREEN = 0x4               # SessionFlags; comes ~0.5 s before SessionState racing
 GONE_S = 0.5              # pace car off the track this long = it is in
@@ -184,13 +194,17 @@ class Grid:
 
     def front(self, pcts: dict) -> Optional[float]:
         """Lap position of the leader: the first row still in its place."""
+        i = self.leader(pcts)
+        return None if i is None else pcts[i]
+
+    def leader(self, pcts: dict) -> Optional[int]:
         cars = [i for i in pcts if i in self.rows and i not in self.lost] \
             or [i for i in pcts if i in self.rows]
         if not cars:
             return None
         top = min(self.rows[i] for i in cars)
-        return pcts[max((i for i in cars if self.rows[i] == top),
-                        key=lambda i: self._m.get(i, -1e9))]
+        return max((i for i in cars if self.rows[i] == top),
+                   key=lambda i: self._m.get(i, -1e9))
 
     def update(self, t: float, pcts: dict, speeds: dict,
                ref: Optional[float], zone: int) -> list[tuple[int, str]]:
@@ -268,7 +282,8 @@ class FormationWatch:
         self._no_free = False
         self._otg_seen = False
         self._speed = Speed()
-        self._pace: deque = deque(maxlen=400)   # (t, km/h) while on track
+        self._pace: deque = deque(maxlen=1500)  # (t, km/h) while on track
+        self._gap_t: dict[int, float] = {}      # last time with a gap ahead
         self._pace_seen = False
         self._gone: Optional[float] = None
         self.ref: Optional[float] = None        # zone 1 reference
@@ -368,20 +383,30 @@ class FormationWatch:
             out.append({"type": "formation_noref"})
         speeds = {i: self._speed.add(i, t, c.lap_dist_pct, length)
                   for i, c in by_idx.items()}
+        lead = self.grid.leader(pcts)
+        behind = {i: max(0.0, self.grid.ahead(lead, i)) for i in pcts}
+        own = {i: self._own_zone(self.to_go + self.grid.ahead(lead, i), rules)
+               if last_lap else 4 for i in pcts}
+        for i in pcts:
+            if self._gap(i, pcts) > CLOSE_UP_M:
+                self._gap_t[i] = t
         for i, c in by_idx.items():
             v = speeds[i]
-            if self.zone not in (2, 1) or ref is None:
+            if own[i] not in (2, 1) or ref is None:
+                out += self._close(i, state, rules)
                 continue
+            top, least = self._for_car(rules, t, behind[i], ref, low)
             if v is None:
                 out += self._close(i, state, rules)
                 continue
             tol = self._tolerance(rules)
-            bad = "speed" if v > ref + tol else ""
-            if low is not None and v < low - tol and i not in self.grid.lost \
-                    and not self._held_up(i, speeds, low - tol):
+            bad = "speed" if v > top + tol and not self._may_be_fast(
+                i, speeds, top + tol, t) else ""
+            if least is not None and v < least - tol and i not in self.grid.lost \
+                    and not self._held_up(i, speeds, least - tol):
                 bad = "slow"
-            out += self._check(c, v, bad, ref if bad != "slow" else low, tol, t,
-                               state, rules)
+            out += self._check(c, v, bad, top if bad != "slow" else least, tol, t,
+                               state, rules, own[i])
         for idx in [i for i in self._open if i not in by_idx]:
             out += self._close(idx, state, rules)
 
@@ -398,8 +423,7 @@ class FormationWatch:
                 self._told_lost.add(i)
                 out.append({"type": "formation_lost", "car": state.cars[i],
                             "why": why})
-        if self.zone in (2, 1):
-            out += self._places(pcts, by_idx, t, state, rules)
+        out += self._places(pcts, by_idx, t, state, rules, own)
         out += self._iracing_slots(cars)
         return out
 
@@ -422,6 +446,10 @@ class FormationWatch:
         if self.to_go <= rules["fl_zone2_m"]:
             return 2
         return 3 if self._no_free or self.to_go <= rules["fl_zone3_m"] else 4
+
+    def _own_zone(self, to_go: float, rules: dict) -> int:
+        """2 or 1 = this car is checked; 3 = not yet."""
+        return 3 if to_go > rules["fl_zone2_m"] else 1 if self.zone == 1 else 2
 
     def _last_lap(self, state) -> bool:
         """iRacing flies one-to-green on the last pace lap.  Never seen =
@@ -472,6 +500,30 @@ class FormationWatch:
             return float(rules["fl_pace_kmh"])
         return min((v for (ts, v) in self._pace if t - ts <= LOW_S), default=None)
 
+    def _for_car(self, rules: dict, t: float, behind: float, ref: float,
+                 low: Optional[float]) -> tuple:
+        """(fastest, slowest) that count for a car ``behind`` metres after the
+        leader: it is where the pace car was that much earlier."""
+        if rules["fl_pace_kmh"] > 0 or ref <= 0:
+            return ref, low
+        lag = min(LAG_MAX_S, behind / (ref / 3.6))
+        top = [v for (ts, v) in self._pace if t - ts <= REF_S + lag]
+        least = [v for (ts, v) in self._pace if t - ts <= LOW_S + lag]
+        return max([ref] + top), min(([] if low is None else [low]) + least,
+                                     default=None)
+
+    def _gap(self, i: int, pcts: dict) -> float:
+        """Metres to the next car ahead (0 = nobody ahead)."""
+        return min((d for d in (self.grid.ahead(x, i) for x in pcts
+                                if x not in self.grid.lost) if d > LEVEL_M),
+                   default=0.0)
+
+    def _may_be_fast(self, i: int, speeds: dict, most: float, t: float) -> bool:
+        return t - self._gap_t.get(i, -1e9) <= CLOSE_UP_S or any(
+            v is not None and v > most
+            and LEVEL_M < self.grid.ahead(x, i) <= HELD_UP_M
+            for x, v in speeds.items() if x != i)
+
     def _held_up(self, i: int, speeds: dict, least: float) -> bool:
         return any(v is not None and v < least and x != i
                    and LEVEL_M < self.grid.ahead(x, i) <= HELD_UP_M
@@ -483,7 +535,7 @@ class FormationWatch:
         return float(rules["fl_start_tol_kmh" if self.zone == 1 else "fl_tol_kmh"])
 
     def _check(self, car, v: float, bad: str, ref: float, tol: float, t: float,
-               state, rules: dict) -> list[dict]:
+               state, rules: dict, zone: int) -> list[dict]:
         """``bad`` = "speed" (too fast) | "slow" | "" (fine)."""
         out, o = [], self._open.get(car.car_idx)
         if o is not None and o["kind"] != bad:
@@ -494,7 +546,7 @@ class FormationWatch:
         over = sign * (v - ref)
         if o is None:
             o = self._open[car.car_idx] = {
-                "car": car, "kind": bad, "zone": self.zone, "t": t, "end": t,
+                "car": car, "kind": bad, "zone": zone, "t": t, "end": t,
                 "wall": time.time(), "pct": car.lap_dist_pct * 100,
                 "max": v, "over": over, "ref": ref, "tol": tol, "sign": sign}
         o["end"] = t
@@ -530,11 +582,12 @@ class FormationWatch:
     # -- places ----------------------------------------------------------------
 
     def _places(self, pcts: dict, by_idx: dict, t: float, state,
-                rules: dict) -> list[dict]:
-        now = self.grid.offences(pcts)
+                rules: dict, own: dict) -> list[dict]:
+        now = {k: b for k, b in self.grid.offences(pcts).items()
+               if own[k[0]] in (2, 1)}
         for key, other in now.items():
             o = self._pos.setdefault(key, {
-                "car": by_idx[key[0]], "other": other, "zone": self.zone,
+                "car": by_idx[key[0]], "other": other, "zone": own[key[0]],
                 "t": t, "wall": time.time(), "pct": pcts[key[0]] * 100})
             o["end"] = t
         out = []

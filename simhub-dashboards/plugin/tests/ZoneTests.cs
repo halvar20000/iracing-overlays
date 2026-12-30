@@ -61,20 +61,20 @@ static class ZoneTests
         Ok(new Lap(start: 1 - 2849 / 13626.0, length: 13626).Drive(20).Seq == "4:2850 3:1500 2:750 1:290", "ZN3 Le Mans");
 
         a = new Lap().Drive(2000);
-        a.Z.Next(out int nz, out double nm);
+        a.Z.Next(0, out int nz, out double nm);
         Ok(nz == 3 && Math.Abs(nm - 500) < 5, $"ZN4 zone 3 in 500 m: {nz} {nm:0}");
         var t = ZoneText.Make(a.Z, a.Z.PlaceOf(4), 60, Num, true);
-        Ok(t.Next == "Zone 3 in 490 m" && t.Title == "Reifen anwärmen" && t.Place == "" && t.Speed == "", "ZN5 zone 4 text: " + t.Next + "|" + t.Place + "|" + t.Speed);
+        Ok(t.Next == "Zone 3 in 510 m" && t.Title == "Reifen anwärmen" && t.Place == "" && t.Speed == "", "ZN5 zone 4 text: " + t.Next + "|" + t.Place + "|" + t.Speed);
         a.Drive(1200);
         t = ZoneText.Make(a.Z, a.Z.PlaceOf(4), 95, Num, true);
-        Ok(t.Place == "Reihe 3 hinter #3 + #4" && t.Speed == "" && a.Z.SpeedState(130) == 0 && a.Z.SpeedState(20) == 0, "ZN6 zone 3: place to take, speed is not checked: " + t.Place + "|" + t.Speed);
+        Ok(t.Place == "Reihe 3 hinter #3 + #4" && t.Speed == "" && a.Z.SpeedState(0, 130) == 0 && a.Z.SpeedState(0, 20) == 0, "ZN6 zone 3: place to take, speed is not checked: " + t.Place + "|" + t.Speed);
         a.Drive(500);
         Ok(a.Z.Zone == 2 && a.Pos.Keys.All(i => a.Z.PlaceOf(i).State == 1), "ZN7 zone 2: everybody in his place");
-        Ok(a.Z.SpeedState(88) == 1 && a.Z.SpeedState(92) == 2 && a.Z.SpeedState(65) == 3, "ZN8 zone 2: 88 fine, 92 too fast, 65 close up");
+        Ok(a.Z.SpeedState(0, 88) == 1 && a.Z.SpeedState(0, 92) == 2 && a.Z.SpeedState(0, 65) == 3, "ZN8 zone 2: 88 fine, 92 too fast, 65 close up");
         t = ZoneText.Make(a.Z, a.Z.PlaceOf(0), 92, Num, false);
         Ok(t.Place == "Row 1 at the front" && t.Speed == "92 km/h – too fast, max 90" && t.Next == "Start line in 490 m", "ZN9 English: " + t.Place + "|" + t.Speed + "|" + t.Next);
         a.Drive(100);
-        Ok(a.Z.Zone == 1 && a.Z.SpeedState(88) == 1 && a.Z.SpeedState(92) == 2 && a.Z.SpeedState(72) == 1 && a.Z.SpeedState(65) == 3 && ZoneText.Make(a.Z, a.Z.PlaceOf(0), 65, Num, true).Speed == "65 km/h – zu langsam, min 70", "ZN10 zone 1: +- 10 km/h: " + ZoneText.Make(a.Z, a.Z.PlaceOf(0), 65, Num, true).Speed);
+        Ok(a.Z.Zone == 1 && a.Z.SpeedState(0, 88) == 1 && a.Z.SpeedState(0, 92) == 2 && a.Z.SpeedState(0, 72) == 1 && a.Z.SpeedState(0, 65) == 3 && ZoneText.Make(a.Z, a.Z.PlaceOf(0), 65, Num, true).Speed == "65 km/h – zu langsam, min 70", "ZN10 zone 1: +- 10 km/h: " + ZoneText.Make(a.Z, a.Z.PlaceOf(0), 65, Num, true).Speed);
 
         a = new Lap().Drive(520, (i, m) => i == 4 && m > 560 && m < 640 ? 30 : 0);
         a.Z.PlaceOf(4);
@@ -105,13 +105,27 @@ static class ZoneTests
         Ok(!a.Z.GridOk && a.Z.Zone == 2 && a.Z.PlaceOf(4).State == 0, "ZN19 SimHub started in the lap: zones yes, places no");
         Ok(new Lap(1).Drive(20).Seq.EndsWith("1:290"), "ZN20 one car");
 
+        // every car by its own distance, closing up is allowed (0.12.0)
+        a = new Lap(9).Drive(730);
+        Ok(a.Z.Zone == 2 && a.Z.ZoneOf(0) == 2 && a.Z.ZoneOf(8) == 3 && a.Z.SpeedState(8, 130) == 0 && a.Z.SpeedState(0, 130) == 2, "ZN21 the last car is not in zone 2 yet");
+        t = ZoneText.Make(a.Z, a.Z.PlaceOf(8), 130, Num, true);
+        Ok(t.Title == "Formation bilden" && t.Next.StartsWith("Zone 2 in ") && t.Speed == "", "ZN22 its overlay says so: " + t.Title + "|" + t.Next);
+        a = new Lap(9); a.Pos[8] -= 100 / a.L; a.Drive(500);
+        t = ZoneText.Make(a.Z, a.Z.PlaceOf(8), 120, Num, true);
+        Ok(a.Z.SpeedState(8, 120) == 1 && t.Speed == "120 km/h – aufschließen erlaubt" && a.Z.SpeedState(6, 120) == 2, "ZN23 closing up a gap: " + t.Speed);
+        a = new Lap().Drive(500, (i, m) => i < 2 && m < 600 ? 30 : 0);
+        t = ZoneText.Make(a.Z, a.Z.PlaceOf(2), 108, Num, false);
+        Ok(a.Z.SpeedState(0, 110) == 2 && a.Z.SpeedState(2, 108) == 1, "ZN24 the front row is too fast, the next only follows: " + t.Speed);
+        a = new Lap(9).Drive(200, (i, m) => i == 8 ? 0 : 0);
+        Ok(a.Z.ZoneOf(8) == 1 && a.Z.ZoneOf(0) == 1, "ZN25 zone 1 is one moment for all");
+
         string dump = Environment.GetEnvironmentVariable("ZONE_DUMP");      // states for a preview picture
         if (!string.IsNullOrEmpty(dump))
         {
             var o = new List<string>();
             void Shot(Lap l, int me, double kmh, bool de)
             {
-                var pl = l.Z.PlaceOf(me); var x = ZoneText.Make(l.Z, pl, kmh, Num, de); int zn = l.Z.Zone;
+                var pl = l.Z.PlaceOf(me); var x = ZoneText.Make(l.Z, pl, kmh, Num, de); int zn = l.Z.ZoneOf(me);
                 o.Add(System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object> {
                     ["CASPlugin.CAS.Active"] = true, ["CASPlugin.CAS.Zone.Show"] = zn > 0, ["CASPlugin.CAS.Zone.Zone"] = zn,
                     ["CASPlugin.CAS.Zone.Color"] = StartZones.Color(zn), ["CASPlugin.CAS.Zone.Title"] = x.Title, ["CASPlugin.CAS.Zone.Next"] = x.Next,
@@ -132,7 +146,7 @@ static class ZoneTests
         if (string.IsNullOrEmpty(f)) return;
         foreach (var file in Directory.GetFiles(f, "*.txt").OrderBy(x => x))
         {
-            var z = new StartZones(); int n = 0, bad = 0, badPlace = 0; string first = "";
+            var z = new StartZones(); int n = 0, bad = 0, badPlace = 0, badOwn = 0, badSpeed = 0, speeds = 0; string first = "";
             double L = 0;
             foreach (var l in File.ReadLines(file))
             {
@@ -144,6 +158,14 @@ static class ZoneTests
                 z.Update(true, double.Parse(c[0]), L, cars, pc >= 0 ? pc : null, true);
                 n++;
                 if (z.Zone != int.Parse(c[2]) || Math.Abs(z.ToGo - double.Parse(c[3])) > 1) { bad++; if (first == "") first = l.Substring(0, 60) + " / " + z.Zone + " " + z.ToGo; }
+                foreach (var s in c.Skip(4).Select(s => s.Split(':')).Where(s => s.Length > 6))
+                {
+                    int i = int.Parse(s[0]), own = z.ZoneOf(i);
+                    if ((own == 4 ? 3 : own) != int.Parse(s[4])) { badOwn++; continue; }
+                    if (s[5] == "-") continue;
+                    speeds++;
+                    if (z.SpeedState(i, double.Parse(s[5])) != int.Parse(s[6])) badSpeed++;
+                }
                 if (z.Zone <= 2)
                     foreach (var s in c.Skip(4).Select(s => s.Split(':')))
                     {
@@ -153,7 +175,7 @@ static class ZoneTests
                         if ((s[3] == "1") != (q.Kind == "lost") && k == "-") badPlace++;
                     }
             }
-            Ok(bad == 0 && badPlace == 0 && n > 100, $"ZT {Path.GetFileNameWithoutExtension(file)}: {n} frames, zone/distance differs {bad}, places differ {badPlace} {first}");
+            Ok(bad == 0 && badPlace == 0 && badOwn == 0 && badSpeed <= speeds / 500 && n > 100, $"ZT {Path.GetFileNameWithoutExtension(file)}: {n} frames, zone/distance differs {bad}, places differ {badPlace}, own zone {badOwn}, speed {badSpeed} of {speeds} {first}");
         }
     }
 }

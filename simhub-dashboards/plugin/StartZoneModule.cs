@@ -12,7 +12,7 @@ namespace CASCommunity
     /// iCASControl. Only on the formation lap of a race with one car class that is not an official iRacing race.
     ///
     /// Properties (CAS.Zone.*):
-    ///   Show        bool      Zone  4 .. 1     Color  #AARRGGBB of the zone
+    ///   Show        bool      Zone  4 .. 1 (my own)     Color  #AARRGGBB of the zone
     ///   Title / Next / Rule   texts (language as the race engineer's)      NextM  metres (-1 = unknown)
     ///   PlaceState  0 nothing to say, 1 fine, 2 wrong, 3 lost              PlaceText   Row
     ///   SpeedState  0 nothing to say, 1 fine, 2 too fast, 3 too slow       SpeedText   PaceKmh  LimitKmh
@@ -45,7 +45,7 @@ namespace CASCommunity
 
         public void Reset() => _z.Reset();
 
-        public string StatusLine() => _z.Zone > 0 ? "zone " + _z.Zone + ", leader " + Math.Round(_z.ToGo) + " m before the start line" + (_z.GridOk ? "" : " (grid not seen: places are not shown)")
+        public string StatusLine() => _z.Zone > 0 ? "leader in zone " + _z.Zone + ", " + Math.Round(_z.ToGo) + " m before the start line" + (_z.GridOk ? "" : " (grid not seen: places are not shown)")
                                                   : "off the screen: " + _why;
 
         public void Update(CASPlugin p, GameData data, IRacingRaw raw, int frame)
@@ -82,8 +82,8 @@ namespace CASCommunity
             double kmh = raw.TelDouble("Speed", 0) * 3.6;
             var place = _z.PlaceOf(me);
             var x = ZoneText.Make(_z, place, kmh, i => p.Field.Cars.TryGetValue(i, out var c) ? c.Number : "?", EngineerVoice.Lang(p.Settings.EngineerLang) == "de");
-            _z.Next(out _, out double next);
-            int zone = _z.Zone;
+            _z.Next(me, out _, out double next);
+            int zone = _z.ZoneOf(me);
             p.SetProp("CAS.Zone.Show", zone > 0 && p.Settings.StartZones && raw.TelBool("IsOnTrack") && cars.ContainsKey(me));
             p.SetProp("CAS.Zone.Zone", zone);
             p.SetProp("CAS.Zone.Color", StartZones.Color(zone));
@@ -97,7 +97,7 @@ namespace CASCommunity
             p.SetProp("CAS.Zone.SpeedState", x.SpeedState);
             p.SetProp("CAS.Zone.SpeedText", x.Speed);
             p.SetProp("CAS.Zone.PaceKmh", (int)Math.Round(_z.PaceMax ?? 0));
-            p.SetProp("CAS.Zone.LimitKmh", (int)Math.Floor(_z.Limit ?? 0));
+            p.SetProp("CAS.Zone.LimitKmh", (int)Math.Floor(_z.LimitOf(me) ?? 0));
         }
 
         private bool Counts(CASPlugin p, IRacingRaw raw)

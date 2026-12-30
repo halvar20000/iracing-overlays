@@ -108,6 +108,6 @@ namespace CASCommunity.Core
 
     public static class PluginVersion
     {
-        public const string Value = "0.11.2";
+        public const string Value = "0.12.0";
     }
 }

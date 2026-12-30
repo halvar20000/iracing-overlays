@@ -195,12 +195,43 @@ check("FL22 two cases of one car: one penalty, the worse one named",
       len(x.recs()) == 2 and [round(a["recs"][0]["over"], -1) for a in x.of("_penalty")] == [40]
       and not x.of("_penalty")[0]["auto"], x.recs())
 x = Lap({"fl_pace_kmh": 65}).drive().green()
-check("FL23 fixed pace car speed 65, field at 80: everybody", len(x.of("_penalty")) == 10)
+check("FL23 fixed pace car speed 65, field at 80: the front row, the others follow", len(x.of("_penalty")) == 2)
 x = Lap()
 x.drive(until=200)
 x.pos[0] += 21 / LEN                               # network jump
 x.drive().green()
 check("FL24 a network jump is not speeding", not x.recs(), x.recs())
+
+# every car counts for itself, closing up is allowed (0.1.58)
+late = lambda lo, hi: lambda i, m, ti: 40.0 if i == 8 and lo < b.L - b.pos[8] * b.L < hi else 0
+b = Lap(n=9)
+b.drive(late(760, 830)).green()
+check("FL63 the leader is in zone 2, the last car not yet: free",
+      not b.recs(), b.of("_rec"))
+b = Lap(n=9)
+b.pos[8] -= 150 / LEN                              # 150 m behind the others
+b.drive(lambda i, m, ti: 30.0 if i == 8 and b.pos[6] - b.pos[8] > 14 / LEN else 0).green()
+free = Lap(n=9)
+free.pos[8] -= 150 / LEN
+free.drive(lambda i, m, ti: 30.0 if i == 8 and m < 700 and free.pos[6] - free.pos[8] > 14 / LEN else 0).green()
+check("FL64 closing up a gap of 150 m in zone 2 and braking again: no case",
+      not b.of("_rec") and not free.of("_rec")
+      and (free.pos[6] - free.pos[8]) * LEN < 60, free.of("_rec"))
+x = Lap().drive(lambda i, m, ti: 30.0 if 450 < m < 600 else 0).green()
+check("FL65 the front row is too fast, the others follow: only the front row",
+      sorted(r["number"] for r in x.recs()) == ["1", "2"], x.recs())
+x = Lap().drive(lambda i, m, ti: 25.0 if i in (4, 5) and 560 < m < 600 else 0).green()
+check("FL66 too fast without a gap: a case", {"5", "6"} == {r["number"] for r in x.recs()}, x.recs())
+x = Lap(n=40, noise=.02)
+
+
+def bend(i, m, ti):                                # 40 km/h slower from 1000 to 900 m
+    return -40.0 if 900 < x.L - x.pos[i] * x.L < 1000 else 0
+
+
+x.drive(bend)
+check("FL67 pace car's speed as long ago as the car is behind", x.auto._fl._for_car(
+    x.rules, x.t, 1e9, 80.0, 80.0)[0] >= 80)
 
 print("Places")
 x = Lap(missing=(5,)).drive().green()
@@ -357,8 +388,8 @@ else:
         x = Lap({"fl_mode": mode})
         x.drive(lambda i, m, ti: 35.0 if ti and i == 0 and 4 < ti < 5 else
                 16.0 if i == 0 and 500 < m < 600 else       # two cases: one warning
-                16.0 if i == 1 and 500 < m < 600 else
-                30.0 if i == 1 and 1100 < m < 1200 else      # zone 3: not checked
+                16.0 if i == 1 and 540 < m < 600 else
+                30.0 if i < 2 and 1100 < m < 1200 else      # zone 3: not checked
                 8.0 if ti and i == 3 else 0).green()
         early = len(x.of("_warn"))
         x.t += wait
@@ -376,7 +407,7 @@ else:
         return x, early, " | ".join(ev.text for ev in x.st.events)
 
     x, early, log = warn()
-    w = [s for s in sent if "WARNING" in s]
+    w = sorted(s for s in sent if "WARNING" in s)
     check("FL52 warn: one private warning per car, zones 2 + 1 only, after a minute",
           early == 0 and len(x.of("_warn")) == 1 and len(w) == 2
           and w[0].startswith("/1 START WARNING: ZONE 1 10") and w[0].endswith(
@@ -427,8 +458,8 @@ else:
     def points_run(mode, extra=None, token="tok", **rules):
         x = Lap(dict({"fl_mode": mode}, **rules))
         x.drive(extra or (lambda i, m, ti: 35.0 if ti and i == 0 and 4 < ti < 5 else
-                          16.0 if i == 1 and 500 < m < 600 else
-                          30.0 if i == 1 and 1100 < m < 1200 else 0)).green()
+                          16.0 if i == 1 and 540 < m < 600 else
+                          30.0 if i < 2 and 1100 < m < 1200 else 0)).green()
         e.state, e.steward_cfg = x.st, x.rules
         e.driverfeed.cfg["token"] = token
         for c in x.st.cars.values():

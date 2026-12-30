@@ -191,6 +191,16 @@ that isn't already prefix-matched.
 
 ## Recent sessions
 
+**December 30, 2026, evening (iCASControl 0.1.58 + plugin 0.12.0 - start zones: every car counts for ITSELF, closing
+up allowed; Andreas + Thomas):** the last car cannot know where the leader is. Checked from the car's OWN 750 m on
+(`_own_zone` / C# `ZoneOf`); messages still by the leader, zone 1 = pace car in, for all. Not "too fast": a gap > 25 m
+to the next car ahead (+ 2 s to brake), or following (<= 40 m) a car that is too fast itself = only the one who began
+counts. Pace car speed is looked up as long ago as the car is behind the leader. 12 real starts: 225 -> 60 of 317 cars
+too fast. ZONE_TRACE lines may carry own zone : speed : state (both sides compared). NEW make_start_zone_maps.py
+(--season wct15 -> start_zone_maps/wct_season_15/de + en, 1920 x 1080): pictures of the zones per round; corner names
+from memory; start line of Watkins Glen / Daytona / Bathurst and most formation lap starts unchecked. NOT tried in
+iRacing / SimHub.
+
 **December 30, 2026, later still (iCASControl 0.1.57 + plugin 0.11.2 - start zones as Thomas wants them, for GT3 WCT
 race 3, 5.1.):** checked ONLY in zones 2 + 1: speed = pace car +- 10 km/h (> 1 s; new kind "slow", not when held up or
 spun) and place (overtake / close). It ends with the green FLAG (SessionFlags 0x4, ~0.6 s before SessionState racing,

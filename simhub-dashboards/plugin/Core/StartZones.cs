@@ -7,8 +7,9 @@ namespace CASCommunity.Core
 {
     /// <summary>
     /// Formation lap + rolling start in four zones (league rulebook, one class). The same rules as iCASControl's
-    /// racecontrol/backend/formation.py - change both. The zones count back in metres to the start/finish line and
-    /// begin for the whole field when the LEADER gets there; speed and place count in zones 2 + 1 only:
+    /// racecontrol/backend/formation.py - change both. The zones count back in metres to the start/finish line,
+    /// every car by its OWN distance (0.12.0); zone 1 is one moment for all. Speed and place count in zones 2 + 1 only,
+    /// closing up a gap and following cars that are too fast is allowed:
     ///   4 free, single file (left out when shorter than FreeM)   3 form double file from Zone3M
     ///   2 hold place and speed from Zone2M                       1 the pace car is off the track, until the green
     /// Places: rows of the standing grid. Who is passed by two others (or stands and is passed) has lost his place:
@@ -19,16 +20,18 @@ namespace CASCommunity.Core
         public const double Zone3M = 1500, Zone2M = 750, FreeM = 800;
         public const double TolKmh = 10, StartTolKmh = 10;
         private const double GridAtLineM = 500, GroupM = 100, LevelM = 5, GoneS = 0.5, SlowS = 1, Slow = 0.25;
-        private const double RefS = 8, RefLeaveS = 15, LowS = 20, CloseS = 2, OvertakeS = 1;
+        private const double RefS = 8, RefLeaveS = 15, LowS = 20, CloseS = 2, CloseUpM = 25, CloseUpS = 2, LagMaxS = 60, HeldUpM = 40, OvertakeS = 1;
         private const int LastRow = 10000;
 
-        public int Zone { get; private set; }               // 0 = no formation lap
+        public int Zone { get; private set; }               // the leader's zone, 0 = no formation lap
         public double ToGo { get; private set; }            // the leader's metres to the line
         public bool NoFree { get; private set; }
         public bool GridOk { get; private set; }
         public double? PaceMax { get; private set; }        // km/h that count now (zone 1: the speed it left with)
         public double? PaceMin { get; private set; }
 
+        private bool _lastLap;
+        private readonly Dictionary<int, double> _gapT = new Dictionary<int, double>(), _v = new Dictionary<int, double>();
         private bool _started, _otgSeen, _paceSeen, _onTrack;
         private double _t;
         private double? _gone, _ref, _low;
@@ -47,7 +50,7 @@ namespace CASCommunity.Core
             Zone = 0; ToGo = 0; NoFree = GridOk = _started = _otgSeen = _paceSeen = _onTrack = false;
             PaceMax = PaceMin = _gone = _ref = _low = null;
             _pace.Clear(); _speeds.Clear(); _paceLog.Clear(); _rows.Clear(); _m.Clear(); _pct.Clear(); _slow.Clear();
-            _lost.Clear(); _exempt.Clear(); _since.Clear(); _cars = new Dictionary<int, double>();
+            _gapT.Clear(); _v.Clear(); _lost.Clear(); _exempt.Clear(); _since.Clear(); _cars = new Dictionary<int, double>();
         }
 
         /// <param name="parade">SessionState is "parade laps" in a race session</param>
@@ -69,7 +72,7 @@ namespace CASCommunity.Core
             {
                 double? v = _pace.Add(t, pace.Value, length);
                 if (v.HasValue) _paceLog.Add(new KeyValuePair<double, double>(t, v.Value));
-                _paceLog.RemoveAll(x => t - x.Key > LowS);
+                _paceLog.RemoveAll(x => t - x.Key > LowS + LagMaxS);
                 _paceSeen = true; _gone = null;
             }
             else if (_gone == null) _gone = t;
@@ -77,6 +80,7 @@ namespace CASCommunity.Core
 
             if (oneToGreen) _otgSeen = true;
             bool lastLap = oneToGreen || !_otgSeen;
+            _lastLap = lastLap;
             Distance(length, lastLap, begins);
             if (begins) NoFree = ToGo - Zone3M < FreeM;
             int want = !lastLap ? 4 : ToGo <= Zone2M ? 2 : NoFree || ToGo <= Zone3M ? 3 : 4;
@@ -92,8 +96,40 @@ namespace CASCommunity.Core
             PaceMax = Zone == 1 ? _ref : last.Count > 0 ? last.Max() : (double?)null;
             PaceMin = Zone == 1 ? _low : Slowest(t);      // the end of the field is up to 20 s behind
 
+            foreach (int i in cars.Keys)
+                if (Gap(i) > CloseUpM) _gapT[i] = t;
             Lost(cars, t, length);
         }
+
+        // ---- one car ----
+
+        /// <summary>This car's metres to the start line.</summary>
+        public double ToGoOf(int me) => _cars.ContainsKey(me) && _m.ContainsKey(me) ? ToGo + Ahead(Front(), me) : ToGo;
+
+        /// <summary>This car's own zone; 1 = checked and the pace car is in.</summary>
+        public int ZoneOf(int me)
+        {
+            if (Zone == 0 || !_lastLap) return Zone;
+            double m = ToGoOf(me);
+            return m <= Zone2M ? (Zone == 1 ? 1 : 2) : NoFree || m <= Zone3M ? 3 : 4;
+        }
+
+        /// <summary>Metres to the next car ahead, 0 = nobody.</summary>
+        private double Gap(int me) => _cars.Keys.Where(x => !_lost.Contains(x)).Select(x => Ahead(x, me)).Where(d => d > LevelM).DefaultIfEmpty(0).Min();
+
+        /// <summary>He was here that much later than the leader (and the pace car).</summary>
+        private double Lag(int me) => PaceMax > 0 && _cars.ContainsKey(me) ? Math.Min(LagMaxS, Math.Max(0, Ahead(Front(), me)) / (PaceMax.Value / 3.6)) : 0;
+
+        /// <summary>There is a gap to close, or he had one a moment ago.</summary>
+        public bool ClosingUp(int me) => _gapT.TryGetValue(me, out double g) && _t - g <= CloseUpS;
+
+        /// <summary>A car just ahead is too fast itself.</summary>
+        public bool Follows(int me) => LimitOf(me) is double most && _cars.ContainsKey(me)
+            && _cars.Keys.Any(x => x != me && _v.TryGetValue(x, out double v) && v > most && Ahead(x, me) > LevelM && Ahead(x, me) <= HeldUpM);
+
+        private bool HeldUp(int me) => LeastOf(me) is double least && _cars.ContainsKey(me)
+            && _cars.Keys.Any(x => x != me && _v.TryGetValue(x, out double v) && v < least && Ahead(x, me) > LevelM && Ahead(x, me) <= HeldUpM);
+
 
         private double? Slowest(double t)
         {
@@ -112,10 +148,12 @@ namespace CASCommunity.Core
         }
 
         /// <summary>The next zone (0 = the green) and the metres until it begins; -1 = it is not a matter of metres.</summary>
-        public void Next(out int zone, out double metres)
+        public void Next(int me, out int zone, out double metres)
         {
-            zone = Zone == 4 ? 3 : Zone == 3 ? 2 : Zone == 2 ? 1 : 0;
-            metres = Zone == 4 ? ToGo - Zone3M : Zone == 3 ? ToGo - Zone2M : Zone >= 1 ? Math.Max(0, ToGo) : -1;
+            int z = ZoneOf(me);
+            double m = ToGoOf(me);
+            zone = z == 4 ? 3 : z == 3 ? (Zone == 1 ? 1 : 2) : z == 2 ? 1 : 0;
+            metres = z == 4 ? m - Zone3M : z == 3 ? m - Zone2M : z >= 1 ? Math.Max(0, m) : -1;
         }
 
         // ---- places ----
@@ -170,12 +208,13 @@ namespace CASCommunity.Core
             foreach (int i in _rows.Keys.ToList())
             {
                 bool lost; int passed = 0;
-                if (!cars.ContainsKey(i)) lost = true;
+                if (!cars.ContainsKey(i)) { lost = true; _v.Remove(i); }
                 else
                 {
                     passed = cars.Keys.Count(x => _rows[x] > _rows[i] && Ahead(x, i) > LevelM);
                     if (!_speeds.TryGetValue(i, out var sp)) _speeds[i] = sp = new PathSpeed();
                     double? v = sp.Add(t, cars[i], length);
+                    if (v.HasValue) _v[i] = v.Value; else _v.Remove(i);
                     bool slow = Zone <= 2 && PaceMax.HasValue && v.HasValue && v.Value < Slow * PaceMax.Value;
                     if (slow) { if (!_slow.ContainsKey(i)) _slow[i] = t; }
                     else if (v.HasValue) _slow.Remove(i);
@@ -199,7 +238,7 @@ namespace CASCommunity.Core
         /// 2 = wrong (Other = the car concerned), 3 = lost.</summary>
         public Place PlaceOf(int me)
         {
-            var p = new Place();
+            var p = new Place { Me = me };
             if (!GridOk || !_cars.ContainsKey(me) || !_rows.ContainsKey(me)) return p;
             int row = _rows[me];
             p.Row = row >= LastRow ? 0 : row + 1;
@@ -243,7 +282,7 @@ namespace CASCommunity.Core
 
         public class Place
         {
-            public int Row, State, Other = -1;
+            public int Me = -1, Row, State, Other = -1;
             public string Kind = "";
             public List<int> Before = new List<int>();
             public double Seconds;
@@ -252,20 +291,30 @@ namespace CASCommunity.Core
 
         // ---- speed ----
 
-        /// <summary>km/h allowed now, null = free or the pace car is unknown.</summary>
-        public double? Limit => (Zone != 2 && Zone != 1) || PaceMax == null ? (double?)null
-            : PaceMax.Value + (Zone == 2 ? TolKmh : StartTolKmh);
+        /// <summary>km/h allowed for this car now, null = free or the pace car is unknown.</summary>
+        public double? LimitOf(int me)
+        {
+            int z = ZoneOf(me);
+            if ((z != 2 && z != 1) || PaceMax == null) return null;
+            double lag = Lag(me);
+            return _paceLog.Where(x => _t - x.Key <= RefS + lag).Select(x => x.Value).Append(PaceMax.Value).Max() + (z == 2 ? TolKmh : StartTolKmh);
+        }
 
         /// <summary>The least km/h, null = nothing to check.</summary>
-        public double? Least => Limit == null || PaceMin == null ? (double?)null
-            : PaceMin.Value - (Zone == 2 ? TolKmh : StartTolKmh);
+        public double? LeastOf(int me)
+        {
+            if (LimitOf(me) == null || PaceMin == null) return null;
+            double lag = Lag(me);
+            return _paceLog.Where(x => _t - x.Key <= LowS + lag).Select(x => x.Value).Append(PaceMin.Value).Min() - (ZoneOf(me) == 2 ? TolKmh : StartTolKmh);
+        }
 
         /// <summary>0 = nothing to check, 1 = fine, 2 = too fast, 3 = too slow.</summary>
-        public int SpeedState(double kmh)
+        public int SpeedState(int me, double kmh)
         {
-            if (Limit == null) return 0;
-            if (kmh > Limit.Value) return 2;
-            return Least.HasValue && kmh < Least.Value ? 3 : 1;
+            double? limit = LimitOf(me), least = LeastOf(me);
+            if (limit == null) return 0;
+            if (kmh > limit.Value) return ClosingUp(me) || Follows(me) ? 1 : 2;
+            return least.HasValue && kmh < least.Value && !HeldUp(me) ? 3 : 1;
         }
 
         public static string Color(int zone) => zone == 4 ? "#FF2F80ED" : zone == 3 ? "#FFF2C037" : zone == 2 ? "#FFFF7A2F" : "#FFE5383B";
@@ -326,36 +375,39 @@ namespace CASCommunity.Core
             var x = new ZoneText();
             string T(string d, string e) => de ? d : e;
             string N(double v) => Math.Round(v).ToString(CultureInfo.InvariantCulture);
-            if (z.Zone == 0) return x;
-            x.Title = z.Zone == 4 ? T("Reifen anwärmen", "Warm your tyres") : z.Zone == 3 ? T("Formation bilden", "Form up")
-                : z.Zone == 2 ? T("Formation halten", "Hold formation") : T("Start – warte auf Grün", "Start – wait for green");
-            z.Next(out int next, out double m);
+            int zone = z.ZoneOf(p.Me);
+            if (zone == 0) return x;
+            x.Title = zone == 4 ? T("Reifen anwärmen", "Warm your tyres") : zone == 3 ? T("Formation bilden", "Form up")
+                : zone == 2 ? T("Formation halten", "Hold formation") : T("Start – warte auf Grün", "Start – wait for green");
+            z.Next(p.Me, out int next, out double m);
             string far = m >= 1000 ? (Math.Floor(m / 50) * 50 / 1000).ToString("0.00", CultureInfo.InvariantCulture).Replace('.', de ? ',' : '.') + " km" : N(Math.Floor(m / 10) * 10) + " m";
-            x.Next = z.Zone >= 3 ? T($"Zone {next} in {far}", $"Zone {next} in {far}") : T($"Startlinie in {far}", $"Start line in {far}");
+            x.Next = zone >= 3 ? T($"Zone {next} in {far}", $"Zone {next} in {far}") : T($"Startlinie in {far}", $"Start line in {far}");
             bool lost = p.State == 3;
-            x.Rule = z.Zone == 4 ? T("Einzeln hintereinander, Tempo frei.\nNicht überholen, nicht nebeneinander.", "Single file, speed is free.\nNo overtaking, not side by side.")
-                : lost && z.Zone != 1 ? T("Platz verloren: Du darfst zurück, bis das Pace Car abbiegt.\nDanach ans Ende des Feldes.", "Place lost: you may take it back until the pace car goes in.\nAfter that: end of the field.")
-                : z.Zone == 3 ? T("Zweierreihe: nimm deinen Startplatz ein.\nAb Zone 2 werden Platz und Tempo geprüft.", "Double file: take your grid place.\nFrom zone 2 on place and speed are checked.")
-                : z.Zone == 2 ? T("Platz und Tempo halten, nicht überholen.\nEin leerer Platz vor dir bleibt leer.", "Hold place and speed, no overtaking.\nAn empty place ahead stays empty.")
+            x.Rule = zone == 4 ? T("Einzeln hintereinander, Tempo frei.\nNicht überholen, nicht nebeneinander.", "Single file, speed is free.\nNo overtaking, not side by side.")
+                : lost && zone != 1 ? T("Platz verloren: Du darfst zurück, bis das Pace Car abbiegt.\nDanach ans Ende des Feldes.", "Place lost: you may take it back until the pace car goes in.\nAfter that: end of the field.")
+                : zone == 3 ? T("Zweierreihe: nimm deinen Startplatz ein.\nAb Zone 2 werden Platz und Tempo geprüft.", "Double file: take your grid place.\nFrom zone 2 on place and speed are checked.")
+                : zone == 2 ? T("Platz und Tempo halten, leere Plätze bleiben leer.\nZum Vordermann darfst du aufschließen.", "Hold place and speed, empty places stay empty.\nYou may close up to the car ahead.")
                 : T("Pace Car ist weg: Tempo halten bis Grün.\nNicht beschleunigen, nicht überholen.", "Pace car is in: hold the speed until green.\nDo not accelerate, no overtaking.");
-            if (z.Zone < 4 && p.State > 0)
+            if (zone < 4 && p.State > 0)
             {
                 string o = p.Other >= 0 ? "#" + num(p.Other) : "";
                 string row = p.Row > 0 ? T("Reihe ", "Row ") + p.Row + (p.Before.Count > 0 ? T(" hinter ", " behind ") + string.Join(" + ", p.Before.Select(i => "#" + num(i))) : p.Row == 1 ? T(" ganz vorn", " at the front") : "") : T("Ende des Feldes", "End of the field");
-                x.Place = p.State == 1 || z.Zone == 3 && p.State != 3 ? row
-                    : p.State == 3 ? (z.Zone == 1 || p.Row == 0 ? T("Ans Ende des Feldes", "Go to the end of the field") : T("Zurück in Reihe ", "Back to row ") + p.Row)
+                x.Place = p.State == 1 || zone == 3 && p.State != 3 ? row
+                    : p.State == 3 ? (zone == 1 || p.Row == 0 ? T("Ans Ende des Feldes", "Go to the end of the field") : T("Zurück in Reihe ", "Back to row ") + p.Row)
                     : p.Kind == "overtake" ? T($"Vor {o} – zurückfallen", $"Ahead of {o} – drop back")
                     : p.Kind == "close" ? T($"Neben {o} – Platz bleibt leer", $"Level with {o} – leave it empty")
-                    : z.Zone == 1 ? row : T($"{o} ist vor dir – {(p.Row > 0 ? "Reihe " + p.Row : "")}", $"{o} is ahead of you – {(p.Row > 0 ? "row " + p.Row : "")}");
+                    : zone == 1 ? row : T($"{o} ist vor dir – {(p.Row > 0 ? "Reihe " + p.Row : "")}", $"{o} is ahead of you – {(p.Row > 0 ? "row " + p.Row : "")}");
             }
             // zone 3: everybody is still sorting himself, only the place to go to; zone 1: being passed is not my fault
-            x.PlaceState = x.Place == "" ? 0 : p.State == 2 && (z.Zone == 3 || z.Zone == 1 && p.Kind == "passed") ? 1 : p.State;
-            if (z.Limit.HasValue)
+            x.PlaceState = x.Place == "" ? 0 : p.State == 2 && (zone == 3 || zone == 1 && p.Kind == "passed") ? 1 : p.State;
+            if (z.LimitOf(p.Me) is double most)
             {
-                int s = z.SpeedState(kmh);
+                int s = z.SpeedState(p.Me, kmh);
                 if (s == 3 && p.State >= 2) s = 1;
                 x.SpeedState = s;
-                x.Speed = N(kmh) + " km/h" + (s == 2 ? T(" – zu schnell, max ", " – too fast, max ") : s == 3 ? T(" – zu langsam, min ", " – too slow, min ") : T(" – max ", " – max ")) + N(s == 3 ? Math.Ceiling(z.Least.Value) : Math.Floor(z.Limit.Value));
+                x.Speed = N(kmh) + " km/h" + (s == 1 && kmh > most ? (z.ClosingUp(p.Me) ? T(" – aufschließen erlaubt", " – you may close up") : T(" – mit dem Feld", " – with the field"))
+                    : s == 3 ? T(" – zu langsam, min ", " – too slow, min ") + N(Math.Ceiling(z.LeastOf(p.Me) ?? 0))
+                    : (s == 2 ? T(" – zu schnell, max ", " – too fast, max ") : T(" – max ", " – max ")) + N(Math.Floor(most)));
             }
             return x;
         }
